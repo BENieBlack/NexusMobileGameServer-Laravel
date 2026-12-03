@@ -236,7 +236,7 @@
 | 項目 | 内容（読んだ） |
 | --- | --- |
 | テーブル | `mst_item__l10n`（`packages/nexus-core/.../2026_01_01_000001_create_resource_tables.php:82-93`。既存。**マイグレーションは変えない**） |
-| 列 | `deploy_key`（既定 202601010）・`mst_item_id`（string。`mst_item.id`）・`language`（ENUM。`api/config/language.php` の `supported` と同じ一覧）・`name`（必須）・`description`（null 可）・`created_at`・`updated_at` |
+| 列 | `deploy_key`（既定 2026010101）・`mst_item_id`（string。`mst_item.id`）・`language`（ENUM。`api/config/language.php` の `supported` と同じ一覧）・`name`（必須）・`description`（null 可）・`created_at`・`updated_at` |
 | 主キー | 複合 `(mst_item_id, language)`（名前 `pk_item_language`）。**`id` 列は無い** |
 | 配信 | 運営ツールの `MasterDataExporter` は `mst_%` の全テーブルを出し、`__l10n` を親にまとめる（`groupTables`）ので、`mst_item__l10n` は **`mst_item` の SQLite（`master.tables` のキーは `mst_item`）に入る**。エクスポートの変更は要らない |
 | この機能の API | 応答に名前を載せない（l10n を使わない。[api.md](api.md) 10 節）。クライアントが配信された SQLite から引く |
@@ -245,7 +245,7 @@
 
 - **`MstItemSeeder` の全行**（`free_diamond` と、この設計で足す `stamina_50` を含む。10.3 節の 29 行）に、`language = ja` の行を 1 行ずつ入れる。名前の正本は `MstItemSeeder` の `$items` の各要素に `name`（必須）・`description`（省略可。省略は `null`）を足して持つ。ID と名前を別の配列に分けない（足し漏れを防ぐ）。
 - 冪等: `mst_item` と同じく、実行の頭で `mst_item__l10n` も `truncate`（`mst_item` の truncate の直後）。
-- `deploy_key`: `mst_item` の行と同じ値（`MstItemSeeder` の `202601010`）。
+- `deploy_key`: `mst_item` の行と同じ値（`MstItemSeeder` の `2026010101`）。
 - **規約に反しない点**: `mst_item__l10n` は mst の「string の `id` 必須」の対象外（主キーは親の ID + `language`。`MstRequiresStringIdTest` は `__l10n` を除外し、`.claude/database.md` 3 節・6 節）。新しいテーブルを作らないので `PENDING_VIOLATIONS` も変えない（7 節）。`deploy_key` 列は既にある（同 7 節）。`name`・`description` に `id` 的な値は入れない。
 - `language` は `ja` だけ入れる（クライアントは `ja` 固定。他言語の行は運営がマスター投入で足す。ENUM の値は変えない）。
 - 書き込みは `_BaseMst::allowWrites()` の中（既存のシーダーと同じ）。**L10n モデルは作らない**（U-S10）ので、`mst_item__l10n` へは `DB::connection('mst')->table('mst_item__l10n')->insert([...])`（クエリビルダー）で入れる。既存の流儀どおり: `MstItemSeeder` は `run()` の頭で `allowWrites()` を開き、`truncate` も `DB::connection('mst')->table(...)` で行っている（読んだ）。`RecordingLoginBonusSeeder` も `allowWrites` の中でクエリビルダーの `updateOrInsert` を使う。`created_at`・`updated_at` はテーブルの既定値（CURRENT_TIMESTAMP）に任せてよい（テストの直接 insert は `now()` を入れている）。

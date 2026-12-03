@@ -146,7 +146,7 @@ W1 を直せば、`exchange_end_at` を過ぎたものは消える。
 
 | 列 | 型 | 内容 |
 | --- | --- | --- |
-| `deploy_key` | integer | デプロイキー（mst 共通。index） |
+| `deploy_key` | bigint | デプロイキー（mst 共通。index） |
 | `mst_event_id` | string | `mst_event` のID |
 | `mst_item_id` | string | `mst_item` のID。`is_wallet = true` のもの。index（`ItemService` が、アイテムからイベントを引くため） |
 | `created_at` / `updated_at` | dateTime | 規約どおり |

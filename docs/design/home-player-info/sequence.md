@@ -107,7 +107,7 @@ sequenceDiagram
     participant S as サーバー
 
     Note over C: 配信済みの回復間隔 V1（旧）を持つ
-    OP->>T: mst_config を更新（V1 → V2）してエクスポート
+    OP->>T: mst_config を更新（V1 → V2）して build
     T->>MST: truncate + insert（V2）
     T->>T: SQLite 出力・sys_deploy 登録（新しい hash）
     Note over R: Redis の mst キャッシュは自動では消えない（TTL 最大 3600 秒）
@@ -210,19 +210,18 @@ sequenceDiagram
     participant FS as tool/public/masterdata
     participant SYS as sys DB
 
-    OP->>T: マスターインポート（必要なら）: POST /master-import/execute
-    T->>MST: truncate + insert（シート名 = テーブル名。mst_config・mst_player_level など）
-    OP->>T: エクスポート: POST /master-import/export
-    T->>MST: SHOW TABLES LIKE 'mst_%'（除外なし）
-    T->>FS: グループごとに SQLite を出力（mst_player_level_{hash}.sqlite, mst_config_{hash}.sqlite ...）
-    T->>SYS: sys_deploy_master + sys_deploy_master_table（全グループ）+ ダミーの sys_deploy_asset
-    T->>SYS: 既存の sys_deploy を is_active = false にし、新しい sys_deploy を is_active = true・start_at = 現在で追加
+    OP->>T: ビルド: `php artisan master:build`（運営ツールの画面でも同じ。master-distribution の db.md 6.6）
+    T->>T: シートを読み、検査し、畳んで版の DB を作る（シート名 = テーブル名。mst_config・mst_player_level など）
+    T->>FS: 成果物 {deploy_key}_{hash 先頭 16 文字}/ を出力（グループごとの SQLite・マニフェスト）
+    T->>SYS: sys_deploy_master + sys_deploy_master_table（全グループ）+ sys_deploy（start_at 省略 = 現在）
     T-->>OP: deploy_key・hash・テーブル一覧
 ```
 
-- 開発環境は現在、`sys_deploy_master_table` が 0 行・配信ファイルなし（api.md 6.2）。この手順（エクスポート）で配信される。サーバーのコード変更は要らない。
-- 同じ内容（ハッシュ）が登録済みなら新規には作らず、既存の deploy_key を返す。`mst_config` を足すとグループが 1 つ増えるので、マニフェストのハッシュが変わり、新しいデプロイになる。
-- エクスポートは**サーバーの mst の Redis キャッシュを消さない**（db.md 5 節）。
+- 開発環境は現在、`sys_deploy_master_table` が 0 行・配信ファイルなし（api.md 6.2）。この手順（build）で配信される。サーバーのコード変更は要らない。
+- 同じ `(deploy_key, hash)` の版の DB があれば再利用する（master-distribution の db.md 6.6）。`mst_config` を足すとグループが 1 つ増えるので、マニフェストのハッシュが変わり、新しい版になる。
+- 最新の版は `sys_deploy.start_at` 基準で選ぶ（`deploy_key` の大小ではない）。
+- 動画撮影用の版は、`MASTER_DEPLOY_FIXED_KEY=7777777777` の build で作る（db.md 11.2）。`RecordingDeploySeeder` は版の DB が実在するときに `sys` の行を登録するだけ。
+- サーバーの mst の Redis キャッシュの更新は、この手順では扱わない（U-B。db.md 5 節）。
 
 ## 6. 未解決点
 

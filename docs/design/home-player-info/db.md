@@ -67,7 +67,7 @@ B を選んだ理由と、型の安全性の担保:
 
 | カラム | 型 | null | 既定 | 索引 | コメント |
 | --- | --- | --- | --- | --- | --- |
-| deploy_key | integer | 不可 | 202601010 | index | デプロイキー（既存 mst と同じ書き方） |
+| deploy_key | bigint | 不可 | 2026010101 | index | デプロイキー（既存 mst と同じ書き方） |
 | id | string（varchar(255)） | 不可 | - | PK | 設定 ID（人が決める安定した文字列。スネークケース） |
 | value | string（varchar(255)） | 不可 | - | - | 設定値（文字列。`value_type` で解釈する） |
 | value_type | enum('int', 'float', 'bool', 'string') | 不可 | - | - | 値の型（int=整数、float=小数、bool=`true`/`false`、string=文字列） |
@@ -96,7 +96,7 @@ ID は命名規約（スネークケース、単位は末尾に付ける）に�
 
 - `api/database/seeders/MstConfigSeeder.php` を新設し、`DatabaseSeeder` の Phase 1（マスターデータ）に、`MstPlayerLevelSeeder` などの後に足す（他の mst への依存は無い）。
 - **冪等**: 他の mst シーダー（`MstItemSeeder` など）と同じく `_BaseMst::allowWrites()` → 対象テーブルだけ `truncate()` → INSERT。何度流しても同じ結果になる。`mst_config` だけを truncate し、他のマスターには触れない。
-- 行は `MstConfigKey` の全 case から作る（初期値 = 既定値）。`deploy_key` は他の mst シーダーと同じ定数（202601010）。
+- 行は `MstConfigKey` の全 case から作る（初期値 = 既定値）。`deploy_key` は他の mst シーダーと同じ定数（2026010101）。
 - 運営ツール（スプレッドシートのインポート）は「シート名 = テーブル名で、truncate して再 INSERT」（`MasterImportService`。読んだ）。**`mst_config` のシートを作ると、シートに無い行は消える**ので、シートには全設定の行を入れること（行が消えた場合の動きが P5。4 節）。
 
 ### 3.5 マイグレーションの置き場所と方針
@@ -167,7 +167,7 @@ A を選ぶ理由:
 ```mermaid
 erDiagram
     mst_config {
-        integer deploy_key "デプロイキー"
+        bigint deploy_key "デプロイキー"
         string id PK "設定ID（例 stamina_recovery_interval_seconds）"
         string value "設定値（文字列）"
         enum value_type "int float bool string"
@@ -176,7 +176,7 @@ erDiagram
         dateTime updated_at
     }
     mst_player_level {
-        integer deploy_key
+        bigint deploy_key
         int level PK
         bigint required_exp
         int max_stamina "レベルごとの最大スタミナ"
