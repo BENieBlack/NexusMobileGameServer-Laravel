@@ -543,7 +543,7 @@ build は Google API の呼び出しを全タブ分行い、import は成果物�
 
 ### 14.3 未決
 - **R28**（QA 完了の操作・最終 hash の確定・追従検出のゲートの置き場。8 節は提案）。`final.json` の置き場（成果物のディレクトリか、実行記録・sys か）。
-- **R24** 本番のストレージ（hash の長さは**決定**: DB 名の HASH もディレクトリ名の hash も完全な hash の先頭 16 文字。完全な hash は `sys_deploy_master.hash`・`manifest.json` などでそのまま使う。db.md 4.2・6.5.2）。**決定**（人。2026-11-24）: 本番のストレージは「S3 のようなオブジェクトストレージに CDN を立てる想定」。サービス名・disk の設定の細部・CDN の設定は未決（15.2）。（R39 は決定済み: `is_active` を見る。9.6）**R27** pull 方式の可否。**R32** NN の付け方（サーバーは形を検査するだけ）。**R19** は決定済み（人。2026-11-24。録画の版は録画キー固定の build で作る。10 節の用途）。**R20** 切り替え瞬間のクライアント（API の形は変えない）。
+- **R24** 本番のストレージ（hash の長さは**決定**: DB 名の HASH もディレクトリ名の hash も完全な hash の先頭 16 文字。完全な hash は `sys_deploy_master.hash`・`manifest.json` などでそのまま使う。db.md 4.2・6.5.2）。**決定**（人。2026-11-24 に方針、2026-12-03 にサービス）: 本番のストレージは AWS S3 + CloudFront。CDN のドメインの解決・IAM・disk の設定は未決（15.2）。（R39 は決定済み: `is_active` を見る。9.6）**R27** pull 方式の可否。**R32** NN の付け方（サーバーは形を検査するだけ）。**R19** は決定済み（人。2026-11-24。録画の版は録画キー固定の build で作る。10 節の用途）。**R20** 切り替え瞬間のクライアント（API の形は変えない）。
 - 保持数 N と成果物の掃除（R40）。
 
 ### 14.4 Nexus との関係
@@ -583,7 +583,7 @@ db.md 7.2 の `tool/config/master_deploy.php` を使う（キーは db.md のと
 ### 15.2 成果物のストレージ（db.md 6.5.3）
 - Laravel の disk で抽象化する（決定）。`master_artifact`（自環境。書き込み可）・`master_artifact_upstream`（import の上流。**読み取りだけ**）・`asset_artifact`（アセット。設計は別の機能。R23）。
 - **ローカル**: `master_artifact` は `tool/public/masterdata`（`local`。tool-web の `/masterdata` で配る）、アセットは `tool/public/asset`（決定）。`master_artifact_upstream` はローカルでは別のディレクトリ（環境変数で指定。pull = ディレクトリのコピーで再現）。いずれも git に入れない（`.gitignore`。db.md 6.5.4）。
-- **本番側**: **S3 のようなオブジェクトストレージのバケットに CDN を立てて配る想定**（**決定**。人。2026-11-24。R24）。**具体的なサービス名・disk の設定の細部・CDN の設定は未決**（仮置きと区別）。専用バケット（review・production・staging）と共通ストレージ（develop・LD・QA）の分け方は仮置き。上流の資格情報は読み取りだけ。
+- **本番側**: **AWS S3 のバケットに CloudFront を立てて配る**（**決定**。人。2026-11-24 に方針、2026-12-03 にサービス。R24）。専用バケット（review・production・staging）と共通ストレージ（develop・LD・QA）の分けも決定（2026-12-03。仮置きを追認）。CloudFront は `Cache-Control: public, max-age=31536000, immutable`（長期。ディレクトリ名に hash が入るため。決定）。**未決**（仮置きと区別）: CDN のドメインで相対パスの `public_url` を解決する方法、IAM、`s3` の disk の設定と Flysystem の S3 アダプタの導入（tool・api とも未導入）。上流の資格情報は読み取りだけ。
 - **DB の権限**（db.md 4.5。**決定**。人。2026-11-24。R38）: tool の DB ユーザーに `CREATE DATABASE`（と自分が作った版の `DROP`）を付け、api のユーザーには付けない（読み取り専用）。
 - URL の形: `/masterdata/{deploy_key}_{hash}/{file_name}`（相対パス。決定）。
 
