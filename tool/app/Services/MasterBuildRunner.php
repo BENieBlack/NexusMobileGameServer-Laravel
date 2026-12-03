@@ -426,7 +426,7 @@ class MasterBuildRunner extends MasterDeployOperation
     /**
      * mst の表ごとの列名と rarity 列の型（検証 V02・V09・V10 用。基底 DB から読む）
      *
-     * @return array{columns: array<string, array<int, string>>, rarity: array<string, array<string, array{kind: 'enum', values: array<int, string>}|array{kind: 'int'}>>}
+     * @return array{columns: array<string, array<int, string>>, rarity: array<string, array<string, array{kind: 'enum', values: array<int, string>, nullable: bool}|array{kind: 'int', nullable: bool}>>}
      */
     protected function loadMstSchema(): array
     {

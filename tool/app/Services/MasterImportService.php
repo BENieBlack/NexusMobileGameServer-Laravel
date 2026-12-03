@@ -95,7 +95,7 @@ class MasterImportService
      * 表の rarity 系カラムの型（検証 V10 用。MasterBuildRunner が MasterSheetValidator へ渡す）
      *
      * @param  array<int, string>  $headers
-     * @return array<string, array{kind: 'enum', values: array<int, string>}|array{kind: 'int'}>
+     * @return array<string, array{kind: 'enum', values: array<int, string>, nullable: bool}|array{kind: 'int', nullable: bool}>
      */
     public function rarityColumnsOf(string $tableName, array $headers): array
     {
@@ -109,9 +109,10 @@ class MasterImportService
      *   並び順に依存しないので、C 先頭（mst_mailbox_content）でも UR 先頭（mst_unit 等）でも同じ
      * - 整数型の列（tinyint 等）: UR=6 … C=1 の数値へ変換する
      * - それ以外の型（文字列列など）: 何もしない
+     * - nullable: 列が NULL 許容か。V10 は NULL 許容の列の空セルを通す（convertValue が空を NULL にするのと揃える）
      *
      * @param  array<int, string>  $headers  取り込み対象のカラム名
-     * @return array<string, array{kind: 'enum', values: array<int, string>}|array{kind: 'int'}>
+     * @return array<string, array{kind: 'enum', values: array<int, string>, nullable: bool}|array{kind: 'int', nullable: bool}>
      */
     private function getRarityColumns(string $tableName, array $headers): array
     {
@@ -127,14 +128,16 @@ class MasterImportService
             }
 
             $type = strtolower((string) $row->Type);
+            $nullable = $row->Null === 'YES';
             if (str_starts_with($type, 'enum(')) {
                 preg_match_all("/'((?:[^']|'')*)'/", (string) $row->Type, $matches);
                 $result[$row->Field] = [
                     'kind' => 'enum',
                     'values' => array_map(fn (string $v) => str_replace("''", "'", $v), $matches[1]),
+                    'nullable' => $nullable,
                 ];
             } elseif (preg_match('/^(tiny|small|medium|big)?int\b/', $type) === 1) {
-                $result[$row->Field] = ['kind' => 'int'];
+                $result[$row->Field] = ['kind' => 'int', 'nullable' => $nullable];
             }
         }
 
@@ -146,7 +149,7 @@ class MasterImportService
      *
      * 旧 import の行変換と同じ規則: NULL 可の列だけ空文字を NULL にし、rarity 系の列は型に合わせて検証・変換する。
      *
-     * @param  array{kind: 'enum', values: array<int, string>}|array{kind: 'int'}|null  $rarityColumn  rarityColumnsOf() の、その列の要素
+     * @param  array{kind: 'enum', values: array<int, string>, nullable: bool}|array{kind: 'int', nullable: bool}|null  $rarityColumn  rarityColumnsOf() の、その列の要素
      *
      * @throws InvalidArgumentException rarity の値が列に入れられないとき
      */
@@ -163,7 +166,7 @@ class MasterImportService
     /**
      * rarity 系カラムの値を、列の型に合わせて検証・変換する
      *
-     * @param  array{kind: 'enum', values: array<int, string>}|array{kind: 'int'}  $column
+     * @param  array{kind: 'enum', values: array<int, string>, nullable: bool}|array{kind: 'int', nullable: bool}  $column
      *
      * @throws InvalidArgumentException 列に入れられない値のとき
      */

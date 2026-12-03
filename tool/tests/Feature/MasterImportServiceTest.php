@@ -71,10 +71,10 @@ class MasterImportServiceTest extends TestCase
     {
         $service = new MasterImportService;
 
-        $this->assertSame(['kind' => 'enum', 'values' => self::ALL_RARITIES], $service->rarityColumnsOf('mst_unit', ['id', 'rarity'])['rarity']);
-        $this->assertSame(['kind' => 'enum', 'values' => array_reverse(self::ALL_RARITIES)], $service->rarityColumnsOf('mst_mailbox_content', ['rarity'])['rarity']);
-        $this->assertSame(['kind' => 'int'], $service->rarityColumnsOf('mst_gacha_prize', ['rarity'])['rarity']);
-        $this->assertSame(['kind' => 'int'], $service->rarityColumnsOf('mst_gacha_step_bonus', ['bonus_rarity'])['bonus_rarity']);
+        $this->assertSame(['kind' => 'enum', 'values' => self::ALL_RARITIES, 'nullable' => false], $service->rarityColumnsOf('mst_unit', ['id', 'rarity'])['rarity']);
+        $this->assertSame(['kind' => 'enum', 'values' => array_reverse(self::ALL_RARITIES), 'nullable' => true], $service->rarityColumnsOf('mst_mailbox_content', ['rarity'])['rarity']);
+        $this->assertSame(['kind' => 'int', 'nullable' => false], $service->rarityColumnsOf('mst_gacha_prize', ['rarity'])['rarity']);
+        $this->assertSame(['kind' => 'int', 'nullable' => true], $service->rarityColumnsOf('mst_gacha_step_bonus', ['bonus_rarity'])['bonus_rarity']);
         $this->assertSame([], $service->rarityColumnsOf('mst_item', ['id', 'name', 'rarity']));
     }
 
