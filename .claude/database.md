@@ -106,6 +106,7 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
   - `id` は人が決める安定した値にする。AUTO_INCREMENT・連番の代理キーは使わない。
   - 複合の自然キーを持つ表（`*_content`、`mst_unit_level` の `rarity, level` など）も `id` を持ち、自然キーは `unique`（`uk_xxx`）で一意性を守る（ただし索引が 3072 バイトを超える表は unique を置かず `id` の PK に寄せる。`mst_reward_track_content` の 4 列。下の「文字列の長さと索引」）。主キーは `id` を基本にする。理由は、参照の形を揃えるため、運営のシートの行を `id` で識別するため、Repository の `queryOrMemory` が `id` を鍵にするため。複合主キーのまま `id` を足すのは移行中の暫定に限る。
   - 除外は `__l10n`（主キーは親の ID + `language` のまま。6節）と Laravel 標準テーブル（cache・cache_locks・jobs・job_batches・failed_jobs）だけ。ほかに例外が要るときは、理由つきでこの節に追記する。
+- **整数列は `boolean` 以外 BigInt**（ADR 0006。`deploy_key` は BIGINT。10 桁 `YYYYMMDDNN`）。既存列の移行は別作業。
 - **mst の `id` に AUTO_INCREMENT は禁止**（`$table->id()` / `increments` / `bigIncrements` / `->autoIncrement()` など）。採番が環境や投入順でズレ、他のマスタの参照カラム（`mst_xxx_id`）との JOIN が効かなくなるため。
   - 検査: `api/tests/Architecture/MstNoAutoIncrementIdTest.php`（`packages/*/database/migrations/mst/` と `api/database/migrations/mst/` を走査。Laravel 標準の cache / jobs 系は対象外）。
 - **string の `id` 必須の検査**: `api/tests/Architecture/MstRequiresStringIdTest.php`（走査の範囲は上と同じ。`__l10n` と Laravel 標準は対象外）。両方の検査とも、違反の一覧 `PENDING_VIOLATIONS` は空で、新しい違反を足してはならない（定数と、一覧に解消済みの表が残っていると失敗する検知のテストは、運用を保つために残してある）。新規の mst テーブルは最初から string の `id` を持たせる。

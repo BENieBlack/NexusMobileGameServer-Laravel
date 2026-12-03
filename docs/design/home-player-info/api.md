@@ -184,7 +184,7 @@ sign_up 直後・日跨ぎ前の最初の login の `trx_*_list` は、現行（
 ### 6.1 配信の仕組み（読んだ）— 変更は不要
 
 - `GET /auth/version`（`CheckResponse`）は、`sys_deploy` → `sys_deploy_master` → **`sys_deploy_master_table` の行ごと**に `tables[テーブル名] = {hash, url, file_size}` を返す。テーブルは行があるものがすべて載る（API 側の除外・フィルタは無い）。
-- 行は運営ツール `POST /master-import/export` が作る。`MasterDataExporter::export()` は `SHOW TABLES LIKE 'mst_%'` で**全 mst テーブル**を取り、`__l10n` を親にまとめてグループごとの SQLite にし、`MasterDeployService::register()` が**全グループを `sys_deploy_master_table` に登録**する。**除外リスト・フィルタは無い**（`tool/app/Services/` を読んだ）。
+- 行は運営ツールの build（`master:build`。master-distribution の db.md 6.6）が作る。版の DB の全 mst テーブルを、`__l10n` を親にまとめてグループごとの SQLite にし、**全グループを `sys_deploy_master_table` に登録**する。**除外リスト・フィルタは無い**。
 - したがって **`mst_config` は、テーブルを作ってデプロイするだけで配信対象になる**（コード変更なし）。`mst_player_level` も同じ。
 - SQLite の型は MySQL の型から機械的に写される（int 系→INTEGER、decimal・float 系→REAL、それ以外→TEXT）。`mst_config.value` は TEXT、`mst_player_level.level`・`max_stamina` は INTEGER。
 - 配信 SQLite の公開先はクライアント設定のホスト（ADR 0001）で、サーバーは相対パス `/masterdata/{hash}/{file}` を返す（title-to-home D7）。
@@ -200,14 +200,14 @@ sign_up 直後・日跨ぎ前の最初の login の `trx_*_list` は、現行（
 | 開発環境で実際にデプロイされたか | **されていない**。`sys_deploy_master` の 3 行は `SysDeploySeeder` が作った**ダミー**（`hash('sha256', 'master_v1.0.0')` など。テーブル行・ファイルを伴わない）。この状態で `GET /auth/version` を呼ぶと `master.tables` が空になる | 実行（DB）＋読んだ（`SysDeploySeeder`）。version の応答は実行していない |
 | 運用環境（本番・検証環境）でデプロイ済みか | **未確認** | 人に確認を依頼（手順は 6.4） |
 
-結論: **配信対象に入る仕組みはある。ただし開発環境では実際には配信されていない。** 「配信されていなかったら、配信されるようにする」（人の指示）に対する作業は、**サーバーのコード変更ではなく、運営ツールでのエクスポート（デプロイ）の実行**。
+結論: **配信対象に入る仕組みはある。ただし開発環境では実際には配信されていない。** 「配信されていなかったら、配信されるようにする」（人の指示）に対する作業は、**サーバーのコード変更ではなく、運営ツールでの build（`master:build`）の実行**。
 
 ### 6.3 配信されない原因になりうるもの（と対処）
 
 | 原因 | 見分け方 | 対処 |
 | --- | --- | --- |
-| マスターのデプロイ（エクスポート）を運営ツールで実行していない | `sys_deploy_master_table` に行が無い／配信ディレクトリにファイルが無い（**開発環境はこれ**） | 運営ツールの `POST /master-import/export` を実行する（6.4） |
-| `mst_*` のテーブルが空（行が入っていない） | `mst` の件数が 0。エクスポートは空テーブルも `CREATE TABLE` だけを作って登録する（行は入らない）ので、**行が無いと配信はされるが中身が空** | 運営ツールのインポート（スプレッドシート → `mst`）またはシーダー（開発）で行を入れてからエクスポートする |
+| マスターの build（デプロイ）を運営ツールで実行していない | `sys_deploy_master_table` に行が無い／配信ディレクトリにファイルが無い（**開発環境はこれ**） | 運営ツールの build（`master:build`）を実行する（6.4） |
+| `mst_*` のテーブルが空（行が入っていない） | `mst` の件数が 0。build は空テーブルも `CREATE TABLE` だけを作って登録する（行は入らない）ので、**行が無いと配信はされるが中身が空** | 運営ツールのインポート（スプレッドシート → `mst`）またはシーダー（開発）で行を入れてから build する |
 | 除外設定 | **存在しない**（読んだ） | 該当なし |
 | 新しいテーブル（`mst_config`）のマイグレーション未実行 | `SHOW TABLES LIKE 'mst_config'` が空（開発 DB は現在**無い**。実行） | `make migrate`（S3 の実装後） |
 | デプロイは済みだが `sys_deploy.is_active` が無い／`start_at` が未来 | `version` が `needs_update` を返さない | `register()` は最新を `is_active = true`・`start_at` = 現在で入れる。手で変えていなければ起きない |
@@ -216,10 +216,10 @@ sign_up 直後・日跨ぎ前の最初の login の `trx_*_list` は、現行（
 ### 6.4 運用の前提（サーバーのコード変更は不要）
 
 1. **S3 の実装後**、`make migrate`（`mst_config` の作成）→ `make seed`（開発。`MstConfigSeeder`・`MstPlayerLevelSeeder`）で行を入れる。運用環境は運営ツールのインポート（`mst_config` のシートに**全設定の行を入れる**。db.md 3.4）。
-2. 運営ツール（tool、:8091）の「マスターインポート」画面からエクスポート（`POST /master-import/export`）を実行する。`tool/public/masterdata/{hash}/` に `mst_player_level_{hash}.sqlite` と `mst_config_{hash}.sqlite` ができ、`sys_deploy_master_table` に行が登録され、新しい `sys_deploy` が有効になる。同じ内容のハッシュが既にあれば新規登録されず、既存の deploy_key が返る。
+2. 運営ツール（tool、:8091）で build（`php artisan master:build`。画面でも同じ）を実行する。成果物 `{deploy_key}_{hash 先頭 16 文字}/` に `mst_player_level_{hash}.sqlite` と `mst_config_{hash}.sqlite` ができ、`sys_deploy_master_table` に行が登録され、`sys_deploy`（`start_at` 省略 = 現在）が追加されて最新になる（最新は `start_at` 基準）。同じ `(deploy_key, hash)` の版があれば版の DB を再利用する。
 3. 確認: `sys_deploy_master_table` に `table_name` が `mst_player_level`・`mst_config` の行があり、`file_name` のファイルが配信ディレクトリにあること。`GET /auth/version` の `master.tables` に両方のキーがあること。
-4. **開発環境での実行（人の許可済み。2026-11-14）**: 上の 2 のエクスポート（`POST /master-import/export`）を開発環境で行ってよい。**設計の段階では実行しない。S5 の前（クライアントの動作確認・撮影の準備）に、主担当が運用作業として行う**。実行後、3 の確認（`sys_deploy_master_table` に `mst_player_level`・`mst_config` の行、配信ファイル、`GET /auth/version` の `master.tables`）を記録する。
-5. **動画撮影（S5）の前提**: `RecordingDeploySeeder` は `sys_deploy_master_table` を作らない（overview 8 節 Q12 の影響 4）。この設計では扱わず、別の Server 側タスクとする。
+4. **開発環境での実行（人の許可済み。2026-11-14）**: 上の 2 の build を開発環境で行ってよい。**設計の段階では実行しない。S5 の前（クライアントの動作確認・撮影の準備）に、主担当が運用作業として行う**。実行後、3 の確認（`sys_deploy_master_table` に `mst_player_level`・`mst_config` の行、配信ファイル、`GET /auth/version` の `master.tables`）を記録する。
+5. **動画撮影（S5）の前提**: 録画用の版は、シートを使える環境で `MASTER_DEPLOY_FIXED_KEY=7777777777` の build を行って作る（master-distribution の db.md 11.2）。`RecordingDeploySeeder` は版の DB の作成も成果物の作成もせず、build で作られた版の DB が実在するときに `sys` の行（`sys_deploy_master`・`sys_deploy`）を登録するだけ。版の DB が無ければ何もせず中止する。この設計では扱わない。
 6. 運用環境での確認（人に依頼）: 運用の `sys_deploy_master_table` に `mst_player_level` の行があるか。無ければ 2 を実行する。
 
 ### 6.5 配信される内容がクライアントの読み取りに足りるか

@@ -164,7 +164,7 @@ null 可のカラムは `sys_sharding.description` だけ。それ以外はす�
 
 | カラム | 型 | null | 既定 | 索引 | 説明 |
 | --- | --- | --- | --- | --- | --- |
-| deploy_key | int | 不可 | 202601010 | index | |
+| deploy_key | bigint | 不可 | 2026010101 | index | |
 | id | varchar(255) | 不可 | - | PK | |
 | type | enum `daily` `comeback` | 不可 | daily | idx_type、idx_type_active(type, is_active) | **`vip` は無い**（VIP は別テーブル） |
 | loop_days | int unsigned | 不可 | 7 | - | 通常のループ日数 |
@@ -181,7 +181,7 @@ null 可のカラムは `sys_sharding.description` だけ。それ以外はす�
 
 | カラム | 型 | null | 既定 | 説明 |
 | --- | --- | --- | --- | --- |
-| deploy_key | int | 不可 | 202601010 | index |
+| deploy_key | bigint | 不可 | 2026010101 | index |
 | mst_login_bonus_id | varchar(255) | 不可 | - | |
 | day | int unsigned | 不可 | 0 | 通常は 1〜N。カムバック報酬は 0 |
 | content_type | enum `item` `unit` `equipment` `diamond` `wallet` `stamina` | 不可 | - | |

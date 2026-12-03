@@ -39,7 +39,7 @@
 
 1. 先に API 本体を処理する（ボディは一切変えない）。
 2. `X-Master-Hash` が無い、または**応答が HTTP 200 でない**（299・4xx・5xx を含む）なら何もしない。
-3. 最新の配信可能な `sys_deploy`（`is_active` かつ `start_at <= 今`、`deploy_key` 最大。キャッシュあり）の `deployMaster.hash` と `hash_equals` で比較。最新が無い、または一致なら何もしない。
+3. 最新の配信可能な `sys_deploy`（`is_active` かつ `start_at <= 今` のうち `start_at` が最も新しいもの。同点は `deploy_key` が大きい方。キャッシュあり）の `deployMaster.hash` と `hash_equals` で比較。最新が無い、または一致なら何もしない。
 4. 不一致なら応答に `X-Master-Update-Required: true` を付ける。判定中の例外は握りつぶす（API 応答を壊さない）。
 
 つまり**サーバーはどの API でも、200 で返るときに付けられる**。クライアントが実際にどの API へ `X-Master-Hash` を付けているかはサーバーからは分からず、**未確認**（S4 で確認）。更新要求ヘッダーは「更新が必要」を知らせるだけで、内容は `GET /auth/version` で取る。
@@ -119,7 +119,7 @@
 | needs_update | bool | 不可 | |
 | maintenance | object | キーごと省略可 | メンテナンス情報があるとき（`SysMaintenance::toArray()`: id、title、message、start_at、end_at、is_active、created_at、updated_at。日時の書式は**未確認**） |
 | sys_deploy_id | int | 不可 | クライアントが次回 `deploy_version` に送る値 |
-| latest_deploy_key | int | 不可 | |
+| latest_deploy_key | int（BIGINT。10 桁 `YYYYMMDDNN`） | 不可 | 畳みの上限。最新の版の選択には使わない（最新は `start_at` 基準） |
 | master | object | キーごと省略可 | `deployMaster` があるとき |
 | master.sys_deploy_master_id | int | 不可 | |
 | master.hash | string | 不可 | `X-Master-Hash` の比較対象 |

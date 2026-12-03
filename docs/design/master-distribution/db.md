@@ -824,19 +824,13 @@ erDiagram
 | DB 命名の一般則のうち、adm の `-adm`/`-admin` の食い違い | api の既定を `-admin` に統一済み（#59。台帳 R47・R56） |
 | コードのコメントの `db.md` 参照 | 旧クラスの参照は不要になった。`MasterDeployRunner`・`RecordingMasterExporter`・旧 `import()`・`reflect()` は削除済み（#53・#57）。`MasterDeployService`・`MasterCacheInvalidator`・`MasterDeployTargetService`・`MasterDeployInventory`・`MasterSheetValidator`・`MasterDeployKeyPolicy`・`config/master_deploy.php` は作り直し・再利用のうえ、参照先の節番号を現行に直し済み（#49〜#53）。`api` の `_BaseMstRepository`・`MasterCacheKeyContractTest`・`RecordingDeployRegistrationTest` も同様 |
 | **Nexus 側に決定・更新として残す**（M2） | すべて反映済み（Nexus #28〜#32）。ADR 0007（版の DB の命名・HASH 16 文字・DB 命名の一般則・R38・R19・R24）、台帳（R19・R21・R24・R25・R33・R34〜R47・R38・R39）、overview（14.3 の 1・3・4・5・8・9）、glossary（版ごとの DB・命名の一般則）、台帳の「版ごとの DB への変更」の区分（`MasterDeployInventory`・`MasterDeployTargetService`・`CheckMasterHash`）、`docs/workflow/recording.md` |
+| 古い記述の直し（#70） | `.claude/database.md` 5 節に整数列は BigInt の 1 行（ADR 0006）。`title-to-home` の api.md（`start_at` 基準の最新・`latest_deploy_key` は畳みの上限）・db.md、`home-player-info` の db.md、`free-diamond-item` の db.md（`MstItemSeeder` の `2026010101` と一致を確認）、`event_platform_design.md` の `deploy_key` を BIGINT・`2026010101` に。`home-player-info` の api.md・sequence.md の旧経路（エクスポート画面・`sys_deploy_master_table` を作らない）を build 方式（11.2）に |
 
 ### 13.2 まだ直っていない行
 | 場所 | 現状と直し方 |
 | --- | --- |
-| `.claude/database.md` 5 節 | 整数列の型の一般則（`boolean` 以外は BigInt。ADR 0006）が**無い**（`deploy_key` の列の記述が 7 節にあるだけ）。5 節に 1 行追記する。既存列の移行は別作業 |
 | `.claude/tool.md`・`.claude/database.md`・`.claude/development.md` の `mst:migrate-versions` | **未実装のまま**（上記 3 つの md に「未実装」と書いてある。api.md 392 行・sequence.md 712 行の設計は残す）。実装したら 3 つの md の「未実装」を外す |
-| `docs/design/title-to-home/api.md` | 42 行の「`deploy_key` 最大」が旧記述（現行は `start_at` 基準）。122・135 行の `latest_deploy_key` に「畳みの上限で、最新の選択には使わない」の注記と BIGINT を足す |
-| `docs/design/title-to-home/db.md` | 167・184 行の `deploy_key` の `int`・既定 `202601010` を、BIGINT・`2026010101` に直す |
-| `docs/design/home-player-info/db.md` | 70 行の `integer`・`202601010`、99 行の `202601010`、ER（170・179 行）の `integer deploy_key` を直す |
-| `docs/design/home-player-info/api.md`・`sequence.md` | api.md 219・222 行・sequence.md 220〜224 行が旧経路（エクスポートの画面操作・「`RecordingDeploySeeder` は `sys_deploy_master_table` を作らない」）の記述。build 方式（11.2）に書き直す |
-| `docs/design/free-diamond-item/db.md` | 239・248 行の `202601010` を `2026010101` に直す（`MstItemSeeder` の定数が現行の値を指すことを確認して） |
 | `docs/design/login-bonus-calendar/db.md` | `deploy_key` の旧値・旧型の記述は見つからなかった（直す箇所なし） |
-| `docs/event_platform_design.md` | 149 行の `deploy_key` の型 `integer` を BIGINT に。（`vip_system_design.md` は済み） |
 | DB 命名の一般則（`{APP_NAME}-{env}-{役割}`。4.1）のうち **master 以外**（別の実装・運用の作業。範囲外） | 現行: `docker-compose.yml` の `DB_NAMES` は `-master`・`-system`・`-shard`・`-admin`・`-tool` と `-testing-*`・`-testing-tool-*`。api の `config/database.php` は `{APP_NAME}-{APP_ENV}-{役割}` の既定（adm は `-admin`）。tool の `config/database.php` は固定値の既定（`nexus-local-admin`・`-tool`・`-shard`・`-master`・`-system`。`adm` 接続だけ `APP_NAME`・`APP_ENV` から組む）。`api/phpunit.xml` は `nexus-testing-*`。system・transaction の役割名・シャードの番号・testing の名前は未決（台帳 R47）。変えるときの影響: ① 各アプリの接続設定と `.env.example` ② `create-databases.sh` と `DB_NAMES` ③ テスト用 DB 名 ④ 既存の開発者環境の volume（`docker compose down -v` か手で `CREATE DATABASE`） ⑤ 既存のデータ |
 | DB 命名のうち **tool の `mst` 接続の既定値**（P16） | **未実装**。`tool/config/database.php` の `DB_MASTER_DATABASE` の既定が固定の `nexus-local-master` のまま（`base_database_mismatch` の検査は入っているので、docker の共有 `.env` では揃っている）。`{APP_NAME}-{APP_ENV}-master` に直す |
 | コードのコメントの `db.md` 参照（残り） | `grep -rn "db.md" api tool packages --include='*.php'`（`vendor` を除く）は 150 行。うち master-distribution 以外の db.md（free-diamond-item・home-player-info・login-bonus-calendar・mst-id-introduction）は別の設計の参照で、この節の対象外。master-distribution の参照は現行の節番号で足りている。直すものは残っていない（`MasterDeployRunException.php` の「13.1 のエラー表」は api.md の 13.1 を指すので「api.md 13.1」に直した）。節番号を動かした・消したときは `grep "db.md"` で数え直す |
