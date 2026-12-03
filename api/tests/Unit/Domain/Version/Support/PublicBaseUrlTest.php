@@ -2,14 +2,18 @@
 
 namespace Tests\Unit\Domain\Version\Support;
 
-use App\Domain\Version\Support\MasterBaseUrl;
+use App\Domain\Version\Support\PublicBaseUrl;
 use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
-class MasterBaseUrlTest extends TestCase
+class PublicBaseUrlTest extends TestCase
 {
+    private const KEY = 'master.base_url';
+
+    private const ENV_NAME = 'MASTER_PUBLIC_BASE_URL';
+
     /**
      * @return array<string, array{0: string, 1: string}>
      */
@@ -29,7 +33,7 @@ class MasterBaseUrlTest extends TestCase
     {
         Log::shouldReceive('warning')->never();
 
-        $this->assertSame($value, MasterBaseUrl::resolve($value, $env));
+        $this->assertSame($value, PublicBaseUrl::resolve($value, $env, self::KEY, self::ENV_NAME));
     }
 
     #[Test]
@@ -37,8 +41,8 @@ class MasterBaseUrlTest extends TestCase
     {
         Log::shouldReceive('warning')->never();
 
-        $this->assertNull(MasterBaseUrl::resolve(null, 'production'));
-        $this->assertNull(MasterBaseUrl::resolve('', 'production'));
+        $this->assertNull(PublicBaseUrl::resolve(null, 'production', self::KEY, self::ENV_NAME));
+        $this->assertNull(PublicBaseUrl::resolve('', 'production', self::KEY, self::ENV_NAME));
     }
 
     /**
@@ -68,11 +72,24 @@ class MasterBaseUrlTest extends TestCase
     public function 不正な値は返さず警告ログを1回出す(mixed $value, string $env): void
     {
         Log::shouldReceive('warning')->once()->withArgs(
-            fn (string $message, array $context): bool => str_contains($message, 'MASTER_PUBLIC_BASE_URL')
+            fn (string $message, array $context): bool => str_contains($message, self::ENV_NAME) && str_contains($message, self::KEY)
                 && isset($context['reason'])
                 && ! in_array($value, $context, true)
         );
 
-        $this->assertNull(MasterBaseUrl::resolve($value, $env));
+        $this->assertNull(PublicBaseUrl::resolve($value, $env, self::KEY, self::ENV_NAME));
+    }
+
+    #[Test]
+    public function 呼び出し側のキー名と環境変数名が警告ログに入る(): void
+    {
+        Log::shouldReceive('warning')->once()->withArgs(
+            fn (string $message, array $context): bool => str_contains($message, 'ASSET_PUBLIC_BASE_URL')
+                && str_contains($message, 'asset.base_url')
+                && ! str_contains($message, 'MASTER')
+                && ! in_array('https://cdn.example.com/x', $context, true)
+        );
+
+        $this->assertNull(PublicBaseUrl::resolve('https://cdn.example.com/x', 'production', 'asset.base_url', 'ASSET_PUBLIC_BASE_URL'));
     }
 }
