@@ -419,7 +419,7 @@ build は Google API の呼び出しを全タブ分行い、import は成果物�
 
 ## 12. ゲーム API（`api/`）の変更
 
-**公開エンドポイント・Post・Response の項目は変えない**（Nexus 決定 D4・F8・F9。Nexus の `api.md` のとおり）。`GET`・`POST /api/auth/version` の入力（`deploy_version` = `sys_deploy.id`）・応答の項目、`X-Master-Hash`・`X-Master-Update-Required` の意味、`needs_update` が **`sys_deploy.id` の厳密一致**であること、`latest_deploy_key` が畳みの上限であること（クライアントは読まない）は変わらない。変わるのは次の内部だけ。
+**公開エンドポイント・Post は変えない。Response は `master.base_url` を加算的に足すだけ**（Nexus 決定 D4・F8・F9。ADR 0008。Nexus の `api.md` のとおり）。`GET`・`POST /api/auth/version` の入力（`deploy_version` = `sys_deploy.id`）・応答のその他の項目、`X-Master-Hash`・`X-Master-Update-Required` の意味、`needs_update` が **`sys_deploy.id` の厳密一致**であること、`latest_deploy_key` が畳みの上限であること（クライアントは読まない）は変わらない。変わるのは次の内部だけ。
 
 | 場所 | 変更 |
 | --- | --- |
@@ -434,7 +434,47 @@ build は Google API の呼び出しを全タブ分行い、import は成果物�
 | mst のキャッシュキー（`_BaseMstRepository`。db.md 8.4） | **`mst:{DB名}:{表}:all`**（`DB::connection($this->connection)->getDatabaseName()` から組む）。版の DB は書き換えないので、**mst のキャッシュの破棄は不要**。TTL は 3600 秒のまま。基底 DB（開発のシーダーが書く）だけは例外 |
 | `CheckMasterHash` | 今は `$next` の**後**に `selectLatestDownloadable()` を呼び直す。**リクエスト冒頭で固定した `CurrentMasterVersion` の版の `hash` と比べる**ように直す（応答の版と比較の対象がずれない）。`ResolveMasterVersion` より内側に置き、解決が先に済むようにする。比べ方（`hash_equals`）・200 のときだけ付ける・失敗しても本来のレスポンスを壊さない（`catch`）は変えない |
 | trx から mst への JOIN | `RewardTrackMilestoneRepositoryAdapter::findByPlayerAndTrack` の DB 名連結をやめ、`findReceivedKeySet` と同じ二段引き（mst で `id` を引き、trx を `whereIn`）にする（決定。db.md 8.5） |
-| 成果物の URL | `master.tables[*].url` は `sys_deploy_master_table.public_url`（`/masterdata/{artifact_dir}/{file_name}`）。**相対パスのまま**で、クライアントは `url` をそのまま使う（変更なし）。配信ホストは ADR 0001 のまま |
+| 成果物の URL | `master.tables[*].url` は `sys_deploy_master_table.public_url`（`/masterdata/{artifact_dir}/{file_name}`）。**相対パスのまま**（変更なし）。配信ホストは**サーバーが `master.base_url` として返す**（**決定**: 人。2026-12-03。ADR 0008 が ADR 0001 を一部置き換える。下の「version 応答の `master`」）。クライアントは `url` が `/` 始まりのとき `base_url` があれば前置し、無ければ従来どおりクライアントの設定値を前置する |
+| `master.base_url`（`CheckUseCase`・`CheckResponse`） | `config('master_distribution.base_url')`（`MASTER_PUBLIC_BASE_URL`）を `MasterBaseUrl::resolve()` で検査し、通ったものだけを `CheckResponse` に渡して `master` に足す（下の「version 応答の `master`」）。判定・ほかの項目は変えない |
+
+### version 応答の `master`（`GET`・`POST /api/auth/version`。同じ `CheckUseCase`・同じ応答）
+`needs_update: true` で、版に `sys_deploy_master` があるときの `master`。
+
+| 項目 | 型 | 常にあるか | 説明 |
+| --- | --- | --- | --- |
+| sys_deploy_master_id | int | 可 | 版の `sys_deploy_master.id` |
+| hash | string | 可 | 版の完全な hash |
+| tables | object | 可 | テーブル名 → `{hash, url, file_size}`。`url` は相対パス（`public_url`。`/` 始まり） |
+| base_url | string | **無いことがある**（**加算的**。ADR 0008。キー名・値の形・未設定の扱いは**仮置き**） | 配信ホストの基準 URL。スキーム + ホスト + 任意のポート。**末尾スラッシュ・パス・クエリ・ユーザー情報なし**（例 `https://cdn.example.com`）。クライアントは `base_url + url`。環境変数 `MASTER_PUBLIC_BASE_URL` から |
+
+- **未設定（空）なら `base_url` のキー自体を返さない**（null は返さない）。新旧どちらのクライアントも「無ければ従来どおり」で済む。`master:build` の応答・`manifest.json`・DB には入れない（環境ごとの値で、成果物のコピー（import）で合わなくなるため）。
+- **サーバー側でも値を検査する**（`App\Domain\Version\Support\MasterBaseUrl`）: 形が違う（パス・クエリ・末尾スラッシュ・ユーザー情報・スキームなし・http/https 以外・範囲外のポート）、または `production`・`staging`・`review`（`APP_ENV`）で https 以外のときは、**応答に載せず、警告ログを出す**（値そのものはログに出さない。応答は壊さない）。警告は不正な値のままリクエストが来るたびに（版の更新が要るリクエストで）出る。設定ミスは起動時ではなくログで気づく形（**仮置き**）。
+- 値を `CheckUseCase` が config から読み、`CheckResponse` に渡す（Response は API の形に整える責務で、config を読まない。`VersionService` は版の取得に絞る。既存の UseCase が `config()` を読む形と同じ）。
+
+```json
+{
+  "needs_update": true,
+  "sys_deploy_id": 12,
+  "latest_deploy_key": 2026120101,
+  "master": {
+    "sys_deploy_master_id": 7,
+    "hash": "0f3c...",
+    "base_url": "https://cdn.example.com",
+    "tables": {
+      "mst_item": { "hash": "ab12...", "url": "/masterdata/2026120101_0f3c.../mst_item_ab12....sqlite", "file_size": 4096 }
+    }
+  },
+  "asset": { "sys_deploy_asset_id": 3, "hash": "9d2e..." }
+}
+```
+
+変更点（ADR 0008）:
+
+| 項目 | 変更前（ADR 0001） | 変更後 |
+| --- | --- | --- |
+| `master.base_url` | 無い（配信ホストはクライアントの設定値） | 加算的に追加。無いときはキーごと無く、クライアントは設定値にフォールバックする |
+| `master.tables[*].url`・`public_url` | 相対パス | 変えない |
+| 成果物の s3 のキー | `{deploy_key}_{hash16}/{file}` | `masterdata/{deploy_key}_{hash16}/{file}`（`master_artifact`・`master_artifact_upstream` の両方に `root = masterdata`。db.md 6.5.3）。置き直しが要る（実 S3 に置き済みの場合。**未確認**） |
 
 テスト（実装時。db.md 8.6）: ① 同じ `deploy_key` の行が 2 つあるとき `id` 最大が選ばれる ② `start_at` が同じ行が 2 つあるとき `deploy_key` が大きい方が選ばれる ③ `start_at` が未来の行は選ばれず、到達後は（キャッシュを破棄せずに）選ばれる（時刻は `ClockUtility`）④ 本番設定で予約帯が選ばれない（予約帯しか無ければ 299）⑤ 版なし・掃除済みで 299 ⑥ **ミドルウェアを通した実経路**で、版の切り替えの前後に応答がそれぞれの DB の値になる ⑦ `CheckMasterHash` がリクエスト冒頭の版の hash と比べる（途中で `start_at` を過ぎても）⑧ mst のキャッシュキーが版ごとに分かれる ⑨ **キーを `mst:{DB名}:{表}:all` に変えるので、`api/tests/Feature/Repositories/MasterCacheKeyContractTest.php`（`mst:{表}:all` を固定している）を新しい形に直し、`_BaseMstRepository` の `clearCache()`（キーを組み直す）も追従させる**（db.md 8.4・10.4）。
 
@@ -543,7 +583,7 @@ build は Google API の呼び出しを全タブ分行い、import は成果物�
 
 ### 14.3 未決
 - **R28**（QA 完了の操作・最終 hash の確定・追従検出のゲートの置き場。8 節は提案）。`final.json` の置き場（成果物のディレクトリか、実行記録・sys か）。
-- **R24** 本番のストレージ（hash の長さは**決定**: DB 名の HASH もディレクトリ名の hash も完全な hash の先頭 16 文字。完全な hash は `sys_deploy_master.hash`・`manifest.json` などでそのまま使う。db.md 4.2・6.5.2）。**決定**（人。2026-11-24 に方針、2026-12-03 にサービス）: 本番のストレージは AWS S3 + CloudFront。CDN のドメインの解決・IAM・disk の設定は未決（15.2）。（R39 は決定済み: `is_active` を見る。9.6）**R27** pull 方式の可否。**R32** NN の付け方（サーバーは形を検査するだけ）。**R19** は決定済み（人。2026-11-24。録画の版は録画キー固定の build で作る。10 節の用途）。**R20** 切り替え瞬間のクライアント（API の形は変えない）。
+- **R24** 本番のストレージ（hash の長さは**決定**: DB 名の HASH もディレクトリ名の hash も完全な hash の先頭 16 文字。完全な hash は `sys_deploy_master.hash`・`manifest.json` などでそのまま使う。db.md 4.2・6.5.2）。**決定**（人。2026-11-24 に方針、2026-12-03 にサービス）: 本番のストレージは AWS S3 + CloudFront。CDN のドメインの解決は**決定**（人。2026-12-03。ADR 0008。サーバーが `master.base_url` で返す。12 節）。disk の設定は導入済み（#80）、s3 の `root = masterdata` は #81。IAM は未決（15.2）。（R39 は決定済み: `is_active` を見る。9.6）**R27** pull 方式の可否。**R32** NN の付け方（サーバーは形を検査するだけ）。**R19** は決定済み（人。2026-11-24。録画の版は録画キー固定の build で作る。10 節の用途）。**R20** 切り替え瞬間のクライアント（API の形は変えない）。
 - 保持数 N と成果物の掃除（R40）。
 
 ### 14.4 Nexus との関係
@@ -583,9 +623,9 @@ db.md 7.2 の `tool/config/master_deploy.php` を使う（キーは db.md のと
 ### 15.2 成果物のストレージ（db.md 6.5.3）
 - Laravel の disk で抽象化する（決定）。`master_artifact`（自環境。書き込み可）・`master_artifact_upstream`（import の上流。**読み取りだけ**）・`asset_artifact`（アセット。設計は別の機能。R23）。
 - **ローカル**: `master_artifact` は `tool/public/masterdata`（`local`。tool-web の `/masterdata` で配る）、アセットは `tool/public/asset`（決定）。`master_artifact_upstream` はローカルでは別のディレクトリ（環境変数で指定。pull = ディレクトリのコピーで再現）。いずれも git に入れない（`.gitignore`。db.md 6.5.4）。
-- **本番側**: **AWS S3 のバケットに CloudFront を立てて配る**（**決定**。人。2026-11-24 に方針、2026-12-03 にサービス。R24）。専用バケット（review・production・staging）と共通ストレージ（develop・LD・QA）の分けも決定（2026-12-03。仮置きを追認）。CloudFront は `Cache-Control: public, max-age=31536000, immutable`（長期。ディレクトリ名に hash が入るため。決定）。**s3 の disk の設定は導入済み**（#80。tool だけ。api は成果物を読み書きしないので入れない）: `MASTER_ARTIFACT_DRIVER=s3` ＋ `MASTER_ARTIFACT_S3_{KEY,SECRET,REGION,BUCKET,ENDPOINT,USE_PATH_STYLE_ENDPOINT}`、上流は `MASTER_ARTIFACT_UPSTREAM_DRIVER=s3` ＋ `MASTER_ARTIFACT_UPSTREAM_S3_*`。未設定（空）の bucket・region は使う時に環境変数名つきの例外で失敗する。**未決**（仮置きと区別）: CDN のドメインで相対パスの `public_url` を解決する方法、IAM。上流の資格情報は読み取りだけ。
+- **本番側**: **AWS S3 のバケットに CloudFront を立てて配る**（**決定**。人。2026-11-24 に方針、2026-12-03 にサービス。R24）。専用バケット（review・production・staging）と共通ストレージ（develop・LD・QA）の分けも決定（2026-12-03。仮置きを追認）。CloudFront は `Cache-Control: public, max-age=31536000, immutable`（長期。ディレクトリ名に hash が入るため。決定）。**s3 の disk の設定は導入済み**（#80。tool だけ。api は成果物を読み書きしないので入れない）: `MASTER_ARTIFACT_DRIVER=s3` ＋ `MASTER_ARTIFACT_S3_{KEY,SECRET,REGION,BUCKET,ENDPOINT,USE_PATH_STYLE_ENDPOINT}`、上流は `MASTER_ARTIFACT_UPSTREAM_DRIVER=s3` ＋ `MASTER_ARTIFACT_UPSTREAM_S3_*`。未設定（空）の bucket・region は使う時に環境変数名つきの例外で失敗する。**s3 のキーは `masterdata/{deploy_key}_{hash16}/{file}`**（両ディスクに `root = masterdata`。#81。ADR 0008）。CDN のドメインは相対パスの `public_url` のままで、version 応答の `master.base_url`（`MASTER_PUBLIC_BASE_URL`）で返す（**決定**。12 節）。**未決**: IAM。上流の資格情報は読み取りだけ。
 - **DB の権限**（db.md 4.5。**決定**。人。2026-11-24。R38）: tool の DB ユーザーに `CREATE DATABASE`（と自分が作った版の `DROP`）を付け、api のユーザーには付けない（読み取り専用）。権限の範囲・付与の方法（インフラが環境ごとに手動または IaC）・確認の方法（検証環境で実際に `master:build` を通す）は 2026-12-03 に決定（人）。
-- URL の形: `/masterdata/{deploy_key}_{hash}/{file_name}`（相対パス。決定）。
+- URL の形: `/masterdata/{deploy_key}_{hash}/{file_name}`（相対パス。決定）。配信ホストは version 応答の `master.base_url`（12 節）。s3 のキーはこのパスの先頭の `/` を除いたもの（root = `masterdata`）。
 
 ### 15.3 `start_at` の既定
 | 操作 | 省略したとき | 過去の `start_at` |

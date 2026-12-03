@@ -12,11 +12,13 @@ class CheckResponse extends _BaseResponse
      * @param  bool  $needsUpdate  マスターデータまたはアセットの更新が必要か
      * @param  SysDeploy|null  $sysDeploy  最新のデプロイ情報（リレーション込み）
      * @param  SysMaintenance|null  $sysMaintenance  メンテナンス情報
+     * @param  string|null  $masterBaseUrl  マスター配信の基準 URL（検査済み。null なら master.base_url を返さない）
      */
     public function __construct(
         public readonly bool $needsUpdate,
         public readonly ?SysDeploy $sysDeploy = null,
         public readonly ?SysMaintenance $sysMaintenance = null,
+        public readonly ?string $masterBaseUrl = null,
     ) {}
 
     /**
@@ -53,6 +55,10 @@ class CheckResponse extends _BaseResponse
                     'hash' => $this->sysDeploy->deployMaster->getHash(),
                     'tables' => $tableArray,
                 ];
+                // 加算的な項目。未設定・不正なら キー自体を返さない（null は返さない）。url・public_url は相対パスのまま
+                if ($this->masterBaseUrl !== null) {
+                    $data['master']['base_url'] = $this->masterBaseUrl;
+                }
             }
 
             // アセットデータ情報

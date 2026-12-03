@@ -55,8 +55,31 @@ class MasterArtifactS3DiskTest extends TestCase
         $this->assertSame('example-bucket', $disk['bucket']);
         $this->assertSame('http://minio.example:9000', $disk['endpoint']);
         $this->assertTrue($disk['use_path_style_endpoint']);
+        $this->assertSame('masterdata', $disk['root']);
         $this->assertSame(['CacheControl' => self::CACHE_CONTROL], $disk['options']);
         $this->assertSame('local', $disks['master_artifact_upstream']['driver']);
+    }
+
+    #[Test]
+    public function s3のとき書き込み用とupstreamの両方にroot_masterdataが付く(): void
+    {
+        $disks = $this->disks([
+            'MASTER_ARTIFACT_DRIVER' => 's3',
+            'MASTER_ARTIFACT_UPSTREAM_DRIVER' => 's3',
+        ]);
+
+        $this->assertSame('masterdata', $disks['master_artifact']['root']);
+        $this->assertSame('masterdata', $disks['master_artifact_upstream']['root']);
+    }
+
+    #[Test]
+    public function localのupstreamは別のrootのままで_masterdataにならない(): void
+    {
+        $disks = $this->disks(['MASTER_ARTIFACT_DRIVER' => 's3']);
+
+        $this->assertSame('local', $disks['master_artifact_upstream']['driver']);
+        $this->assertSame(storage_path('app/master_artifact_upstream'), $disks['master_artifact_upstream']['root']);
+        $this->assertNotSame('masterdata', $disks['master_artifact_upstream']['root']);
     }
 
     #[Test]
@@ -104,7 +127,7 @@ class MasterArtifactS3DiskTest extends TestCase
     }
 
     #[Test]
-    public function s3への書き込みにcachecontrolが付き_manifestが最後でローカルパスに頼らない(): void
+    public function s3への書き込みにcachecontrolが付き_キーはmasterdata付きで_manifestが最後でローカルパスに頼らない(): void
     {
         $requests = [];
         $handler = function (CommandInterface $command, RequestInterface $request) use (&$requests) {
@@ -114,7 +137,7 @@ class MasterArtifactS3DiskTest extends TestCase
         };
         config(['filesystems.disks.master_artifact' => [
             'driver' => 's3', 'key' => 'example-key', 'secret' => 'example-secret', 'region' => 'ap-northeast-1',
-            'bucket' => 'example-bucket', 'visibility' => 'private',
+            'bucket' => 'example-bucket', 'visibility' => 'private', 'root' => 'masterdata',
             'options' => ['CacheControl' => self::CACHE_CONTROL],
             'handler' => $handler, 'throw' => false,
         ]]);
@@ -134,7 +157,10 @@ class MasterArtifactS3DiskTest extends TestCase
 
         $puts = array_values(array_filter($requests, static fn (array $r): bool => $r['name'] === 'PutObject'));
         $this->assertCount(3, $puts);
-        $this->assertSame('2026120101_abcdef0123456789/manifest.json', $puts[2]['key']);
+        $this->assertSame('masterdata/2026120101_abcdef0123456789/manifest.json', $puts[2]['key']);
+        foreach ($puts as $put) {
+            $this->assertStringStartsWith('masterdata/2026120101_abcdef0123456789/', $put['key']);
+        }
         foreach ($puts as $put) {
             $this->assertSame(self::CACHE_CONTROL, $put['cache']);
         }
