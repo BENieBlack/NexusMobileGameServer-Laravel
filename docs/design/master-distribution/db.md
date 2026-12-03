@@ -200,7 +200,7 @@ LIMIT 1;
 
 1. 版の DB を作る。文字コードは `docker/mysql/init/create-databases.sh` と同じ。
 2. 基底 DB の `SHOW TABLES LIKE 'mst\_%'` の表ごとに、表定義を複製する（索引・既定値・コメントを複製する）。
-3. **基底 DB の `migrations` 表があれば、その定義と行も複製する**（**仮置き**。#72。api 側の `mst:migrate-versions` が版ごとの適用済みマイグレーションを知るため。`mst_%` ではないので、指紋・`listTables`・行の投入には影響しない。build・import のどちらの作成経路でも写る）。
+3. **基底 DB の `migrations` 表があれば、その定義と行も複製する**（**決定**。人の決定 2026-12-03。Nexus 台帳 R59。#72。api 側の `mst:migrate-versions` が版ごとの適用済みマイグレーションを知るため。`mst_%` ではないので、指紋・`listTables`・行の投入には影響しない。build・import のどちらの作成経路でも写る）。
 4. 成果物の行データを入れる（6.6）。
 
 ```sql
@@ -257,7 +257,7 @@ CREATE TABLE `nexus-local-master-2026120101-0f3c1a2b3c4d5e6f`.`mst_item`
 
 - **凍結前（今）**: 書き換えでスキーマを変えたら、**版の DB は作り直す**（作り直せない環境は無いという S0 での人の明言を引き継ぐ。10.1）。このとき古い版の DB は「現行のスキーマ版と違う」状態になり、**tool の巻き戻し・復元は `schema_mismatch` で拒否**する（API は指紋を見ない。性能のため。検査はリリース手順と巻き戻しの操作が担う）。
 - **凍結後**: mst のスキーマ変更は新しいマイグレーションファイル（追加）で行う。**保持している全版の DB にも同じマイグレーションを流す**（リリース手順の一部。コマンド `mst:migrate-versions` は api 側で、`sys_deploy_master` の `mst_dropped_at IS NULL` の全 DB へ、`mst` 接続の database を差し替えて同じマイグレーションを流し、`schema_fingerprint` を更新する。**`sys_deploy_master` の更新は api の書き込み規約に従う**（`SysDeployMasterRepository` の `setModel()` を `executeWithTransaction()` の中で。Model の `save()`・`update()` は使わない）。**デプロイ操作と同時に動かない**ように、api 側にも**排他の部品**を持ち（tool の `MasterDeployLock` と**同じ名前**のロック `nexus_master_deploy:{sys の DB 名}` を `sys` 接続の `GET_LOCK` で取る。api と tool は別のアプリなので、ロック名の組み立てを**2 か所に置き、互いのコメントで参照する**。`ID_RULES` と同じ扱い）、取れなければ待たずに失敗する。）変更は**追加を基本**とする（列の追加は NULL 可または既定値つき。削除・改名・型の縮小は、全版への適用が済んでからの別の変更にする）。追加のみ + 全版に適用、の両方を採る（ADR 0007 の未決の 2 案の併用。**仮置き**）。
-- **版の DB の `migrations` 表（仮置き。#72）**: tool が版の DB を作るとき基底 DB の `migrations` 表（定義と行）を複製する（4.3・6.6 の `version_db`）。`mst:migrate-versions` は、表がある版はそれを信じて普通に `migrate` を流す（表が空なら全マイグレーションが再実行されるので失敗にする）。**この複製が入る前に作られた旧版**（表が無い）だけ、一度きりの初期化をする: 版の指紋が基底 DB と同じなら基底の全行を写し、違うなら基底の最新の batch を除いた行を写す（最新の batch が今回のリリースの追加分、という前提）。基底の記録が空、または指紋が違うのに batch が 1 つだけ（前提が成り立たない）なら、推測せずその版を失敗として一覧に出す。準備は非原子なので、写しの途中で失敗したら作りかけの `migrations` 表を `DROP` してから失敗にする。 **旧版の初期化が外れるケース（仮置きとして許容。失敗にならず黙って取りこぼす）**: ① 2 回分のリリースが溜まった旧版は、指紋は違うが前の batch も適用済みとして写る ② 指紋が変わらない追加マイグレーション（データ移行など）が基底に先に流れている旧版は、指紋が同じなので全行を写し、実際には流れない。旧版は作り直すか、リリースごとに必ず流す。
+- **版の DB の `migrations` 表（決定。人の決定 2026-12-03。Nexus 台帳 R59。#72）**: tool が版の DB を作るとき基底 DB の `migrations` 表（定義と行）を複製する（4.3・6.6 の `version_db`）。`mst:migrate-versions` は、表がある版はそれを信じて普通に `migrate` を流す（表が空なら全マイグレーションが再実行されるので失敗にする）。**この複製が入る前に作られた旧版**（表が無い）だけ、一度きりの初期化をする: 版の指紋が基底 DB と同じなら基底の全行を写し、違うなら基底の最新の batch を除いた行を写す（最新の batch が今回のリリースの追加分、という前提）。基底の記録が空、または指紋が違うのに batch が 1 つだけ（前提が成り立たない）なら、推測せずその版を失敗として一覧に出す。準備は非原子なので、写しの途中で失敗したら作りかけの `migrations` 表を `DROP` してから失敗にする。 **旧版の初期化が外れるケース（許容する。人の決定 2026-12-03。失敗にならず黙って取りこぼす）**: ① 2 回分のリリースが溜まった旧版は、指紋は違うが前の batch も適用済みとして写る ② 指紋が変わらない追加マイグレーション（データ移行など）が基底に先に流れている旧版は、指紋が同じなので全行を写し、実際には流れない。運用規則は「旧版は作り直すか、リリースごとに必ず流す」（人の決定）。**ロックが取れないときの終了コードは 1**（tool の `deploy_locked` は 3 のまま。人の決定 2026-12-03）。
 - **未決**（R34）: スキーマ変更**後**に、古い成果物（古いスキーマ版）を復元・import できるか（成果物のスキーマを移行する仕組み。いまは `schema_mismatch` で拒否）。新しい未決として台帳に足す（14.4）。
   - **hash の入力にスキーマ版を含めている帰結**（6.5.2）: スキーマ更新だけで、**同じデータでも hash が変わる**。次の詰まりが起きうる（レビューの再現）: ① review が `(K, h1)` を取り込み済み ② 本番がスキーマ更新（リリース）③ production で `(K, h1)` を import しようとすると I3 が `schema_mismatch` で拒否 ④ QA で**同じ `K` を再 build**すると、スキーマが新しいので hash は `h2` ⑤ review に `(K, h2)` を import しようとすると、review は `(K, h1)` を持つので **R3（同じ `deploy_key` で別 hash。import 全体＝review にも効く。3.6）で拒否**され、詰まる。回避の運用: スキーマ更新を伴うリリースは、**未配信の版が review・production の手前に溜まっていない**ときに行う、または QA で新しいキーの版を作り直す。恒久策（成果物のスキーマ移行、R3 の例外）は**未決**（R34）。
 
@@ -862,7 +862,7 @@ erDiagram
 | P12 | 権限: **決定**（人。2026-11-24）: tool に `CREATE DATABASE` と自分が作った版の `DROP`、api は `SELECT` だけ（付けない）。仮置きは、tool のその他の表の権限（`ALTER`・`INDEX`・`INSERT` など）と、「自分が作った」をアプリ側の規則で守ること（MySQL は作成者で絞れない） | 4.5 | R38 |
 | P13 | 保持: いまの版 + 予約済み + 直近 N=3 版（`sys_deploy_master` の重複排除後で数える）。DB だけ消して成果物は残す。復元は成果物から。掃除は手動 | 4.6 | R21・R40 |
 | P14 | 孤児は実行記録（`created_database_list`）で追う。サーバーを走査して消さない。24 時間経過後に掃除 | 4.7 | |
-| P15 | 古い DB のスキーマ: 凍結前は作り直し、凍結後は追加のみ + 全保持版にマイグレーション（`mst:migrate-versions`）。スキーマ更新で hash が変わる帰結（review の詰まり）は未決。版の DB には作成時に基底の `migrations` 表も複製する（旧版は条件つきの一度きりの初期化。仮置き。#72） | 4.8 | R26・R34 |
+| P15 | 古い DB のスキーマ: 凍結前は作り直し、凍結後は追加のみ + 全保持版にマイグレーション（`mst:migrate-versions`）。スキーマ更新で hash が変わる帰結（review の詰まり）は未決。版の DB には作成時に基底の `migrations` 表も複製する（旧版は条件つきの一度きりの初期化。決定。人の決定 2026-12-03。Nexus 台帳 R59。#72） | 4.8 | R26・R34 |
 | P16 | tool の基底 DB 名が `{APP_NAME}-{APP_ENV}-master` と一致しなければ `base_database_mismatch` で拒否。tool の既定値は `{APP_NAME}-{APP_ENV}-master` に直した（#71） | 4.1 | |
 | P17 | `tol_master_deploy_run` の変更（kind・mode・mst_database・created_database_list ほか。`inconsistent`・M1 を外す） | 5 | |
 | P18 | 成果物の構成（NDJSON・`schema.json`・SQLite・`manifest.json`）。値は文字列・`created_at`/`updated_at` は固定値 `1970-01-01 00:00:00`・圧縮なし。NDJSON の正規化（`ATTR_STRINGIFY_FETCHES`・`json_encode` のフラグ・LF・JSON 型は文字列のまま） | 6.5.1 | |
@@ -886,7 +886,7 @@ erDiagram
 | P36 | 実行記録の `kind` を build・import・rollback・cancel_schedule・deactivate・cleanup・finalize に広げ、監査記録を 1 つの表で持つ | 5 | R42 |
 | P37 | `final.json`（QA 完了の印。hash に含めない）と `require_finalized`。cleanup の設定（`keep_version_count`・`orphan_grace_hours`） | 6.5.1・7.2 | R28 |
 | P38 | 版の DB への投入は、DDL の後に 1 つのトランザクション（500 行ずつ）。I4・I6 は `version_db` の前、I5 は後 | 6.6・6.7 | |
-| P39 | `mst:migrate-versions` は api の書き込み規約（Repository・`executeWithTransaction()`）で `schema_fingerprint` を更新し、api 側にも同名のロックを持つ。基底 DB の指紋は画面の対象表示では 60 秒キャッシュし、build・import ではその場で計算する。dry-run はロックを取らない。版の `migrations` 表は作成時に複製し、表の無い旧版だけ初期化する（4.8。仮置き） | 4.4・4.8 | R26 |
+| P39 | `mst:migrate-versions` は api の書き込み規約（Repository・`executeWithTransaction()`）で `schema_fingerprint` を更新し、api 側にも同名のロックを持つ。基底 DB の指紋は画面の対象表示では 60 秒キャッシュし、build・import ではその場で計算する。dry-run はロックを取らない。版の `migrations` 表は作成時に複製し、表の無い旧版だけ初期化する（4.8。決定。人の決定 2026-12-03。Nexus 台帳 R59） | 4.4・4.8 | R26 |
 | P40 | rollback の phase に `version_db`（戻し先の DB を復元するときだけ）。**`version_db` は rollback・build・import が共有**する（build・import も R1 で既存 master の DB を復元し、import の I5 も A の DB を復元する）。cancel_schedule・finalize・cleanup は DB を作らない | 3.6・5.2・6.6 | |
 | P41 | sys の COMMIT の成否が不明で、読み直したら登録済み: run は `succeeded`、応答は成功に警告 `register_confirmed_after_error`。読めなければ `register_unknown`。人手の片付けは `master:resolve-unknown {run_id}`（登録済みなら run を `succeeded` に、未登録なら DB を `DROP` して `failed` のまま閉じる。放置すると掃除の対象外のまま残る） | 4.7 | R44 |
 | P42 | 予約の取り消しで `forget` に失敗: run は `succeeded`、`summary.cache_invalidated = false` と警告 `schedule_cache_not_invalidated` | 3.6 | R41 |
