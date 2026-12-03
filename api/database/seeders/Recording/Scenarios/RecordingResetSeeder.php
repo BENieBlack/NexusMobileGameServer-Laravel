@@ -14,7 +14,7 @@ use Nexus\Core\Utilities\ClockUtility;
  * 1. マーカー付きの規約（version が `rec-` で始まる）を削除する
  * 2. マーカー付きのメンテナンス（title が `[REC]` で始まる）を削除する（解除を含む）
  * 3. 録画用のデプロイ（deploy_key = 7777777777 の sys_deploy・sys_deploy_master・sys_deploy_asset・配信ファイルの一覧と、
- *    成果物 `7777777777_*`）を削除する。build で作った行には `[REC]` が付かないので deploy_key で引く（仮置き。db.md 11.2）。
+ *    成果物 `7777777777_*`）を削除する。build で作った行には `[REC]` が付かないので deploy_key で引く（決定。db.md 11.2）。
  *    版の mst DB は消さない（db.md 4.6 の掃除に任せる）
  * 4. daily_login を有効に戻す（無効化シナリオの後始末）
  * 5. メンテナンス・デプロイのキャッシュを消す（即時に反映するため）
@@ -59,7 +59,7 @@ class RecordingResetSeeder extends RecordingScenarioSeeder
 
     /**
      * 録画用（deploy_key = 7777777777）の sys_deploy・sys_deploy_master・sys_deploy_asset・配信ファイルの一覧と、
-     * 成果物 `7777777777_*` を削除する（仮置き。db.md 11.2。build の行には `[REC]` が付かないので deploy_key で引く）。
+     * 成果物 `7777777777_*` を削除する（決定。db.md 11.2。build の行には `[REC]` が付かないので deploy_key で引く）。
      * 版の mst DB は消さない（db.md 4.6 の掃除に任せる）。sys_deploy を消すと前の版が最新に戻る。
      * sys_deploy は外部キーが無いので、先に ID を控えてから消す。
      * 別のキーの sys_deploy が指している master / asset は、録画用のキーでも消さない（外部キーが無く、共有されうる）。

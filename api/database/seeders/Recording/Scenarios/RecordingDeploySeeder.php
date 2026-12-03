@@ -20,10 +20,10 @@ use NexusVersion\Constants\DeployKeyConst;
  *
  * 流れ（sequence.md 7 節）:
  * 1. 本番（APP_ENV=production）なら何もせず例外（予約帯。DeployKeyConst::RESERVED_FLOOR）。
- * 2. start_at が現在より後の sys_deploy（予約済みの版）があれば何もせず理由を表示する（仮置き。予約の版が start_at に
+ * 2. start_at が現在より後の sys_deploy（予約済みの版）があれば何もせず理由を表示する（決定。db.md 11.2。予約の版が start_at に
  *    達すると最新が入れ替わり、録画用が黙って無効になるため）。
  * 3. 成果物 `7777777777_{hash16}`（config('recording.masterdata_dir') の下。manifest.json があるもの）を探す。
- *    複数あれば manifest.json の built_at が最新のものを使う（仮置き）。無ければ中止して理由を表示する。
+ *    複数あれば manifest.json の built_at が最新のものを使う（決定。db.md 11.2）。無ければ中止して理由を表示する。
  * 4. 版の DB（{基底 DB}-7777777777-{hash 先頭 16 文字}）が実在しなければ、sys を何も書かずに中止して理由を表示する
  *    （実体の無い版が最新になると全 API が壊れるため。例外にはしない。CI・make seed を失敗にしないため）。
  * 5. 同じ (deploy_key, hash) の sys_deploy_master があれば再利用し、無ければ build と同じ形で入れる。sys_deploy は
@@ -206,7 +206,7 @@ class RecordingDeploySeeder extends RecordingScenarioSeeder
     }
 
     /**
-     * 完成した（manifest.json がある）録画用の成果物のうち、built_at が最新のもの（同値は名前の降順。仮置き。sequence.md 7 節）。
+     * 完成した（manifest.json がある）録画用の成果物のうち、built_at が最新のもの（同値は名前の降順。決定。sequence.md 7 節）。
      * manifest.json が読めない・形が違う（deploy_key・hash がディレクトリ名と合わない）ものは無視する。
      *
      * @return array{dir: string, hash: string, schema_fingerprint: string, built_at: string, tables: array<string, array{hash: string, file_name: string, file_size: int}>}|null
@@ -272,7 +272,7 @@ class RecordingDeploySeeder extends RecordingScenarioSeeder
 
     /**
      * 録画用を登録しない理由になる、start_at が未来の sys_deploy（予約済みの版）があるか。
-     * 予約の版が start_at に達すると最新が入れ替わり、録画用が黙って無効になるため（仮置き。db.md 11.2）。
+     * 予約の版が start_at に達すると最新が入れ替わり、録画用が黙って無効になるため（決定。db.md 11.2）。
      */
     private function hasReservedDeploy(string $now): bool
     {
