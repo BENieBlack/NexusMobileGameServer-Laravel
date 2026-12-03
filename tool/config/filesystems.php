@@ -47,21 +47,52 @@ return [
             'report' => false,
         ],
 
-        // マスター配信の成果物（db.md 6.5.3）。ローカルは tool-web が /masterdata で配る。本番側は s3 などに差し替える（種類は未決）
-        'master_artifact' => [
-            'driver' => 'local',
-            'root' => public_path('masterdata'),
-            'throw' => false,
-            'report' => false,
-        ],
+        // マスター配信の成果物（db.md 6.5.3）。書き込む（build の環境）。
+        // 既定は local（tool-web が /masterdata で配る）。本番側は MASTER_ARTIFACT_DRIVER=s3 で S3（+ CloudFront）に切り替える（R24）。
+        // s3 の資格情報などは api の DynamoDB 用 AWS_* と混ざらないよう、MASTER_ARTIFACT_S3_* の専用名だけを読む。
+        // CacheControl: ディレクトリ名に hash が入り内容が変わらないので、manifest.json も含めて長期キャッシュにする。
+        // CDN ドメインでの public_url の解決（未決）と IAM（未決）はここでは決めない（api.md 15.2）
+        'master_artifact' => env('MASTER_ARTIFACT_DRIVER', 'local') === 's3'
+            ? [
+                'driver' => 's3',
+                'key' => env('MASTER_ARTIFACT_S3_KEY'),
+                'secret' => env('MASTER_ARTIFACT_S3_SECRET'),
+                'region' => env('MASTER_ARTIFACT_S3_REGION'),
+                'bucket' => env('MASTER_ARTIFACT_S3_BUCKET'),
+                'endpoint' => env('MASTER_ARTIFACT_S3_ENDPOINT') ?: null,
+                'use_path_style_endpoint' => (bool) env('MASTER_ARTIFACT_S3_USE_PATH_STYLE_ENDPOINT', false),
+                'visibility' => 'private',
+                'options' => ['CacheControl' => 'public, max-age=31536000, immutable'],
+                'throw' => false,
+                'report' => false,
+            ]
+            : [
+                'driver' => 'local',
+                'root' => public_path('masterdata'),
+                'throw' => false,
+                'report' => false,
+            ],
 
-        // import の pull 元（読み取りだけ。import の環境だけ設定する。db.md 6.5.3）
-        'master_artifact_upstream' => [
-            'driver' => 'local',
-            'root' => env('MASTER_ARTIFACT_UPSTREAM_ROOT', storage_path('app/master_artifact_upstream')),
-            'throw' => false,
-            'report' => false,
-        ],
+        // import の pull 元（読み取りだけ。import の環境だけ設定する。db.md 6.5.3）。
+        // MASTER_ARTIFACT_UPSTREAM_DRIVER=s3 のとき MASTER_ARTIFACT_UPSTREAM_S3_*（読み取り専用の資格情報。書き込まないので CacheControl は不要）
+        'master_artifact_upstream' => env('MASTER_ARTIFACT_UPSTREAM_DRIVER', 'local') === 's3'
+            ? [
+                'driver' => 's3',
+                'key' => env('MASTER_ARTIFACT_UPSTREAM_S3_KEY'),
+                'secret' => env('MASTER_ARTIFACT_UPSTREAM_S3_SECRET'),
+                'region' => env('MASTER_ARTIFACT_UPSTREAM_S3_REGION'),
+                'bucket' => env('MASTER_ARTIFACT_UPSTREAM_S3_BUCKET'),
+                'endpoint' => env('MASTER_ARTIFACT_UPSTREAM_S3_ENDPOINT') ?: null,
+                'use_path_style_endpoint' => (bool) env('MASTER_ARTIFACT_UPSTREAM_S3_USE_PATH_STYLE_ENDPOINT', false),
+                'throw' => false,
+                'report' => false,
+            ]
+            : [
+                'driver' => 'local',
+                'root' => env('MASTER_ARTIFACT_UPSTREAM_ROOT', storage_path('app/master_artifact_upstream')),
+                'throw' => false,
+                'report' => false,
+            ],
 
         // アセット（設計は別の機能。disk の名前だけ予約する。db.md 6.5.3）
         'asset_artifact' => [
