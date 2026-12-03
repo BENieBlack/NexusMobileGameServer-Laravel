@@ -17,7 +17,7 @@
 | `start_at` | build は任意（省略 = 現在）、import は入力欄が必須で、省略（「すぐ」）は現在（db.md 3.6） |
 | キャッシュ | `clear-cache` は mst を触らず、**schedule キーの破棄だけ**に縮める（9 節の判断） |
 | 排他 | 旧どおり `MasterDeployLock`（`GET_LOCK`）。build・import・finalize・rollback・cancel-schedule・deactivate・activate・cleanup が同じロックで直列になる |
-| CLI | **tool に `app/Console/Commands/` は無く、`master:*` は 1 つも実装されていない**（CLI は新規。台帳の S3-14 は保留中）。`master:build`・`master:import`・`master:finalize`・`master:verify-sheet`・`master:rollback`・`master:cancel-schedule`・`master:deactivate`・`master:activate`（緊急停止・再開。**仮置き**）・`master:cleanup`・`master:resolve-unknown`（tool）、`mst:migrate-versions`（api）を作る（10 節）。**廃止するのは HTTP の `POST /master-import/deploy` ルートだけ**（旧 `master:deploy` コマンドは存在しない） |
+| CLI | **`master:*` の 10 本は tool の `app/Console/Commands/` に実装済み**（サーバー #53。台帳の S3-14 は済み）。`master:build`・`master:import`・`master:finalize`・`master:verify-sheet`・`master:rollback`・`master:cancel-schedule`・`master:deactivate`・`master:activate`（緊急停止・再開。**仮置き**）・`master:cleanup`・`master:resolve-unknown`（tool）は実装済み。`mst:migrate-versions`（api）は**未実装**（凍結後の作業。10 節）。**廃止するのは HTTP の `POST /master-import/deploy` ルートだけ**（旧 `master:deploy` コマンドは存在しない） |
 | ゲーム API | 公開エンドポイント・Post・Response の項目は**変えない**（Nexus 決定 D4・F8・F9）。内部だけ変わる: 「いまの版」の選び方・リクエスト冒頭での版の固定と接続の差し替え・schedule キャッシュ・mst のキャッシュキー・`CheckMasterHash`（12 節） |
 
 ## 2. 運営ツールの共通事項

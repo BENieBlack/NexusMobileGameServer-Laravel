@@ -28,7 +28,7 @@ class MasterDeployRunException extends RuntimeException
 
     public const INTERNAL_ERROR = 'internal_error';
 
-    // ---- 版ごとの mst DB 設計（db.md 3.6・13.1 のエラー表）。build が使う ----
+    // ---- 版ごとの mst DB 設計（db.md 3.6・api.md 13.1 のエラー表）。build が使う ----
 
     public const ROLE_FORBIDDEN = 'role_forbidden';
 
