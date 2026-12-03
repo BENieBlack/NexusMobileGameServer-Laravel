@@ -249,7 +249,7 @@ CREATE TABLE `nexus-local-master-2026120101-0f3c1a2b3c4d5e6f`.`mst_item`
   - 掃除の除外の条件は「`error_code = register_unknown` かつ `summary.resolved` が無い run」。解決した run は除外から外れる。
   - **実行記録の扱い**（**仮置き**）: `master:resolve-unknown` は**新しい run を作らず、対象の既存の run を更新するだけ**で、**`kind` は足さない**（R42 の「監査記録は kind で持つ」は、新しい操作の run に対する規則で、この操作は既存の run への解決の記録）。`resolved`・`resolved_by`・`resolved_at` を `summary` に残す（5.2）。
 - 孤児の掃除（`master:cleanup`）は、実行記録で `status` が `failed`・`aborted` の run の `mst_database`（と作業用 DB の名前）のうち、`sys_deploy_master` に無く、かつ**その run が新規に作ったもの**を、**一定時間（既定 24 時間）経過後**に `DROP` する（4.6 の保護の規則つき）。**サーバーを `SHOW DATABASES` で走査して消すことはしない**（他の環境・他の run が採用しうる DB を消さないため）。
-- **一時の場所の掃除**（j。**仮置き**）: pull・成果物の作成の一時の場所は、`master_artifact` の disk の `.tmp/{UTC の YYYYMMDDHHMMSS}-{run の id}/` に作る（`manifest.json` を含むディレクトリではないので、配信にも成果物の一覧にも出ない）。**run の終わり（成功・失敗とも。`finally`）に削除する**。異常終了で残ったものは、`master:cleanup` が **`orphan_grace_hours`（既定 24 時間）を過ぎたもの**を削除する（名前の時刻で判定）。作業用 DB（名前に時刻が入る。4.2）も、実行記録が無いもの（dry run の異常終了）は、**接頭辞 `{APP_NAME}-{env}-master-work-` の DB に限って**名前の時刻で判定して掃除してよい（env を含む接頭辞なので他の環境の DB は対象にならない。サーバー全体の走査はしない）。
+- **一時の場所の掃除**（j。**決定**。人の決定 2026-12-03。台帳 R52）: pull・成果物の作成・digest の一時の場所は、**ローカルの OS の一時ディレクトリ**（`sys_get_temp_dir()` 配下の `nexus-master-*`・`nexus-artifact-*`・`nexus-digest-*`）に作る。`master_artifact` の disk（オブジェクトストアでありうる）には作業用のファイルを置かず、完成した成果物だけを書く。**run の終わり（成功・失敗とも。`finally`）に削除する**。異常終了で残ったものは、コンテナの再起動で OS の一時ディレクトリごと消える（`master:cleanup` の対象ではない）。**注意**: 一時ディレクトリの容量が足りないと run は失敗する（成果物のサイズ次第。想定サイズが大きくなるときは見直す）。なお `master:cleanup` は、`master_artifact` の disk の `.tmp/{UTC の YYYYMMDDHHMMSS}-{run の id}/` のうち **`orphan_grace_hours`（既定 24 時間）を過ぎたもの**を削除する処理を持つ（名前の時刻で判定）。現行の実装はこの場所に書かないので、通常は何も消さない。呼び出し元の無い処理は削除しない規約のため、**残してある**。作業用 DB（名前に時刻が入る。4.2）も、実行記録が無いもの（dry run の異常終了）は、**接頭辞 `{APP_NAME}-{env}-master-work-` の DB に限って**名前の時刻で判定して掃除してよい（env を含む接頭辞なので他の環境の DB は対象にならない。サーバー全体の走査はしない）。
 - 孤児の成果物（ディレクトリはあるが `sys_deploy_master` が無い）も無害。完成の印は `manifest.json`（6.5.3）で、無いディレクトリは未完成として無視する。**ただし「成果物が有る」ことは「版の DB が有る」ことを意味しない**ので、build・import は成果物の有無ではなく DB の状態で登録の可否を決める（6.6）。
 
 ### 4.8 古い DB のスキーマ変更（R26 の残り。**仮置き**）
@@ -464,7 +464,7 @@ for 各 __l10n テーブル:
 #### import（review・production・staging）
 1. 環境設定の検査（role が import・`start_at`・`mst_database_name_too_long`・`base_database_mismatch`）。
 2. ロック → 実行記録。
-3. **pull**（`pull`）: 上流の `{deploy_key}_{hash}/` を一時の場所（4.7 の `.tmp/`）に写す。
+3. **pull**（`pull`）: 上流の `{deploy_key}_{hash}/` を一時の場所（4.7。OS の一時ディレクトリ）に写す。
 4. **検証**（`verify`。6.7 の I1〜I3）。
 5. **DB を要しない登録前の検査**（`check`。6.7 の I4・I6）。**既存の master を再利用する（R1）ときは、I4 の「前進」を省略する**（古い版へ戻すなら巻き戻しの操作を使う）。同じ `deploy_key` の別 hash の拒否（R3）は常に行う。
 6. **版の DB を確定する**（`version_db`。上の共通の手順。**新しく作るときは `data/*.ndjson` を投入**する。シートも畳みも使わない）。
@@ -828,6 +828,7 @@ erDiagram
 | **Nexus 側に決定・更新として残す**（M2） | すべて反映済み（Nexus #28〜#32）。ADR 0007（版の DB の命名・HASH 16 文字・DB 命名の一般則・R38・R19・R24）、台帳（R19・R21・R24・R25・R33・R34〜R47・R38・R39）、overview（14.3 の 1・3・4・5・8・9）、glossary（版ごとの DB・命名の一般則）、台帳の「版ごとの DB への変更」の区分（`MasterDeployInventory`・`MasterDeployTargetService`・`CheckMasterHash`）、`docs/workflow/recording.md` |
 | 古い記述の直し（#70） | `.claude/database.md` 5 節に整数列は BigInt の 1 行（ADR 0006）。`title-to-home` の api.md（`start_at` 基準の最新・`latest_deploy_key` は畳みの上限）・db.md、`home-player-info` の db.md、`free-diamond-item` の db.md（`MstItemSeeder` の `2026010101` と一致を確認）、`event_platform_design.md` の `deploy_key` を BIGINT・`2026010101` に。`home-player-info` の api.md・sequence.md の旧経路（エクスポート画面・`sys_deploy_master_table` を作らない）を build 方式（11.2）に |
 | DB 命名の具体名（R47） | 人の決定 2026-12-03（現行の追認。Nexus #41）。役割名は `master`・`system`・`shard`・`admin`・`tool`、シャードの DB 名に番号は付けない、testing は `{APP_NAME}-testing-{役割}`（tool 用は `-testing-tool-{役割}`。admin は api と共用）。コードの変更は無い（`docker-compose.yml` の `DB_NAMES`・`config/database.php`・`.env.example`・`phpunit.xml` が既にこの名前） |
+| 作業ディレクトリの置き場（R52） | 人の決定 2026-12-03。OS の一時ディレクトリ（実装のまま）に設計を合わせた（4.7・6.6・P35・api.md・sequence.md）。`master:cleanup` の `.tmp/` の掃除は残してある（呼び出し元の無い処理は削除しない規約） |
 | tool の `mst` 接続の既定値（P16） | `tool/config/database.php` の `DB_MASTER_DATABASE` の既定を、固定の `nexus-local-master` から `{APP_NAME}-{APP_ENV}-master`（api と同じ）に直した（#71）。`base_database_mismatch` の検査は残す |
 | `mst:migrate-versions`（api 側。#72） | `api/app/Console/Commands/Master/MigrateVersionsCommand.php`。`sys_deploy_master` の `mst_dropped_at IS NULL` の全版へ `mst` 接続の database を差し替えて流し、`schema_fingerprint` を `SysDeployMasterRepository` の `setModel()`（`executeWithTransaction()` の中）で更新する。`--dry-run`・失敗しても続行して終了コード 1・失敗した版は指紋を更新しない・基底 DB は対象外・作業後に接続を戻す。ロック（`packages/nexus-core/src/MasterDeploy/MasterDeployLock.php`）と指紋の算出（同 `MstSchemaFingerprint.php`）は tool と同じ名前・同じ算出で、tool の `MasterDeployLock`・`MasterVersionDatabase` と互いのコメントで参照し、一致は tool の `MasterDeployLockNameParityTest`・`MstSchemaFingerprintParityTest` が確かめる。3 つの md の「未実装」は外した。版の DB の作成時に基底の `migrations` 表も複製する（旧版は条件つきの初期化。4.8） |
 
@@ -882,7 +883,7 @@ erDiagram
 | P32 | 旧設計から残る仮置き: 読むタブは `mst_` 始まり、`is_active` の扱い、l10n の `deploy_key` の穴埋め、内容検査は採用行だけ、`id` の大文字小文字違いの拒否、予約帯 `7000000000`、9 桁の変換の担当・時期 | 6・7・9 | |
 | P33 | `sys_deploy_asset_id` は同じ `(deploy_key, hash)` の asset 行を使い、無ければ作る。同じ master・同じ `start_at` の二重登録は既存の行を返す（`already_registered`） | 3.6 | |
 | P34 | 同名の DB が実在し使えないとき、または完全な hash が別のときは、触らず `mst_database_collision` で止める。ディレクトリ名の衝突は `artifact_dir_collision`（仮称）で止める（HASH を 32 文字に伸ばす案は撤回。決定の 16 文字を超えるため） | 4.2・6.5.2 | |
-| P35 | 作業用 DB の名前に作成時刻を入れ、dry run・異常終了の残りを名前の時刻で掃除する。一時の場所は `.tmp/` に作り、run の終わりと掃除で消す。sys の COMMIT の成否が不明なときは、sys に行が無いことを確かめるまで `DROP` しない | 4.2・4.7 | |
+| P35 | 作業用 DB の名前に作成時刻を入れ、dry run・異常終了の残りを名前の時刻で掃除する。一時の場所は OS の一時ディレクトリに作り、run の終わりに消す（異常終了の残りはコンテナの再起動で消える。人の決定 2026-12-03）。sys の COMMIT の成否が不明なときは、sys に行が無いことを確かめるまで `DROP` しない | 4.2・4.7 | |
 | P36 | 実行記録の `kind` を build・import・rollback・cancel_schedule・deactivate・cleanup・finalize に広げ、監査記録を 1 つの表で持つ | 5 | R42 |
 | P37 | `final.json`（QA 完了の印。hash に含めない）と `require_finalized`。cleanup の設定（`keep_version_count`・`orphan_grace_hours`） | 6.5.1・7.2 | R28 |
 | P38 | 版の DB への投入は、DDL の後に 1 つのトランザクション（500 行ずつ）。I4・I6 は `version_db` の前、I5 は後 | 6.6・6.7 | |

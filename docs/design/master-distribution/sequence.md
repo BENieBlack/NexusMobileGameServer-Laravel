@@ -406,7 +406,7 @@ sequenceDiagram
 - **DB だけ消し、`sys_deploy_master` の行と成果物は残す**。消した版へ戻すときは成果物から復元する（2.4）。
 - **`DROP` の保護**（db.md 4.6）: 自環境の接頭辞 `{APP_NAME}-{env}-master-` が付き、基底 DB の名前でない名前だけ。そうでなければ `drop_forbidden`。**サーバーを `SHOW DATABASES` で走査して消さない**（db.md 4.7）。例外として、接頭辞 `{APP_NAME}-{env}-master-work-` の作業用 DB で、実行記録が無いもの（dry run の異常終了）は、名前の時刻で判定して掃除してよい。
 - **掃除の対象外の run**: **`error_code = register_unknown` かつ `summary.resolved` が無い run** の DB（登録済みの可能性があるため。解決は 2.7）。解決した run は対象外から外れる。
-- 異常終了で残った一時の場所（`.tmp/`）は、名前の時刻が `orphan_grace_hours`（24 時間）を過ぎたものを削除する（db.md 4.7）。
+- 異常終了で残った一時の場所は OS の一時ディレクトリにあり、コンテナの再起動で消える。`master:cleanup` は `master_artifact` の disk の `.tmp/` のうち名前の時刻が `orphan_grace_hours`（24 時間）を過ぎたものを削除する（現行の実装はここに書かないので通常は対象が無い。db.md 4.7）。
 - **順序は db.md 4.6 のとおり**: `DROP DATABASE IF EXISTS` が先、`mst_dropped_at` の更新が後。DROP の後・更新の前に止まっても、再実行が冪等に完了する（`IF EXISTS` なので 2 回目の DROP は何もせず、更新が済む）。逆順（更新が先）だと、止まったときに DB が残ったまま「消した」ことになり、掃除の対象から漏れる。DB が実在しないことは、巻き戻しの `version_db` が `information_schema.SCHEMATA` で検出して復元する（2.1）。
 
 ### 2.7 `register_unknown` の片付け（`master:resolve-unknown {run_id}`。db.md 4.7）
@@ -547,7 +547,7 @@ sequenceDiagram
 - 段階の名前（phase）は db.md 5.2 のとおり（build: `lock`・`read`・`validate`・`fold`・`work_db`・`artifact`・`version_db`・`store`・`register`・`done`）。コード名の `export_failed` などは db.md 3.6 が正本（api.md 13.1 で確定済み）。
 - **`DROP` は「この run が新規に作った名前」だけ**（`summary.created_database_list`。接頭辞・基底 DB でない、の検査つき。db.md 4.6・4.7）。**採用した既存の DB**（`sys` に行が無いが中身が成果物と一致したもの）と、**R1 で再利用した既存の版の DB は、この run が作ったものでないので `DROP` しない**。
 - **孤児の DB の扱い**: `DROP` に失敗した、またはプロセスが止まった（4.7）DB は、**実行記録に名前が残る**（`mst_database`・`summary.work_database`・`summary.created_database_list`。作る直前に書く）。配信には影響しない。`master:cleanup` が、`failed`・`aborted` の run のうち 24 時間経過後に、`sys_deploy_master` に無く、かつその run が新規に作った DB を `DROP` する（2.6。`sys` を再確認してから）。**`error_code = register_unknown` かつ `summary.resolved` が無い run の DB は対象外**（登録済みの可能性があるため。`master:resolve-unknown` で片付ける。2.7）。
-- 一時の場所のファイル（`master_artifact` の disk の `.tmp/`）は、run の終わりに（成功・失敗とも）削除する。異常終了で残ったものは `master:cleanup` が 24 時間後に削除する（db.md 4.7）。置いてしまった成果物のディレクトリは害が無く、そのままにする（同じ内容なら次の build が再利用する。ただし**次の build も `version_db` で DB の状態を確かめる**ので、DB が無いまま登録されることは無い。4.6）。
+- 一時の場所のファイル（OS の一時ディレクトリ）は、run の終わりに（成功・失敗とも）削除する。異常終了で残ったものはコンテナの再起動で消える（db.md 4.7。人の決定 2026-12-03）。置いてしまった成果物のディレクトリは害が無く、そのままにする（同じ内容なら次の build が再利用する。ただし**次の build も `version_db` で DB の状態を確かめる**ので、DB が無いまま登録されることは無い。4.6）。
 - 失敗の次の操作は、そのまま再実行してよい。
 
 ### 4.4 `sys` 登録の失敗（`register_failed`・`register_unknown`）
