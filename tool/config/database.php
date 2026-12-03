@@ -141,7 +141,7 @@ return [
             'url' => env('DB_URL'),
             'host' => env('DB_MASTER_HOST', 'db-master'),
             'port' => env('DB_MASTER_PORT', '3306'),
-            'database' => env('DB_MASTER_DATABASE', 'nexus-local-master'),
+            'database' => env('DB_MASTER_DATABASE') ?: env('APP_NAME', 'laravel').'-'.env('APP_ENV', 'local').'-master',
             'username' => env('DB_MASTER_USERNAME', 'root'),
             'password' => env('DB_MASTER_PASSWORD', 'root'),
             'unix_socket' => env('DB_SOCKET', ''),
