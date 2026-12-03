@@ -115,7 +115,7 @@
       "mst_item": { "hash": "...", "url": "/masterdata/{deploy_key}_{hash先頭16文字}/mst_item_{hash}.sqlite", "file_size": 12345 }
     }
   },
-  "asset": { "sys_deploy_asset_id": 8, "hash": "..." }
+  "asset": { "sys_deploy_asset_id": 8, "hash": "...", "base_url": "https://cdn.example.com" }
 }
 ```
 
@@ -123,11 +123,12 @@
 - `master.tables` のキーはテーブルグループ名。`mst_xxx` と `mst_xxx__l10n` は同じ SQLite ファイルに入り、キーは親テーブル名になる
 - `master.base_url` は任意（無いときはキーごと無い）。末尾スラッシュ・パスなしのスキーム + ホスト + 任意のポート
 - `master.hash` は各ファイルのハッシュから作るマニフェストのハッシュで、`X-Master-Hash` の比較対象
-- `asset` は ID とハッシュだけ。運営ツールのマスターデプロイはダミーのアセットレコードを作っており、アセット配信の実体は無い
+- `asset.base_url` は任意の予約の項目（無いときはキーごと無い。`master.base_url` とは別の設定 `ASSET_PUBLIC_BASE_URL`。同じ検査 `PublicBaseUrl`。`asset` が出ないときは出ない。クライアントは今は使わない）
+- `asset` は ID とハッシュ（と予約の `base_url`）だけ。運営ツールのマスターデプロイはダミーのアセットレコードを作っており、アセット配信の実体は無い
 
 ### 配信ファイルの作られ方
 
-マスターデータは運営ツールが、シートから作った版の DB（版ごとの mst DB）からテーブルグループ単位の SQLite を書き出して成果物にし、`sys_deploy_master` / `sys_deploy_master_table` / `sys_deploy` に登録する（`tool/app/Services/MasterBuildRunner.php`・`MasterImportRunner.php`・`MasterDataExporter.php`・`MasterDeployService.php`）。手順は [tool.md](./tool.md) を参照。`url` は成果物の置き場（ローカルは tool の `public/masterdata/{deploy_key}_{hash先頭16文字}/`）を指す相対パス。配信ホストは `master.base_url`（環境変数 `MASTER_PUBLIC_BASE_URL`。`config/master_distribution.php`。未設定・不正ならキーごと返さない。検査は `App\Domain\Version\Support\MasterBaseUrl`）で返し、クライアントは `url` の前に付ける。`latest_deploy_key` は畳みの上限（T）で、最新の選択には使わない。
+マスターデータは運営ツールが、シートから作った版の DB（版ごとの mst DB）からテーブルグループ単位の SQLite を書き出して成果物にし、`sys_deploy_master` / `sys_deploy_master_table` / `sys_deploy` に登録する（`tool/app/Services/MasterBuildRunner.php`・`MasterImportRunner.php`・`MasterDataExporter.php`・`MasterDeployService.php`）。手順は [tool.md](./tool.md) を参照。`url` は成果物の置き場（ローカルは tool の `public/masterdata/{deploy_key}_{hash先頭16文字}/`）を指す相対パス。配信ホストは `master.base_url`（環境変数 `MASTER_PUBLIC_BASE_URL`。`config/master_distribution.php`。未設定・不正ならキーごと返さない。検査は `App\Domain\Version\Support\PublicBaseUrl`。asset 側は別設定 `asset_base_url`・`ASSET_PUBLIC_BASE_URL`）で返し、クライアントは `url` の前に付ける。`latest_deploy_key` は畳みの上限（T）で、最新の選択には使わない。
 
 ## データ引き継ぎ
 

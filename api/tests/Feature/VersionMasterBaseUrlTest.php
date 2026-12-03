@@ -148,4 +148,70 @@ class VersionMasterBaseUrlTest extends TestCase
         // 1 リクエストにつき 1 回
         Log::shouldHaveReceived('warning')->times(count($cases));
     }
+
+    public function test_設定があればassetにbase_urlが載りmasterとは独立している(): void
+    {
+        config(['master_distribution.base_url' => null, 'master_distribution.asset_base_url' => 'https://assets.example.com', 'app.env' => 'production']);
+
+        $response = $this->getJson('/api/auth/version');
+
+        $response->assertOk();
+        $this->assertSame('https://assets.example.com', $response->json('asset.base_url'));
+        $this->assertSame(['sys_deploy_asset_id', 'hash', 'base_url'], array_keys($response->json('asset')));
+        $this->assertArrayNotHasKey('base_url', $response->json('master'));
+
+        config(['master_distribution.base_url' => 'https://cdn.example.com', 'master_distribution.asset_base_url' => null]);
+
+        $response = $this->getJson('/api/auth/version');
+
+        $this->assertSame('https://cdn.example.com', $response->json('master.base_url'));
+        $this->assertSame(['sys_deploy_asset_id', 'hash'], array_keys($response->json('asset')));
+    }
+
+    public function test_asset_base_urlのgetとpostは同じ応答(): void
+    {
+        config(['master_distribution.asset_base_url' => 'https://assets.example.com', 'app.env' => 'production']);
+
+        ['token' => $token] = $this->signUpPlayer();
+        $headers = $this->authHeaders($token) + ['X-Platform' => 'Apple'];
+
+        $get = $this->getJson('/api/auth/version');
+        $post = $this->postJson('/api/auth/version', [], $headers);
+
+        $this->assertSame('https://assets.example.com', $post->json('asset.base_url'));
+        $this->assertSame($get->json(), $post->json());
+    }
+
+    public function test_asset_base_urlの未設定と空文字ではキー自体を返さず警告も出さない(): void
+    {
+        Log::spy();
+
+        foreach ([null, ''] as $value) {
+            config(['master_distribution.asset_base_url' => $value]);
+
+            $response = $this->getJson('/api/auth/version');
+
+            $response->assertOk();
+            $this->assertArrayNotHasKey('base_url', $response->json('asset'));
+        }
+
+        Log::shouldNotHaveReceived('warning');
+    }
+
+    public function test_asset_base_urlが不正ならキーを返さず警告にasset側の名前が入る(): void
+    {
+        config(['master_distribution.asset_base_url' => 'https://assets.example.com/asset/', 'app.env' => 'production']);
+
+        Log::shouldReceive('warning')->once()->withArgs(
+            fn (string $message, array $context): bool => str_contains($message, 'ASSET_PUBLIC_BASE_URL')
+                && str_contains($message, 'asset.base_url')
+                && ! in_array('https://assets.example.com/asset/', $context, true)
+        );
+
+        $response = $this->getJson('/api/auth/version');
+
+        $response->assertOk();
+        $this->assertArrayNotHasKey('base_url', $response->json('asset'));
+        $this->assertSame(['sys_deploy_asset_id', 'hash'], array_keys($response->json('asset')));
+    }
 }

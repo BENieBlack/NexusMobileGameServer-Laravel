@@ -435,7 +435,8 @@ build は Google API の呼び出しを全タブ分行い、import は成果物�
 | `CheckMasterHash` | 今は `$next` の**後**に `selectLatestDownloadable()` を呼び直す。**リクエスト冒頭で固定した `CurrentMasterVersion` の版の `hash` と比べる**ように直す（応答の版と比較の対象がずれない）。`ResolveMasterVersion` より内側に置き、解決が先に済むようにする。比べ方（`hash_equals`）・200 のときだけ付ける・失敗しても本来のレスポンスを壊さない（`catch`）は変えない |
 | trx から mst への JOIN | `RewardTrackMilestoneRepositoryAdapter::findByPlayerAndTrack` の DB 名連結をやめ、`findReceivedKeySet` と同じ二段引き（mst で `id` を引き、trx を `whereIn`）にする（決定。db.md 8.5） |
 | 成果物の URL | `master.tables[*].url` は `sys_deploy_master_table.public_url`（`/masterdata/{artifact_dir}/{file_name}`）。**相対パスのまま**（変更なし）。配信ホストは**サーバーが `master.base_url` として返す**（**決定**: 人。2026-12-03。ADR 0008 が ADR 0001 を一部置き換える。下の「version 応答の `master`」）。クライアントは `url` が `/` 始まりのとき `base_url` があれば前置し、無ければ従来どおりクライアントの設定値を前置する |
-| `master.base_url`（`CheckUseCase`・`CheckResponse`） | `config('master_distribution.base_url')`（`MASTER_PUBLIC_BASE_URL`）を `MasterBaseUrl::resolve()` で検査し、通ったものだけを `CheckResponse` に渡して `master` に足す（下の「version 応答の `master`」）。判定・ほかの項目は変えない |
+| `master.base_url`（`CheckUseCase`・`CheckResponse`） | `config('master_distribution.base_url')`（`MASTER_PUBLIC_BASE_URL`）を `PublicBaseUrl::resolve()` で検査し、通ったものだけを `CheckResponse` に渡して `master` に足す（下の「version 応答の `master`」）。判定・ほかの項目は変えない |
+| `asset.base_url`（`CheckUseCase`・`CheckResponse`） | `config('master_distribution.asset_base_url')`（`ASSET_PUBLIC_BASE_URL`）を同じ `PublicBaseUrl::resolve()` で検査し、通ったものだけを渡して、`asset` が出るとき（`deployAsset` がある）に限り `asset` に足す。予約の項目で、クライアントは今は使わない（ADR 0008 の追記。下の「version 応答の `asset`」）。**仮置き**（人の確認待ち） |
 
 ### version 応答の `master`（`GET`・`POST /api/auth/version`。同じ `CheckUseCase`・同じ応答）
 `needs_update: true` で、版に `sys_deploy_master` があるときの `master`。
@@ -448,7 +449,7 @@ build は Google API の呼び出しを全タブ分行い、import は成果物�
 | base_url | string | **無いことがある**（**加算的**。ADR 0008。キー名・値の形・未設定の扱いは**仮置き**） | 配信ホストの基準 URL。スキーム + ホスト + 任意のポート。**末尾スラッシュ・パス・クエリ・ユーザー情報なし**（例 `https://cdn.example.com`）。クライアントは `base_url + url`。環境変数 `MASTER_PUBLIC_BASE_URL` から |
 
 - **未設定（空）なら `base_url` のキー自体を返さない**（null は返さない）。新旧どちらのクライアントも「無ければ従来どおり」で済む。`master:build` の応答・`manifest.json`・DB には入れない（環境ごとの値で、成果物のコピー（import）で合わなくなるため）。
-- **サーバー側でも値を検査する**（`App\Domain\Version\Support\MasterBaseUrl`）: 形が違う（パス・クエリ・末尾スラッシュ・ユーザー情報・スキームなし・http/https 以外・範囲外のポート）、または `production`・`staging`・`review`（`APP_ENV`）で https 以外のときは、**応答に載せず、警告ログを出す**（値そのものはログに出さない。応答は壊さない）。警告は不正な値のままリクエストが来るたびに（版の更新が要るリクエストで）出る。設定ミスは起動時ではなくログで気づく形（**仮置き**）。
+- **サーバー側でも値を検査する**（`App\Domain\Version\Support\PublicBaseUrl`。master と asset で共通。警告ログの文言はキー名・環境変数名を呼び出し側から渡す）: 形が違う（パス・クエリ・末尾スラッシュ・ユーザー情報・スキームなし・http/https 以外・範囲外のポート）、または `production`・`staging`・`review`（`APP_ENV`）で https 以外のときは、**応答に載せず、警告ログを出す**（値そのものはログに出さない。応答は壊さない）。警告は不正な値のままリクエストが来るたびに（版の更新が要るリクエストで）出る。設定ミスは起動時ではなくログで気づく形（**仮置き**）。
 - 値を `CheckUseCase` が config から読み、`CheckResponse` に渡す（Response は API の形に整える責務で、config を読まない。`VersionService` は版の取得に絞る。既存の UseCase が `config()` を読む形と同じ）。
 
 ```json
@@ -466,6 +467,23 @@ build は Google API の呼び出しを全タブ分行い、import は成果物�
   },
   "asset": { "sys_deploy_asset_id": 3, "hash": "9d2e..." }
 }
+```
+
+### version 応答の `asset`（予約。`GET`・`POST /api/auth/version`）
+`needs_update: true` で、版に `sys_deploy_asset` があるときの `asset`。
+
+| 項目 | 型 | 常にあるか | 説明 |
+| --- | --- | --- | --- |
+| sys_deploy_asset_id | int | 可 | 版の `sys_deploy_asset.id` |
+| hash | string | 可 | アセットの hash |
+| base_url | string | **無いことがある**（**加算的な予約**。ADR 0008 の追記。キー名・環境変数名・未設定の扱いは**仮置き**） | アセット配信の基準 URL。形は `master.base_url` と同じ（例 `https://cdn.example.com`）。環境変数 `ASSET_PUBLIC_BASE_URL` から。**`master.base_url` とは別の設定**（別バケット・別 CDN になりうる） |
+
+- 未設定（空）・不正ならキー自体を返さない（null は返さない）。検査・警告ログは master と同じ部品 `PublicBaseUrl`（警告にはキー名 `asset.base_url` と `ASSET_PUBLIC_BASE_URL` が入る。値は載せない）。
+- `asset` が応答に出ないとき（`deployAsset` が無い）は `base_url` も出ない。master と asset は独立（片方だけ設定してよい）。
+- **クライアントは今は使わない**（アセット配信は R23。`asset.tables`・`url` の形と一緒に決める。R23 で `base_url` の位置や意味を直す可能性がある）。tool の `asset_artifact` ディスクの root は R23 で決める（今回は触らない）。
+
+```json
+"asset": { "sys_deploy_asset_id": 3, "hash": "9d2e...", "base_url": "https://cdn.example.com" }
 ```
 
 変更点（ADR 0008）:

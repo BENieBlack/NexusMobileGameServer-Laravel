@@ -5,14 +5,14 @@ namespace App\Domain\Version\Support;
 use Illuminate\Support\Facades\Log;
 
 /**
- * version 応答の master.base_url（マスター配信の基準 URL）の検査
+ * version 応答の基準 URL（master.base_url・asset.base_url）の検査。master と asset で規則を共通にする
  *
  * 値の形はスキーム + ホスト + 任意のポート（末尾スラッシュ・パス・クエリ・ユーザー情報なし）。
  * クライアントは base_url + url（url は `/` 始まり）で連結するだけにできる。
  * production / staging / review では https のみ。
  * 未設定（null・空）は「返さない」で、警告は出さない。不正な値は返さず、警告ログを出す（応答は壊さない）。
  */
-class MasterBaseUrl
+class PublicBaseUrl
 {
     /** https のみを許す環境（APP_ENV） */
     private const HTTPS_ONLY_ENVIRONMENTS = ['production', 'staging', 'review'];
@@ -22,10 +22,12 @@ class MasterBaseUrl
     /**
      * 返してよい基準 URL を返す。返さないときは null
      *
-     * @param  mixed  $configured  config('master_distribution.base_url') の値
+     * @param  mixed  $configured  config の値（config('master_distribution.base_url') など）
      * @param  string  $environment  APP_ENV
+     * @param  string  $key  応答のキー名（警告ログ用。例 master.base_url）
+     * @param  string  $envName  設定の環境変数名（警告ログ用。例 MASTER_PUBLIC_BASE_URL）
      */
-    public static function resolve(mixed $configured, string $environment): ?string
+    public static function resolve(mixed $configured, string $environment, string $key, string $envName): ?string
     {
         if ($configured === null || $configured === '') {
             return null;
@@ -37,7 +39,7 @@ class MasterBaseUrl
         }
 
         // 値そのものは載せない（設定ミスで秘密が混ざっていてもログに残さない）
-        Log::warning('MASTER_PUBLIC_BASE_URL is invalid, master.base_url is omitted from the version response', [
+        Log::warning($envName.' is invalid, '.$key.' is omitted from the version response', [
             'reason' => $reason,
             'environment' => $environment,
         ]);

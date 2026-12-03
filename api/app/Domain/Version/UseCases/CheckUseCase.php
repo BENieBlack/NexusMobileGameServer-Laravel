@@ -5,7 +5,7 @@ namespace App\Domain\Version\UseCases;
 use App\Domain\_BaseUseCase;
 use App\Domain\Version\Responses\CheckResponse;
 use App\Domain\Version\Services\VersionService;
-use App\Domain\Version\Support\MasterBaseUrl;
+use App\Domain\Version\Support\PublicBaseUrl;
 
 /**
  * CheckUseCase
@@ -37,7 +37,18 @@ class CheckUseCase extends _BaseUseCase
             needsUpdate: true,
             sysDeploy: $sysDeploy,
             sysMaintenance: $sysMaintenance,
-            masterBaseUrl: MasterBaseUrl::resolve(config('master_distribution.base_url'), (string) config('app.env')),
+            masterBaseUrl: PublicBaseUrl::resolve(
+                config('master_distribution.base_url'),
+                (string) config('app.env'),
+                'master.base_url',
+                'MASTER_PUBLIC_BASE_URL',
+            ),
+            assetBaseUrl: PublicBaseUrl::resolve(
+                config('master_distribution.asset_base_url'),
+                (string) config('app.env'),
+                'asset.base_url',
+                'ASSET_PUBLIC_BASE_URL',
+            ),
         );
     }
 }

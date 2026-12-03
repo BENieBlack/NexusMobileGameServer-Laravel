@@ -13,12 +13,14 @@ class CheckResponse extends _BaseResponse
      * @param  SysDeploy|null  $sysDeploy  最新のデプロイ情報（リレーション込み）
      * @param  SysMaintenance|null  $sysMaintenance  メンテナンス情報
      * @param  string|null  $masterBaseUrl  マスター配信の基準 URL（検査済み。null なら master.base_url を返さない）
+     * @param  string|null  $assetBaseUrl  アセット配信の基準 URL（検査済み。null なら asset.base_url を返さない。asset が出ないときも出さない）
      */
     public function __construct(
         public readonly bool $needsUpdate,
         public readonly ?SysDeploy $sysDeploy = null,
         public readonly ?SysMaintenance $sysMaintenance = null,
         public readonly ?string $masterBaseUrl = null,
+        public readonly ?string $assetBaseUrl = null,
     ) {}
 
     /**
@@ -67,6 +69,10 @@ class CheckResponse extends _BaseResponse
                     'sys_deploy_asset_id' => $this->sysDeploy->getSysDeployAssetId(),
                     'hash' => $this->sysDeploy->deployAsset->getHash(),
                 ];
+                // 加算的な予約の項目（クライアントは今は使わない）。未設定・不正ならキー自体を返さない
+                if ($this->assetBaseUrl !== null) {
+                    $data['asset']['base_url'] = $this->assetBaseUrl;
+                }
             }
         }
 
