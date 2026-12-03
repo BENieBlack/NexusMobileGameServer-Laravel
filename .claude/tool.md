@@ -61,7 +61,7 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 - 順序と排他: 環境設定の検査（role・T・本番ガード）→ `GET_LOCK`（待たない。取れなければ `deploy_locked`）→ 実行記録 `tol_master_deploy_run` → 本処理。登録は sys の 1 トランザクション。失敗したときはその run が新規に作った DB だけ `DROP` する。`dry_run` は実行記録を書かない（import の dry_run だけロックを取る）
 - T（畳みの上限）はリクエストにも CLI にも渡さない。`MASTER_DEPLOY_FIXED_KEY`（予約キー）か `MASTER_DEPLOY_KEY`（本物の形）のどちらか 1 つで決める
 - 切り替えは `sys_deploy.start_at`（UTC）。ゲーム API は `start_at` 基準で版の DB に切り替わる。`is_active` を落とすのは `deactivate`（緊急停止）だけ
-- 成果物は `master_artifact` disk（ローカルは `tool/public/masterdata/{deploy_key}_{hash16}/`、git に入れない）。import の上流は `master_artifact_upstream` disk（`MASTER_ARTIFACT_UPSTREAM_ROOT`）
+- 成果物は `master_artifact` disk（ローカルは `tool/public/masterdata/{deploy_key}_{hash16}/`、git に入れない）。import の上流は `master_artifact_upstream` disk（`MASTER_ARTIFACT_UPSTREAM_ROOT`）。本番は `MASTER_ARTIFACT_DRIVER=s3`（上流は `MASTER_ARTIFACT_UPSTREAM_DRIVER=s3`）と専用の `MASTER_ARTIFACT_S3_*`（`MASTER_ARTIFACT_UPSTREAM_S3_*`）で S3 に切り替える（`.env.example` 参照。書き込みには長期の `Cache-Control` が付く。CDN ドメインの解決と IAM は未決）
 - 時間のかかる HTTP（build・import など）は nginx の既定 60 秒を超えると 504 になるが、処理は `ignore_user_abort` で最後まで続く。結果は `target` の `last_run`（と実行記録）で見る
 - キャッシュ: 操作の後に `sys:sys_deploy:schedule` だけを `forget` する（`MasterCacheInvalidator`）。mst のキャッシュは版つきキーなので破棄しない。失敗しても操作は成功のまま警告 `schedule_cache_not_invalidated`（`clear-cache` で再試行）
 - `MasterCacheInvalidator` と各 Runner はコンテナに明示的に登録してある（`AppServiceProvider`）。自動解決に任せると、キャッシュストアが既定のものになる

@@ -24,9 +24,31 @@ class MasterArtifactStore
 
     public function __construct(private readonly string $diskName = self::DISK) {}
 
+    /**
+     * @throws RuntimeException s3 の disk で bucket・region が未設定のとき（使う時に分かる形で失敗させる）
+     */
     public function disk(): Filesystem
     {
+        $this->assertS3Configured();
+
         return Storage::disk($this->diskName);
+    }
+
+    /**
+     * s3 に切り替えたのに bucket・region が空だと、SDK の TypeError や英語の例外になって原因が分かりにくい。先に環境変数名つきで失敗させる（R24）
+     */
+    private function assertS3Configured(): void
+    {
+        $config = config('filesystems.disks.'.$this->diskName);
+        if (! is_array($config) || ($config['driver'] ?? null) !== 's3') {
+            return;
+        }
+        $prefix = $this->diskName === self::DISK ? 'MASTER_ARTIFACT_S3_' : 'MASTER_ARTIFACT_UPSTREAM_S3_';
+        foreach (['bucket' => 'BUCKET', 'region' => 'REGION'] as $key => $suffix) {
+            if (! is_string($config[$key] ?? null) || $config[$key] === '') {
+                throw new RuntimeException("成果物の disk（{$this->diskName}）は s3 ですが、{$key} が未設定です。環境変数 {$prefix}{$suffix} を設定してください。");
+            }
+        }
     }
 
     /**
