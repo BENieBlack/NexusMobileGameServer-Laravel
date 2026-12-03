@@ -87,7 +87,7 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 
 - 終了コード: 0 成功（警告つきを含む）/ 1 実行中の失敗・想定外 / 2 入力・検証の失敗 / 3 排他 / 4 環境・状態の前提で拒否（対応表は `App\Support\MasterDeployFailure::exitCode`）
 - 出力は結果の表と `error_list` を標準出力に。日時は UTC に JST を併記する。`adm_account_id` は null で記録される
-- `mst:migrate-versions`（api 側。版の DB 全部にマイグレーションを流す）は凍結後に使うもので、未作成
+- `mst:migrate-versions`（api 側。版の DB 全部にマイグレーションを流して `schema_fingerprint` を更新する）は凍結後に使う。tool の build・import と同じ `MasterDeployLock` の名前のロックを取る。指紋の算出とロック名は tool と同じで、`packages/nexus-core/src/MasterDeploy/` と tool の `MasterVersionDatabase`・`MasterDeployLock` が互いのコメントで参照し、一致は tool の `MstSchemaFingerprintParityTest`・`MasterDeployLockNameParityTest` が確かめる
 
 #### テスト
 

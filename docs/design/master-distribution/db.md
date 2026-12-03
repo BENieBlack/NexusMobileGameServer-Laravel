@@ -200,7 +200,8 @@ LIMIT 1;
 
 1. 版の DB を作る。文字コードは `docker/mysql/init/create-databases.sh` と同じ。
 2. 基底 DB の `SHOW TABLES LIKE 'mst\_%'` の表ごとに、表定義を複製する（索引・既定値・コメントを複製する）。
-3. 成果物の行データを入れる（6.6）。
+3. **基底 DB の `migrations` 表があれば、その定義と行も複製する**（**仮置き**。#72。api 側の `mst:migrate-versions` が版ごとの適用済みマイグレーションを知るため。`mst_%` ではないので、指紋・`listTables`・行の投入には影響しない。build・import のどちらの作成経路でも写る）。
+4. 成果物の行データを入れる（6.6）。
 
 ```sql
 CREATE DATABASE `nexus-local-master-2026120101-0f3c1a2b3c4d5e6f`
@@ -255,7 +256,8 @@ CREATE TABLE `nexus-local-master-2026120101-0f3c1a2b3c4d5e6f`.`mst_item`
 **問題**: 残してある古い版の DB は古いスキーマのまま。新しいコード（新しいスキーマ）で巻き戻すと壊れうる。`.claude/database.md` 3 節は、共有の検証環境を作る**まで**は既存ファイルの書き換えを許す。
 
 - **凍結前（今）**: 書き換えでスキーマを変えたら、**版の DB は作り直す**（作り直せない環境は無いという S0 での人の明言を引き継ぐ。10.1）。このとき古い版の DB は「現行のスキーマ版と違う」状態になり、**tool の巻き戻し・復元は `schema_mismatch` で拒否**する（API は指紋を見ない。性能のため。検査はリリース手順と巻き戻しの操作が担う）。
-- **凍結後**: mst のスキーマ変更は新しいマイグレーションファイル（追加）で行う。**保持している全版の DB にも同じマイグレーションを流す**（リリース手順の一部。コマンド `mst:migrate-versions`（仮称）は api 側で、`sys_deploy_master` の `mst_dropped_at IS NULL` の全 DB へ、`mst` 接続の database を差し替えて同じマイグレーションを流し、`schema_fingerprint` を更新する。**`sys_deploy_master` の更新は api の書き込み規約に従う**（`SysDeployMasterRepository` の `setModel()` を `executeWithTransaction()` の中で。Model の `save()`・`update()` は使わない）。**デプロイ操作と同時に動かない**ように、api 側にも**排他の部品**を持ち（tool の `MasterDeployLock` と**同じ名前**のロック `nexus_master_deploy:{sys の DB 名}` を `sys` 接続の `GET_LOCK` で取る。api と tool は別のアプリなので、ロック名の組み立てを**2 か所に置き、互いのコメントで参照する**。`ID_RULES` と同じ扱い）、取れなければ待たずに失敗する。）変更は**追加を基本**とする（列の追加は NULL 可または既定値つき。削除・改名・型の縮小は、全版への適用が済んでからの別の変更にする）。追加のみ + 全版に適用、の両方を採る（ADR 0007 の未決の 2 案の併用。**仮置き**）。
+- **凍結後**: mst のスキーマ変更は新しいマイグレーションファイル（追加）で行う。**保持している全版の DB にも同じマイグレーションを流す**（リリース手順の一部。コマンド `mst:migrate-versions` は api 側で、`sys_deploy_master` の `mst_dropped_at IS NULL` の全 DB へ、`mst` 接続の database を差し替えて同じマイグレーションを流し、`schema_fingerprint` を更新する。**`sys_deploy_master` の更新は api の書き込み規約に従う**（`SysDeployMasterRepository` の `setModel()` を `executeWithTransaction()` の中で。Model の `save()`・`update()` は使わない）。**デプロイ操作と同時に動かない**ように、api 側にも**排他の部品**を持ち（tool の `MasterDeployLock` と**同じ名前**のロック `nexus_master_deploy:{sys の DB 名}` を `sys` 接続の `GET_LOCK` で取る。api と tool は別のアプリなので、ロック名の組み立てを**2 か所に置き、互いのコメントで参照する**。`ID_RULES` と同じ扱い）、取れなければ待たずに失敗する。）変更は**追加を基本**とする（列の追加は NULL 可または既定値つき。削除・改名・型の縮小は、全版への適用が済んでからの別の変更にする）。追加のみ + 全版に適用、の両方を採る（ADR 0007 の未決の 2 案の併用。**仮置き**）。
+- **版の DB の `migrations` 表（仮置き。#72）**: tool が版の DB を作るとき基底 DB の `migrations` 表（定義と行）を複製する（4.3・6.6 の `version_db`）。`mst:migrate-versions` は、表がある版はそれを信じて普通に `migrate` を流す（表が空なら全マイグレーションが再実行されるので失敗にする）。**この複製が入る前に作られた旧版**（表が無い）だけ、一度きりの初期化をする: 版の指紋が基底 DB と同じなら基底の全行を写し、違うなら基底の最新の batch を除いた行を写す（最新の batch が今回のリリースの追加分、という前提）。基底の記録が空、または指紋が違うのに batch が 1 つだけ（前提が成り立たない）なら、推測せずその版を失敗として一覧に出す。準備は非原子なので、写しの途中で失敗したら作りかけの `migrations` 表を `DROP` してから失敗にする。 **旧版の初期化が外れるケース（仮置きとして許容。失敗にならず黙って取りこぼす）**: ① 2 回分のリリースが溜まった旧版は、指紋は違うが前の batch も適用済みとして写る ② 指紋が変わらない追加マイグレーション（データ移行など）が基底に先に流れている旧版は、指紋が同じなので全行を写し、実際には流れない。旧版は作り直すか、リリースごとに必ず流す。
 - **未決**（R34）: スキーマ変更**後**に、古い成果物（古いスキーマ版）を復元・import できるか（成果物のスキーマを移行する仕組み。いまは `schema_mismatch` で拒否）。新しい未決として台帳に足す（14.4）。
   - **hash の入力にスキーマ版を含めている帰結**（6.5.2）: スキーマ更新だけで、**同じデータでも hash が変わる**。次の詰まりが起きうる（レビューの再現）: ① review が `(K, h1)` を取り込み済み ② 本番がスキーマ更新（リリース）③ production で `(K, h1)` を import しようとすると I3 が `schema_mismatch` で拒否 ④ QA で**同じ `K` を再 build**すると、スキーマが新しいので hash は `h2` ⑤ review に `(K, h2)` を import しようとすると、review は `(K, h1)` を持つので **R3（同じ `deploy_key` で別 hash。import 全体＝review にも効く。3.6）で拒否**され、詰まる。回避の運用: スキーマ更新を伴うリリースは、**未配信の版が review・production の手前に溜まっていない**ときに行う、または QA で新しいキーの版を作り直す。恒久策（成果物のスキーマ移行、R3 の例外）は**未決**（R34）。
 
@@ -437,7 +439,7 @@ for 各 __l10n テーブル:
 - **現行 `tool/public/masterdata/{hash}/` からの移行**: **作り直しで足りる**（旧ディレクトリは消し、sys も `make migrate-fresh` で作り直す。共有環境が無いという人の明言の範囲。10.5）。
 
 ### 6.6 build と import の流れ（C7）
-**排他**: デプロイ操作（build・import・巻き戻し・予約の取り消し・掃除・QA 完了（finalize）・`master:resolve-unknown`、および api 側の `mst:migrate-versions`。4.8）の二重実行は禁止する。既存の `MasterDeployLock`（MySQL の `GET_LOCK`。sys 接続。待たない）を使う（残る）。
+**排他**: デプロイ操作（build・import・巻き戻し・予約の取り消し・掃除・QA 完了（finalize）・`master:resolve-unknown`、および api 側の `mst:migrate-versions`。4.8。dry-run は一覧だけなのでロックを取らない）の二重実行は禁止する。既存の `MasterDeployLock`（MySQL の `GET_LOCK`。sys 接続。待たない）を使う（残る）。
 
 #### 版の DB を確定する（`version_db`。build の 6・import の 5 で共通。M3）
 「登録してよい版の DB がある」状態にするための共通の手順。**成果物のディレクトリが有るかではなく、DB の状態で決める**（成果物が残っていて DB が無い、という状態で登録しないため）。
@@ -813,11 +815,11 @@ erDiagram
 | 場所 | 済んだ内容 |
 | --- | --- |
 | `docs/design/master-distribution/api.md`・`sequence.md` | 設計 PR（#47）で db.md に揃えた（食い違えば db.md が正本） |
-| `.claude/database.md` 1・3・7 節 | 版の DB・`deploy_key` の BIGINT・値の形・既定値 `2026010101`・畳み・`start_at` 基準の最新・命名・`make migrate-fresh` の対象外・`mst:migrate-versions` は未実装、をすべて書いた（#55 ほか） |
+| `.claude/database.md` 1・3・7 節 | 版の DB・`deploy_key` の BIGINT・値の形・既定値 `2026010101`・畳み・`start_at` 基準の最新・命名・`make migrate-fresh` の対象外・`mst:migrate-versions` は未実装、をすべて書いた（#55 ほか。「未実装」は #72 で外した） |
 | `.claude/api.md`「バージョンチェック」 | 最新の定義（`start_at` 基準）・`latest_deploy_key`（畳みの上限）・本番の予約帯除外・`url` の形（`/masterdata/{deploy_key}_{hash 先頭 16 文字}/`）を書いた（#55） |
 | `.claude/tool.md` | build・import・finalize・巻き戻し・予約取り消し・掃除・緊急停止・role・版の DB・CLI（`master:*` の 10 本は `tool/app/Console/Commands` に実装済み）を書いた。廃止は HTTP の `POST /master-import/deploy`・`execute`・`export` だけ（#53〜#55） |
 | `CLAUDE.md`「DB構成」 | `mst` の説明に基底 DB と版の DB を追記済み（#55） |
-| `.claude/development.md` | 版の DB の掃除（`master:cleanup`）・テスト用の 2 つ目の mst DB・`docker compose down -v` の案内を書いた。`mst:migrate-versions` は「未実装」と明記 |
+| `.claude/development.md` | 版の DB の掃除（`master:cleanup`）・テスト用の 2 つ目の mst DB・`docker compose down -v` の案内を書いた。`mst:migrate-versions` は「未実装」と明記した（#72 で外した） |
 | `.env.example`・`docker-compose.yml`・`docker/mysql/init/` | `MASTER_DEPLOY_FIXED_KEY`・`MASTER_DEPLOY_KEY`・`MASTER_DEPLOY_ROLE`・`MASTER_ARTIFACT_UPSTREAM_ROOT`、2 つ目のテスト用 mst DB（`DB_NAMES`）、`tool/.gitignore`（`public/masterdata`・`public/asset` の `.gitkeep`）が済み |
 | `docs/vip_system_design.md` | `deploy_key BIGINT DEFAULT 2026010101` に直し済み |
 | `api/database/seeders/Recording/README.md`・`RecordingDeploySeeder` の記述 | 録画用の版を build で作る方式（R19）に書き直し済み（#58） |
@@ -826,11 +828,11 @@ erDiagram
 | **Nexus 側に決定・更新として残す**（M2） | すべて反映済み（Nexus #28〜#32）。ADR 0007（版の DB の命名・HASH 16 文字・DB 命名の一般則・R38・R19・R24）、台帳（R19・R21・R24・R25・R33・R34〜R47・R38・R39）、overview（14.3 の 1・3・4・5・8・9）、glossary（版ごとの DB・命名の一般則）、台帳の「版ごとの DB への変更」の区分（`MasterDeployInventory`・`MasterDeployTargetService`・`CheckMasterHash`）、`docs/workflow/recording.md` |
 | 古い記述の直し（#70） | `.claude/database.md` 5 節に整数列は BigInt の 1 行（ADR 0006）。`title-to-home` の api.md（`start_at` 基準の最新・`latest_deploy_key` は畳みの上限）・db.md、`home-player-info` の db.md、`free-diamond-item` の db.md（`MstItemSeeder` の `2026010101` と一致を確認）、`event_platform_design.md` の `deploy_key` を BIGINT・`2026010101` に。`home-player-info` の api.md・sequence.md の旧経路（エクスポート画面・`sys_deploy_master_table` を作らない）を build 方式（11.2）に |
 | tool の `mst` 接続の既定値（P16） | `tool/config/database.php` の `DB_MASTER_DATABASE` の既定を、固定の `nexus-local-master` から `{APP_NAME}-{APP_ENV}-master`（api と同じ）に直した（#71）。`base_database_mismatch` の検査は残す |
+| `mst:migrate-versions`（api 側。#72） | `api/app/Console/Commands/Master/MigrateVersionsCommand.php`。`sys_deploy_master` の `mst_dropped_at IS NULL` の全版へ `mst` 接続の database を差し替えて流し、`schema_fingerprint` を `SysDeployMasterRepository` の `setModel()`（`executeWithTransaction()` の中）で更新する。`--dry-run`・失敗しても続行して終了コード 1・失敗した版は指紋を更新しない・基底 DB は対象外・作業後に接続を戻す。ロック（`packages/nexus-core/src/MasterDeploy/MasterDeployLock.php`）と指紋の算出（同 `MstSchemaFingerprint.php`）は tool と同じ名前・同じ算出で、tool の `MasterDeployLock`・`MasterVersionDatabase` と互いのコメントで参照し、一致は tool の `MasterDeployLockNameParityTest`・`MstSchemaFingerprintParityTest` が確かめる。3 つの md の「未実装」は外した。版の DB の作成時に基底の `migrations` 表も複製する（旧版は条件つきの初期化。4.8） |
 
 ### 13.2 まだ直っていない行
 | 場所 | 現状と直し方 |
 | --- | --- |
-| `.claude/tool.md`・`.claude/database.md`・`.claude/development.md` の `mst:migrate-versions` | **未実装のまま**（上記 3 つの md に「未実装」と書いてある。api.md 392 行・sequence.md 712 行の設計は残す）。実装したら 3 つの md の「未実装」を外す |
 | `docs/design/login-bonus-calendar/db.md` | `deploy_key` の旧値・旧型の記述は見つからなかった（直す箇所なし） |
 | DB 命名の一般則（`{APP_NAME}-{env}-{役割}`。4.1）のうち **master 以外**（別の実装・運用の作業。範囲外） | 現行: `docker-compose.yml` の `DB_NAMES` は `-master`・`-system`・`-shard`・`-admin`・`-tool` と `-testing-*`・`-testing-tool-*`。api の `config/database.php` は `{APP_NAME}-{APP_ENV}-{役割}` の既定（adm は `-admin`）。tool の `config/database.php` は固定値の既定（`nexus-local-admin`・`-tool`・`-shard`・`-system`。`mst` は #71 で `{APP_NAME}-{APP_ENV}-master` に直した。`adm` 接続だけ `APP_NAME`・`APP_ENV` から組む）。`api/phpunit.xml` は `nexus-testing-*`。system・transaction の役割名・シャードの番号・testing の名前は未決（台帳 R47）。変えるときの影響: ① 各アプリの接続設定と `.env.example` ② `create-databases.sh` と `DB_NAMES` ③ テスト用 DB 名 ④ 既存の開発者環境の volume（`docker compose down -v` か手で `CREATE DATABASE`） ⑤ 既存のデータ |
 | コードのコメントの `db.md` 参照（残り） | `grep -rn "db.md" api tool packages --include='*.php'`（`vendor` を除く）は 150 行。うち master-distribution 以外の db.md（free-diamond-item・home-player-info・login-bonus-calendar・mst-id-introduction）は別の設計の参照で、この節の対象外。master-distribution の参照は現行の節番号で足りている。直すものは残っていない（`MasterDeployRunException.php` の「13.1 のエラー表」は api.md の 13.1 を指すので「api.md 13.1」に直した）。節番号を動かした・消したときは `grep "db.md"` で数え直す |
@@ -860,7 +862,7 @@ erDiagram
 | P12 | 権限: **決定**（人。2026-11-24）: tool に `CREATE DATABASE` と自分が作った版の `DROP`、api は `SELECT` だけ（付けない）。仮置きは、tool のその他の表の権限（`ALTER`・`INDEX`・`INSERT` など）と、「自分が作った」をアプリ側の規則で守ること（MySQL は作成者で絞れない） | 4.5 | R38 |
 | P13 | 保持: いまの版 + 予約済み + 直近 N=3 版（`sys_deploy_master` の重複排除後で数える）。DB だけ消して成果物は残す。復元は成果物から。掃除は手動 | 4.6 | R21・R40 |
 | P14 | 孤児は実行記録（`created_database_list`）で追う。サーバーを走査して消さない。24 時間経過後に掃除 | 4.7 | |
-| P15 | 古い DB のスキーマ: 凍結前は作り直し、凍結後は追加のみ + 全保持版にマイグレーション（`mst:migrate-versions`）。スキーマ更新で hash が変わる帰結（review の詰まり）は未決 | 4.8 | R26・R34 |
+| P15 | 古い DB のスキーマ: 凍結前は作り直し、凍結後は追加のみ + 全保持版にマイグレーション（`mst:migrate-versions`）。スキーマ更新で hash が変わる帰結（review の詰まり）は未決。版の DB には作成時に基底の `migrations` 表も複製する（旧版は条件つきの一度きりの初期化。仮置き。#72） | 4.8 | R26・R34 |
 | P16 | tool の基底 DB 名が `{APP_NAME}-{APP_ENV}-master` と一致しなければ `base_database_mismatch` で拒否。tool の既定値は `{APP_NAME}-{APP_ENV}-master` に直した（#71） | 4.1 | |
 | P17 | `tol_master_deploy_run` の変更（kind・mode・mst_database・created_database_list ほか。`inconsistent`・M1 を外す） | 5 | |
 | P18 | 成果物の構成（NDJSON・`schema.json`・SQLite・`manifest.json`）。値は文字列・`created_at`/`updated_at` は固定値 `1970-01-01 00:00:00`・圧縮なし。NDJSON の正規化（`ATTR_STRINGIFY_FETCHES`・`json_encode` のフラグ・LF・JSON 型は文字列のまま） | 6.5.1 | |
@@ -884,7 +886,7 @@ erDiagram
 | P36 | 実行記録の `kind` を build・import・rollback・cancel_schedule・deactivate・cleanup・finalize に広げ、監査記録を 1 つの表で持つ | 5 | R42 |
 | P37 | `final.json`（QA 完了の印。hash に含めない）と `require_finalized`。cleanup の設定（`keep_version_count`・`orphan_grace_hours`） | 6.5.1・7.2 | R28 |
 | P38 | 版の DB への投入は、DDL の後に 1 つのトランザクション（500 行ずつ）。I4・I6 は `version_db` の前、I5 は後 | 6.6・6.7 | |
-| P39 | `mst:migrate-versions` は api の書き込み規約（Repository・`executeWithTransaction()`）で `schema_fingerprint` を更新し、api 側にも同名のロックを持つ。基底 DB の指紋は画面の対象表示では 60 秒キャッシュし、build・import ではその場で計算する | 4.4・4.8 | R26 |
+| P39 | `mst:migrate-versions` は api の書き込み規約（Repository・`executeWithTransaction()`）で `schema_fingerprint` を更新し、api 側にも同名のロックを持つ。基底 DB の指紋は画面の対象表示では 60 秒キャッシュし、build・import ではその場で計算する。dry-run はロックを取らない。版の `migrations` 表は作成時に複製し、表の無い旧版だけ初期化する（4.8。仮置き） | 4.4・4.8 | R26 |
 | P40 | rollback の phase に `version_db`（戻し先の DB を復元するときだけ）。**`version_db` は rollback・build・import が共有**する（build・import も R1 で既存 master の DB を復元し、import の I5 も A の DB を復元する）。cancel_schedule・finalize・cleanup は DB を作らない | 3.6・5.2・6.6 | |
 | P41 | sys の COMMIT の成否が不明で、読み直したら登録済み: run は `succeeded`、応答は成功に警告 `register_confirmed_after_error`。読めなければ `register_unknown`。人手の片付けは `master:resolve-unknown {run_id}`（登録済みなら run を `succeeded` に、未登録なら DB を `DROP` して `failed` のまま閉じる。放置すると掃除の対象外のまま残る） | 4.7 | R44 |
 | P42 | 予約の取り消しで `forget` に失敗: run は `succeeded`、`summary.cache_invalidated = false` と警告 `schedule_cache_not_invalidated` | 3.6 | R41 |
@@ -900,7 +902,7 @@ erDiagram
 | P52 | 版の DB 名は 1 つの sys に対して一意が前提。同居する環境は `{env}` か `APP_NAME` で分ける。`.env` の `APP_NAME`・`APP_ENV` が api と tool で同じことが `base_database_mismatch` の前提 | 4.1・4.2 | R38 |
 | P53 | 巻き戻しの復元は、戻し先の成果物の `schema_fingerprint` が基底 DB と一致すれば復元、不一致は `schema_mismatch`（I3 と同じ） | 3.6 | R34 |
 | P54 | 旧キー `sys:sys_deploy:latest_downloadable` を廃止し、新キー `sys:sys_deploy:schedule` に（初回に旧キーを消す）。`MasterCacheKeyContractTest`・`clearCache()` の追従。`DeployRepositoryAdapter` が `CurrentMasterVersion` を仲介 | 8.3・8.4・10.4 | R22 |
-| P55 | Runner の名前は仮称（`MasterDeployRunner` を作り直し。build/import の分割は仮置き）。CLI は実装済み（`tool/app/Console/Commands` に `master:*` が 10 本。`mst:migrate-versions` は未実装）。「廃止」は HTTP の `POST /master-import/deploy` に限る | 10.4・13 | R29 |
+| P55 | Runner の名前は仮称（`MasterDeployRunner` を作り直し。build/import の分割は仮置き）。CLI は実装済み（`tool/app/Console/Commands` に `master:*` が 10 本。`mst:migrate-versions` は api 側に実装済み。#72）。「廃止」は HTTP の `POST /master-import/deploy` に限る | 10.4・13 | R29 |
 | P56 | DB の命名の一般則 `{APP_NAME}-{env}-{役割}` は**決定**（方針）。master 以外の名前の変更は別作業（範囲外）。`DROP` の保護の接頭辞・環境の同居の衝突回避・`base_database_mismatch` の単純化は、この規則から導く（仮置き） | 4.1・13 | R47 |
 | P57 | **緊急停止**（R39 の決定を具体化した仮置き。再開は掃除済みなら復元してから通し、復元できなければ `activate_target_dropped`（仮称）。`already_in_state` でも `forget` を行う。掃除は止めた行の版を保持し、N の枠に数えない＝4.6）: 操作 `master:deactivate {sys_deploy.id}`・`master:activate {sys_deploy.id}`（名前・形は仮置き）。`is_active` を自動では変えない。排他のロックの中。止めた後に最新が空・掃除済みになるときは拒否（`deactivate_no_fallback`）。実行記録 `kind = deactivate`（phase: lock・check・register・done）。止めたあと `schedule` キーを `forget`（失敗は警告 `schedule_cache_not_invalidated`） | 3.3・3.6・5 | R39 |
 

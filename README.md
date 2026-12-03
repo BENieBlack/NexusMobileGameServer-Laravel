@@ -187,7 +187,7 @@ make seed
 ```
 
 `make migrate` と `make migrate-fresh` が対象にする mst は**基底 DB だけ**です。
-版の DB は流しません（作り直すときは `master:build` / `master:import`。凍結後に版の DB へマイグレーションを流す `mst:migrate-versions` は未実装です）。
+版の DB は流しません（作り直すときは `master:build` / `master:import`。凍結後に版の DB へマイグレーションを流すのは api 側の `mst:migrate-versions`。リリース手順で `make migrate` の後に `docker compose exec -T api-php php artisan mst:migrate-versions` を実行する）。
 
 **引数なしの `php artisan migrate` は使わないでください。**
 マイグレーションは `Schema::create`（接続名なし）で書かれており、`--database` で接続を指定して流します。

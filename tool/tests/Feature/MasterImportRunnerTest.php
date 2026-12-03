@@ -66,6 +66,18 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
     }
 
     #[Test]
+    public function importで作る版の_dbにも基底の_migrations表の定義と行が写る(): void
+    {
+        $a = $this->buildAndPublish(2026112201);
+        $this->becomeImportEnvironment();
+
+        $deploy = $this->runner()->run($a['artifact_dir'], ['start_at' => '2026-11-23 15:00:00'])['deploy'];
+
+        $rows = DB::connection('mst')->table($deploy['mst_database'].'.migrations')->orderBy('id')->pluck('batch', 'migration')->all();
+        $this->assertSame(['2026_01_01_000001_create_a' => 1, '2026_02_01_000001_add_b' => 2], $rows);
+    }
+
+    #[Test]
     public function start_atがnullなら登録の直前の現在時刻(): void
     {
         $a = $this->buildAndPublish(2026112201);

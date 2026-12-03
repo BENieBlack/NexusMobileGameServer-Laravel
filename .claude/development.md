@@ -112,7 +112,7 @@ docker compose exec -T api-php php artisan test --testsuite=Architecture
 
 - 古い版の DB の掃除は手動で、tool-php で `php artisan master:cleanup`（付けないと対象の一覧だけ。`--execute` で実行）。保持する直近の版の数などは `tool/config/master_deploy.php`
 - `make migrate` / `make migrate-fresh` は基底 DB だけが対象で、版の DB には流れない。`make migrate-fresh` のあとは `make seed` が基底 DB を 1 つの版として sys に登録するので、tool を使わなくても API は動く
-- 凍結後に既存の版の DB へスキーマ変更を流す `mst:migrate-versions`（api 側）は未実装
+- 凍結後に既存の版の DB へスキーマ変更を流すのは `mst:migrate-versions`（api 側）。リリース手順で `make migrate` の後に `docker compose exec -T api-php php artisan mst:migrate-versions` を実行する（`--dry-run` で対象の版と現在の指紋の一覧だけ。1 つの版で失敗しても最後まで流し、失敗した版を一覧にして終了コード 1。tool の build・import の実行中はロックが取れず失敗する。版の DB は作成時に基底の `migrations` 表も複製される。複製が入る前に作った旧版は条件つきで初期化し、合わなければ失敗の一覧に出る）
 
 ## カバレッジ
 

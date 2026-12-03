@@ -160,7 +160,7 @@ class MasterVersionDatabase
     }
 
     /**
-     * 基底 DB の `mst_%` の表定義を複製して新しい DB を作る（行は入れない）。名前が既にあれば失敗する
+     * 基底 DB の `mst_%` の表定義を複製して新しい DB を作る（行は入れない。`migrations` 表だけは定義と行を写す）。名前が既にあれば失敗する
      *
      * @throws MasterDeployRunException drop_forbidden（名前の保護）
      */
@@ -173,6 +173,26 @@ class MasterVersionDatabase
         foreach ($this->listTables($this->baseDatabase()) as $table) {
             $connection->statement('CREATE TABLE '.$quoted.'.'.self::quote($table).' LIKE '.self::quote($this->baseDatabase()).'.'.self::quote($table));
         }
+        $this->copyMigrationsTable($database);
+    }
+
+    /**
+     * 基底 DB の `migrations` 表（定義と行）を複製する。基底 DB に無ければ何もしない
+     *
+     * api 側の `mst:migrate-versions` が、版の DB ごとの適用済みマイグレーションを `migrations` 表で知るための複製
+     * （db.md 4.8。仮置き）。`mst_%` ではないので、指紋・listTables・copyRows には影響しない。
+     * 既存の版（この複製が入る前に作った版）には `migrations` 表が無く、api 側が条件つきで初期化する。
+     */
+    private function copyMigrationsTable(string $database): void
+    {
+        $base = $this->baseDatabase();
+        $found = $this->connection()->selectOne("SELECT 1 AS found FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'migrations' AND TABLE_TYPE = 'BASE TABLE'", [$base]);
+        if ($found === null) {
+            return;
+        }
+        $quoted = self::quote($database);
+        $this->connection()->statement('CREATE TABLE '.$quoted.'.`migrations` LIKE '.self::quote($base).'.`migrations`');
+        $this->connection()->statement('INSERT INTO '.$quoted.'.`migrations` SELECT * FROM '.self::quote($base).'.`migrations`');
     }
 
     /**
@@ -205,6 +225,9 @@ class MasterVersionDatabase
 
     /**
      * `mst_%` の全表の構造（列・索引）。スキーマ版と schema.json の元
+     *
+     * api 側の `mst:migrate-versions` も同じ算出で指紋を更新する（`packages/nexus-core/src/MasterDeploy/MstSchemaFingerprint.php`。
+     * 変えるときは両方を直す。一致は `MstSchemaFingerprintParityTest` が確かめる）。
      *
      * 型は表示幅を落とす（`int(11)` → `int`）。既定値は文字列か null。コメント・AUTO_INCREMENT の現在値は含めない。
      *

@@ -238,6 +238,10 @@ abstract class MasterVersionedTestCase extends TestCase
         $admin->statement("CREATE TABLE `{$base}`.mst_empty (id VARCHAR(64) NOT NULL PRIMARY KEY, deploy_key BIGINT NOT NULL DEFAULT 2026010101, {$timestamps})");
         $admin->statement("CREATE TABLE `{$base}`.mst_vip_login_bonus (id VARCHAR(255) NOT NULL PRIMARY KEY, name VARCHAR(255) NOT NULL, {$timestamps})");
 
+        // Laravel の migrations 表（版の DB の作成時に定義と行が写る。db.md 4.8）
+        $admin->statement("CREATE TABLE `{$base}`.migrations (id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, migration VARCHAR(255) NOT NULL, batch INT NOT NULL)");
+        $admin->statement("INSERT INTO `{$base}`.migrations (migration, batch) VALUES ('2026_01_01_000001_create_a', 1), ('2026_02_01_000001_add_b', 2)");
+
         Config::set('database.connections.mst.database', $base);
         DB::purge('mst');
         DB::purge('mst_artifact_read');

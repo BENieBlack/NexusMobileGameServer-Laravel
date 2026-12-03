@@ -248,6 +248,14 @@ class SysDeployMaster extends _BaseSys
     }
 
     /**
+     * この版 DB のスキーマ版を設定（`mst:migrate-versions` が、マイグレーションを流した後に更新する）
+     */
+    public function setSchemaFingerprint(string $schemaFingerprint): void
+    {
+        $this->setAttribute('schema_fingerprint', $schemaFingerprint);
+    }
+
+    /**
      * 登録の元（build / import）を取得
      */
     public function getSourceKind(): ?string
