@@ -51,7 +51,11 @@ return [
         // 既定は local（tool-web が /masterdata で配る）。本番側は MASTER_ARTIFACT_DRIVER=s3 で S3（+ CloudFront）に切り替える（R24）。
         // s3 の資格情報などは api の DynamoDB 用 AWS_* と混ざらないよう、MASTER_ARTIFACT_S3_* の専用名だけを読む。
         // CacheControl: ディレクトリ名に hash が入り内容が変わらないので、manifest.json も含めて長期キャッシュにする。
-        // CDN ドメインでの public_url の解決（未決）と IAM（未決）はここでは決めない（api.md 15.2）
+        // s3 のキーは `masterdata/{deploy_key}_{hash16}/{file}`（root = masterdata）。CloudFront のオリジンをバケットのルートにするだけで、
+        // 相対パスの public_url（/masterdata/...）がそのままキーに対応する。import の pull 元（master_artifact_upstream）にも必ず同じ root を付ける
+        // （片方だけだと import がキーを取り違える。ADR 0008）。
+        // CDN ドメインでの public_url の解決は決定済み: public_url は相対パスのまま、ドメインは api の version 応答の master.base_url
+        // （api の MASTER_PUBLIC_BASE_URL）で返す（api.md 15.2）。IAM は未決でここでは決めない
         'master_artifact' => env('MASTER_ARTIFACT_DRIVER', 'local') === 's3'
             ? [
                 'driver' => 's3',
@@ -60,6 +64,7 @@ return [
                 'region' => env('MASTER_ARTIFACT_S3_REGION'),
                 'bucket' => env('MASTER_ARTIFACT_S3_BUCKET'),
                 'endpoint' => env('MASTER_ARTIFACT_S3_ENDPOINT') ?: null,
+                'root' => 'masterdata',
                 'use_path_style_endpoint' => (bool) env('MASTER_ARTIFACT_S3_USE_PATH_STYLE_ENDPOINT', false),
                 'visibility' => 'private',
                 'options' => ['CacheControl' => 'public, max-age=31536000, immutable'],
@@ -83,6 +88,7 @@ return [
                 'region' => env('MASTER_ARTIFACT_UPSTREAM_S3_REGION'),
                 'bucket' => env('MASTER_ARTIFACT_UPSTREAM_S3_BUCKET'),
                 'endpoint' => env('MASTER_ARTIFACT_UPSTREAM_S3_ENDPOINT') ?: null,
+                'root' => 'masterdata',
                 'use_path_style_endpoint' => (bool) env('MASTER_ARTIFACT_UPSTREAM_S3_USE_PATH_STYLE_ENDPOINT', false),
                 'throw' => false,
                 'report' => false,

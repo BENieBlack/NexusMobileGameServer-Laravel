@@ -5,6 +5,7 @@ namespace App\Domain\Version\UseCases;
 use App\Domain\_BaseUseCase;
 use App\Domain\Version\Responses\CheckResponse;
 use App\Domain\Version\Services\VersionService;
+use App\Domain\Version\Support\MasterBaseUrl;
 
 /**
  * CheckUseCase
@@ -35,7 +36,8 @@ class CheckUseCase extends _BaseUseCase
         return new CheckResponse(
             needsUpdate: true,
             sysDeploy: $sysDeploy,
-            sysMaintenance: $sysMaintenance
+            sysMaintenance: $sysMaintenance,
+            masterBaseUrl: MasterBaseUrl::resolve(config('master_distribution.base_url'), (string) config('app.env')),
         );
     }
 }
