@@ -39,3 +39,8 @@ packages/*/composer.lock
 
 # 個人情報の拒否リスト（個人名・会社名。git に入れない）
 .private-denylist
+
+# api-latency スキルの計測結果
+.latency-results/
+
+__pycache__/

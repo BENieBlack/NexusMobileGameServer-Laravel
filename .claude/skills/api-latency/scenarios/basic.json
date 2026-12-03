@@ -1,0 +1,10 @@
+{
+  "name": "basic",
+  "description": "読み取り系・繰り返しても壊れない API（ログイン後のホーム周辺）",
+  "apis": [
+    {"name": "auth/login", "method": "POST", "path": "/api/auth/login", "auth": true, "idempotent": true},
+    {"name": "player/me", "method": "POST", "path": "/api/player/me", "auth": true, "idempotent": true},
+    {"name": "friend/list", "method": "POST", "path": "/api/friend/list", "auth": true, "idempotent": true},
+    {"name": "album/list", "method": "POST", "path": "/api/album/list", "auth": true, "idempotent": true}
+  ]
+}
