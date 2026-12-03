@@ -42,7 +42,7 @@ class MasterSheetValidator
      * @param  array{tables: array<string, array{entries: array<int, array<string, mixed>>, has_deploy_key_column: bool}>, error_list?: array<int, array{code: string, sheet: string, message: string}>}  $assembled  assembleMasterTabs の戻り値
      * @param  int  $deployKeyLimit  T（畳みの上限）
      * @param  array<string, array<int, string>>|null  $knownColumns  mst DB の表ごとの列名（V02・V09。null なら DB の検査をしない）
-     * @param  array<string, array<string, array{kind: 'enum', values: array<int, string>}|array{kind: 'int'}>>  $rarityColumns  表ごとの rarity・bonus_rarity 列の型（V10。MasterImportService::getRarityColumns と同じ形。無い表は検査しない）
+     * @param  array<string, array<string, array{kind: 'enum', values: array<int, string>, nullable: bool}|array{kind: 'int', nullable: bool}>>  $rarityColumns  表ごとの rarity・bonus_rarity 列の型（V10。MasterImportService::getRarityColumns と同じ形。無い表は検査しない）
      * @return array{
      *   error_list: array<int, array{sheet: string, table: string|null, row: int|null, column: string|null, code: string, message: string}>,
      *   error_total: int,
@@ -263,7 +263,7 @@ class MasterSheetValidator
      * V10・V11。違反の [列, code, メッセージ]
      *
      * @param  array<string, mixed>  $entry
-     * @param  array<string, array{kind: 'enum', values: array<int, string>}|array{kind: 'int'}>  $rarityColumns
+     * @param  array<string, array{kind: 'enum', values: array<int, string>, nullable: bool}|array{kind: 'int', nullable: bool}>  $rarityColumns
      * @return list<array{0: string, 1: string, 2: string}>
      */
     private function contentViolations(string $tableName, array $entry, bool $isL10n, array $rarityColumns): array
@@ -278,6 +278,10 @@ class MasterSheetValidator
                 continue;
             }
             $text = is_scalar($columns[$column]) ? (string) $columns[$column] : '';
+            // NULL 許容の列の空セルは、取り込み（convertValue）が NULL にして入れるので有効
+            if ($text === '' && $spec['nullable']) {
+                continue;
+            }
             if ($spec['kind'] === 'enum') {
                 $ok = in_array($text, $spec['values'], true);
                 $hint = implode('・', $spec['values']).' のいずれか';

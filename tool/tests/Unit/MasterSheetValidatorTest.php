@@ -180,7 +180,7 @@ class MasterSheetValidatorTest extends TestCase
 
     public function test_v10_rarityの検査は採用行だけ(): void
     {
-        $enum = ['mst_config' => ['rarity' => ['kind' => 'enum', 'values' => ['UR', 'SR']]]];
+        $enum = ['mst_config' => ['rarity' => ['kind' => 'enum', 'values' => ['UR', 'SR'], 'nullable' => false]]];
         $bad = $this->e('a', '2026020101', ['columns' => ['rarity' => 'X']]);
         $this->assertSame(['rarity_invalid'], $this->codes($this->assembled([$bad]), self::T, null, $enum));
         // 畳みで負ける・T より大きい・削除印の行は検査しない
@@ -192,12 +192,44 @@ class MasterSheetValidatorTest extends TestCase
 
     public function test_v10_整数列は_u_r等か1から6(): void
     {
-        $int = ['mst_config' => ['rarity' => ['kind' => 'int'], 'bonus_rarity' => ['kind' => 'int']]];
+        $int = ['mst_config' => ['rarity' => ['kind' => 'int', 'nullable' => false], 'bonus_rarity' => ['kind' => 'int', 'nullable' => false]]];
         foreach (['UR', 'C', '1', '6'] as $ok) {
             $this->assertSame([], $this->codes($this->assembled([$this->e('a', '2026010101', ['columns' => ['rarity' => $ok]])]), self::T, null, $int), $ok);
         }
         foreach (['0', '7', 'X', ''] as $ng) {
             $this->assertSame(['rarity_invalid'], $this->codes($this->assembled([$this->e('a', '2026010101', ['columns' => ['bonus_rarity' => $ng]])]), self::T, null, $int), $ng);
+        }
+    }
+
+    public function test_v10_null可の列の空セルは通る(): void
+    {
+        $spec = [
+            'mst_config' => [
+                'rarity' => ['kind' => 'enum', 'values' => ['UR', 'SR'], 'nullable' => true],
+                'bonus_rarity' => ['kind' => 'int', 'nullable' => true],
+            ],
+        ];
+        $row = fn (string $column, string $value) => $this->assembled([$this->e('a', '2026010101', ['columns' => [$column => $value]])]);
+
+        $this->assertSame([], $this->codes($row('rarity', ''), self::T, null, $spec));
+        $this->assertSame([], $this->codes($row('bonus_rarity', ''), self::T, null, $spec));
+        // NULL 可でも、空でない不正な値は従来どおり拒否する
+        $this->assertSame(['rarity_invalid'], $this->codes($row('rarity', 'X'), self::T, null, $spec));
+        $this->assertSame(['rarity_invalid'], $this->codes($row('bonus_rarity', '7'), self::T, null, $spec));
+        // 空白だけのセルは「空」ではない（取り込みの convertValue も trim しない。両者を揃えて固定する）
+        $this->assertSame(['rarity_invalid'], $this->codes($row('rarity', ' '), self::T, null, $spec));
+    }
+
+    public function test_v10_not_nullの列の空セルは拒否(): void
+    {
+        $spec = [
+            'mst_config' => [
+                'rarity' => ['kind' => 'enum', 'values' => ['UR', 'SR'], 'nullable' => false],
+                'bonus_rarity' => ['kind' => 'int', 'nullable' => false],
+            ],
+        ];
+        foreach (['rarity', 'bonus_rarity'] as $column) {
+            $this->assertSame(['rarity_invalid'], $this->codes($this->assembled([$this->e('a', '2026010101', ['columns' => [$column => '']])]), self::T, null, $spec), $column);
         }
     }
 
@@ -244,7 +276,7 @@ class MasterSheetValidatorTest extends TestCase
 
     public function test_構造のエラーがある表は内容を検査しない(): void
     {
-        $enum = ['mst_config' => ['rarity' => ['kind' => 'enum', 'values' => ['UR']]]];
+        $enum = ['mst_config' => ['rarity' => ['kind' => 'enum', 'values' => ['UR'], 'nullable' => false]]];
         $a = $this->assembled([$this->e('a', '2026010101', ['columns' => ['rarity' => 'X']]), $this->e('b', '202601010')]);
         $this->assertSame(['deploy_key_legacy_9digits'], $this->codes($a, self::T, null, $enum));
     }
@@ -269,7 +301,7 @@ class MasterSheetValidatorTest extends TestCase
 
     public function test_dry_runの警告_負ける行と_tより大きい行の内容違反と未来行数(): void
     {
-        $enum = ['mst_config' => ['rarity' => ['kind' => 'enum', 'values' => ['UR']]]];
+        $enum = ['mst_config' => ['rarity' => ['kind' => 'enum', 'values' => ['UR'], 'nullable' => false]]];
         $entries = [
             $this->e('a', '2026010101', ['columns' => ['rarity' => 'X']]),
             $this->e('a', '2026020101', ['columns' => ['rarity' => 'UR'], 'row_no' => 4]),
