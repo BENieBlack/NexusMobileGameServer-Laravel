@@ -319,7 +319,7 @@ Response: `status`・`message`・`run_id`・`cancelled`（`sys_deploy_id`・`sys
 | `version` | 版の DB | いまの版・予約済みの版・直近 N 版（`sys_deploy_master` の重複排除後で数える。db.md 4.6）・基底 DB の外にあるもの。**消し方の順序**: **`DROP DATABASE IF EXISTS` を先、`sys_deploy_master.mst_dropped_at` の更新を後**にする（途中で止まっても、再実行で冪等に完了する。`IF EXISTS` なので 2 回目の DROP は何もせず更新が済む。逆順だと DB が残ったまま「消した」ことになり掃除から漏れる）。成果物は残す |
 | `orphan` | 孤児の DB | 実行記録で `failed`・`aborted` の run の `mst_database`・`created_database_list` のうち、`sys_deploy_master` に無く、**その run が新規に作ったもの**で、猶予を過ぎたもの（sys を再確認してから消す）。**除外**: **`error_code = register_unknown` かつ `summary.resolved` が無い run**（人が確認する。9.5）。**`master:resolve-unknown` で解決した run（`summary.resolved` がある）は除外から外れる**（`dropped` で DB が既に消えていれば対象も無い） |
 | `work` | 作業用 DB | 接頭辞 `{APP_NAME}-{env}-master-work-` で、実行記録が無い（dry run の異常終了で残った）もので、名前の時刻が猶予を過ぎたもの。**接頭辞に限る**（サーバー全体の走査はしない） |
-| `tmp` | 一時の場所 | `master_artifact` の disk の `.tmp/{UTC の時刻}-{run の id}/` で、名前の時刻が猶予を過ぎたもの（DB ではないのでパスで示す） |
+| `tmp` | 一時の場所（旧。現行の実装は書かない） | `master_artifact` の disk の `.tmp/{UTC の時刻}-{run の id}/` で、名前の時刻が猶予を過ぎたもの（DB ではないのでパスで示す。通常は対象が無い。db.md 4.7） |
 
 Response: `status`・`message`・`dry_run`・`run_id`（dry_run は null）・`keep_list`（残す版。`sys_deploy_master_id`・`mst_database`・`reason`: `current`・`scheduled`・`recent`）・`drop_list`（消す: `kind`・`name`（DB 名または一時の場所のパス）・`sys_deploy_master_id`（`version` のみ。他は null）・`reason`）・`dropped_list`（実際に消したもの。`kind`・`name`）・`failed_list`（消せなかったもの。`kind`・`name`・`message`）。
 
