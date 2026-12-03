@@ -37,8 +37,18 @@ updates:
     directory: /docker/api-php
     schedule:
       interval: monthly
+    # php:8.6 の公式イメージには pecl が無く、redis・pcov を入れられない（#64・#65 で build が落ちた）。
+    # CI の setup-php も 8.5 なので、PHP のメジャー・マイナー更新は拡張の対応と CI を揃えて手で上げる
+    ignore:
+      - dependency-name: php
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
 
   - package-ecosystem: docker
     directory: /docker/tool-php
     schedule:
       interval: monthly
+    # php:8.6 の公式イメージには pecl が無く、redis・pcov を入れられない（#64・#65 で build が落ちた）。
+    # CI の setup-php も 8.5 なので、PHP のメジャー・マイナー更新は拡張の対応と CI を揃えて手で上げる
+    ignore:
+      - dependency-name: php
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
