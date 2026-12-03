@@ -807,25 +807,39 @@ erDiagram
 どの版の DB も同じ表定義（基底 DB の複製）で、1 つの DB に 1 つの版だけが入る（主キーは `id` 単独のまま。畳みは build だけ）。シート（スプレッドシート）は DB ではないので図に載せない。
 
 ## 13. 他の md の直し
-この PR で直すのは `docs/design/master-distribution/` の db.md・api.md・sequence.md の 3 点（**食い違えば db.md が正本**）。それ以外の古い記述は、**この PR がマージされた後**に別の PR で直す。
+この節は、設計 PR（#47）の時点で「設計の後に別の PR で直す」として挙げた一覧の**現状**（2026-12-03 時点。サーバー #49〜#61・#66・#68 のマージ後に、実物を開いて確かめた）。**済みの行は畳み、まだ直っていない行だけ具体的に残す。**
 
-| 場所 | 直し方 |
+### 13.1 済み
+| 場所 | 済んだ内容 |
 | --- | --- |
-| `docs/design/master-distribution/api.md`・`sequence.md`（**この PR で db.md に揃える**） | 運営ツールの入力・出力・エラーを build・import・巻き戻し・掃除・版の一覧に書き直す。ゲーム API の変更（動的な mst・schedule キャッシュ）。排他・補償・全破棄の記述を外す。冒頭に「ADR 0007 で置き換え」の 1 行（Nexus overview 10.0 の 2） |
-| `.claude/database.md` 7 節 | `deploy_key` を BIGINT・値の形 `YYYYMMDDNN`・既定値 `2026010101`・予約キーの表・畳み・削除印・`sys` の UNIQUE なし・**最新は `start_at` 基準**・**版ごとの mst DB と基底 DB・命名**。1 節（DB 構成）に版の DB を追記。3 節（書き換え期間）に、版の DB は `make migrate-fresh` の対象外であることと、凍結後は `mst:migrate-versions` を流すこと（**`mst:migrate-versions` は未実装**。`.claude/database.md` には「未実装」と書いてある） |
-| `.claude/database.md` 5 節 | 整数列の型の一般則（`boolean` 以外は BigInt。ADR 0006）を追記（既存列の移行は別作業） |
-| `.claude/api.md`「バージョンチェック」 | 「最新」の定義（`start_at` 基準）、`latest_deploy_key` の意味（畳みの上限）、本番の予約帯除外、版の DB・schedule キャッシュ、`url` が `/masterdata/{deploy_key}_{hash}/...`、`sys_deploy_id` の説明 |
-| `.claude/tool.md`「マスターデータのインポートとデプロイ」 | build と import、T は環境設定、`role`、成果物とストレージ、版の DB、`start_at`、巻き戻し・掃除、実行記録、`MasterImportService` のコメントと挙動の不一致（F12）、CLI（`master:*`。**`tool/app/Console/Commands` に `master:*` の 10 本が実装済み**（build・import・finalize・verify-sheet・rollback・cancel-schedule・cleanup・deactivate・activate・resolve-unknown）。S3-14 は済み）ほか。**「廃止」は HTTP の `POST /master-import/deploy` ルートに限る**（build・import に分ける）。`execute`・`export` の記述の削除 |
-| `CLAUDE.md`「DB構成」 | `mst` の説明に、基底 DB と版の DB（動的に切り替え）を追記 |
-| `.claude/development.md` | 版の DB の掃除・`mst:migrate-versions`（未実装）・テストの 2 つ目の mst DB |
-| `.env.example`・`docker-compose.yml`・`docker/mysql/init/` | 環境変数（`MASTER_DEPLOY_KEY`・`MASTER_DEPLOY_ROLE`・上流 disk）、テスト用 mst DB、`.gitignore`（6.5.4） |
-| `docs/design/title-to-home/{api,db}.md`、`docs/design/home-player-info/{db,api,sequence}.md`、`docs/design/free-diamond-item/db.md`、`docs/design/login-bonus-calendar/db.md` | `latest_deploy_key` の型と意味、既定値 `202601010` → `2026010101`、`RecordingDeploySeeder` の記述（11.2） |
-| `docs/vip_system_design.md`・`docs/event_platform_design.md` ほか | `deploy_key INT DEFAULT 202601010` の記述 |
-| `api/database/seeders/Recording/README.md` | 11.2（暫定） |
-| `.claude/development.md` | 上の行に加え、**テスト用の 2 つ目の mst DB は、ボリュームの初回作成時だけ作られる**ので、既存の開発者環境は `docker compose down -v` で作り直す（8.6・10.1） |
-| **DB の命名の一般則（`{APP_NAME}-{env}-{役割}`。4.1）に伴う名前の変更**（別の実装・運用の作業。この PR の範囲外。**master 以外**） | 現行の名前（読んだ）: `docker-compose.yml` の `DB_NAMES` は `${APP_NAME}-${APP_ENV}-master`・`${APP_NAME}-testing-master`・`${APP_NAME}-testing-tool-master`（`db-master`）、`-system`・`-testing-system`・`-testing-tool-system`（`db-system`）、`-shard`・`-testing-shard`・`-testing-tool-shard`（シャード）、`-admin`・`-testing-admin`、`-tool`。api の `config/database.php` は `-master`・`-shard`・`-system`・**`-adm`**（admin の既定。`.env.example` は `-admin`）。tool の `config/database.php` は固定値の既定（`nexus-local-admin`・`nexus-local-tool`・`nexus-local-shard`・**`nexus-local-master`**・`nexus-local-system`）。`api/phpunit.xml` は `nexus-testing-*`。**変えるときの影響**: ① 各アプリの接続設定と `.env.example`（既定値を `{APP_NAME}-{APP_ENV}-{役割}` に）② `docker/mysql/init/create-databases.sh` と `DB_NAMES`（新しい名前の DB が作られる） ③ テスト用 DB 名（`phpunit.xml`・`{APP_NAME}-testing-…`）④ **既存の開発者環境の volume**（`create-databases.sh` は volume の初回作成時だけ動くので、名前を変えると `docker compose down -v` での作り直しか、手で `CREATE DATABASE` が要る。8.6・10.1 と同じ事情）⑤ 既存のデータ（名前を変えると別の DB になる）。**実装 PR で変えるのは master のうち tool の `mst` 接続の既定値（固定の `nexus-local-master` → `{APP_NAME}-{APP_ENV}-master`）だけ**（この設計の PR はドキュメントのみ） |
-| **コードのコメントの `db.md` 参照の追従**（実装 PR で直す。節番号は旧版と同じ番号を保ったが、**内容が変わった・消えた節への参照**は直す） | tool: `MasterDeployInventory`（8・14 行目。9.3）・`MasterSheetValidator`（29 行目。6.3）・`MasterDeployKeyPolicy`（10 行目。3.4 の 4 → 3.4）・`config/master_deploy.php`（11 行目。3.4 の 4 → 3.4、7.2 の設定の追加）・`MasterImportService`（277 行目）・`MasterDeployService`（14・58 行目。3.4・3.6 の R1〜R4 → R1〜R3、旧 8 節 M1）・`MasterCacheInvalidator`（27・111 行目。旧 8 節の M1・全破棄 → 8.4。クラスの大半が不要。10.4）・`MasterDeployRunner`（17 行目＝sequence.md 2〜6 節・api.md 4・11・12 節、176・209 行目＝sequence.md 2 節の手順 20、246・729 行目。旧 8 節・5.6・補償）・`MasterDeployTargetService`（14 行目。旧 8 節 M1）。api: `api/tests/Feature/Recording/RecordingDeployRegistrationTest.php`（14 行目。11.2）・`api/tests/Feature/Repositories/MasterCacheKeyContractTest.php`（`mst:{表}:all` を固定。8.4）・`_BaseMstRepository.php`（28 行目のコメント。8.4）。**行番号は 2026-11-23 時点（レビューの列挙）で、実装 PR の着手時に `grep "db.md"` で数え直す** |
-| **Nexus 側に決定・更新として残す**（次の Nexus の PR で直す一覧。M2） | ① **ADR 0007 の未決「版の DB 名の付け方と掃除」**: 命名 `{APP_NAME}-{env}-master-{deploy_key}-{HASH}` を決定として追記（HASH は先頭 16 文字で決定。最大長は `44 - len(APP_NAME) - len(env)` ≥ 16 → `len(APP_NAME) + len(env)` ≤ 28）。掃除は仮置きのまま ② **台帳**: R21（命名は決定。保持数 N・掃除は未決）・**R33 を決定済みに**（シートに行が無い表は空の表）・R19（**決定**: 録画キー固定の build。人。2026-11-24。残る仮置きは「何もしない」条件が `start_at` の予約の有無に変わること）・R24（本番のストレージは S3 のようなオブジェクトストレージ＋CDN の想定で決定。細部は未決）・R38（**決定**: tool に `CREATE DATABASE`、api は読み取り専用。環境の同居は解消。本番の付与の確認だけが残る）・R25（I5 の限界の注記。14.4 の R37）の更新 ③ **overview**: 14.3 の 1（`hash` の UNIQUE は `(deploy_key, hash)`）・3（DB 名を引く列は `sys_deploy_master`。overview 4 節・ADR の「`sys_deploy` に DB 名を引く列が無い」の言い方）・4（trx と mst の JOIN は docker で成立しない＝確認済み）・5（hash が決まる前に DB 名が要る循環＝作業用 DB）の反映 ④ **glossary**: 「版ごとの DB」の命名 ⑤ 台帳の「版ごとの DB への変更」の区分に `MasterDeployInventory`・`MasterDeployTargetService`・`CheckMasterHash` を足す（10.4）⑥ `docs/workflow/recording.md`（録画の手順。11.2）⑦ **台帳の R34〜R45**（14.4。R33 は決定への格上げ）と **overview 14.3 の 8・9**（巻き戻しと予約の関係、hash にスキーマ版を含める帰結）⑧ **DB の命名の一般則**（`{APP_NAME}-{env}-{役割}`。4.1。ADR 0007 の命名の記述と glossary）。Nexus 側の別 PR |
+| `docs/design/master-distribution/api.md`・`sequence.md` | 設計 PR（#47）で db.md に揃えた（食い違えば db.md が正本） |
+| `.claude/database.md` 1・3・7 節 | 版の DB・`deploy_key` の BIGINT・値の形・既定値 `2026010101`・畳み・`start_at` 基準の最新・命名・`make migrate-fresh` の対象外・`mst:migrate-versions` は未実装、をすべて書いた（#55 ほか） |
+| `.claude/api.md`「バージョンチェック」 | 最新の定義（`start_at` 基準）・`latest_deploy_key`（畳みの上限）・本番の予約帯除外・`url` の形（`/masterdata/{deploy_key}_{hash 先頭 16 文字}/`）を書いた（#55） |
+| `.claude/tool.md` | build・import・finalize・巻き戻し・予約取り消し・掃除・緊急停止・role・版の DB・CLI（`master:*` の 10 本は `tool/app/Console/Commands` に実装済み）を書いた。廃止は HTTP の `POST /master-import/deploy`・`execute`・`export` だけ（#53〜#55） |
+| `CLAUDE.md`「DB構成」 | `mst` の説明に基底 DB と版の DB を追記済み（#55） |
+| `.claude/development.md` | 版の DB の掃除（`master:cleanup`）・テスト用の 2 つ目の mst DB・`docker compose down -v` の案内を書いた。`mst:migrate-versions` は「未実装」と明記 |
+| `.env.example`・`docker-compose.yml`・`docker/mysql/init/` | `MASTER_DEPLOY_FIXED_KEY`・`MASTER_DEPLOY_KEY`・`MASTER_DEPLOY_ROLE`・`MASTER_ARTIFACT_UPSTREAM_ROOT`、2 つ目のテスト用 mst DB（`DB_NAMES`）、`tool/.gitignore`（`public/masterdata`・`public/asset` の `.gitkeep`）が済み |
+| `docs/vip_system_design.md` | `deploy_key BIGINT DEFAULT 2026010101` に直し済み |
+| `api/database/seeders/Recording/README.md`・`RecordingDeploySeeder` の記述 | 録画用の版を build で作る方式（R19）に書き直し済み（#58） |
+| DB 命名の一般則のうち、adm の `-adm`/`-admin` の食い違い | api の既定を `-admin` に統一済み（#59。台帳 R47・R56） |
+| コードのコメントの `db.md` 参照 | 旧クラスの参照は不要になった。`MasterDeployRunner`・`RecordingMasterExporter`・旧 `import()`・`reflect()` は削除済み（#53・#57）。`MasterDeployService`・`MasterCacheInvalidator`・`MasterDeployTargetService`・`MasterDeployInventory`・`MasterSheetValidator`・`MasterDeployKeyPolicy`・`config/master_deploy.php` は作り直し・再利用のうえ、参照先の節番号を現行に直し済み（#49〜#53）。`api` の `_BaseMstRepository`・`MasterCacheKeyContractTest`・`RecordingDeployRegistrationTest` も同様 |
+| **Nexus 側に決定・更新として残す**（M2） | すべて反映済み（Nexus #28〜#32）。ADR 0007（版の DB の命名・HASH 16 文字・DB 命名の一般則・R38・R19・R24）、台帳（R19・R21・R24・R25・R33・R34〜R47・R38・R39）、overview（14.3 の 1・3・4・5・8・9）、glossary（版ごとの DB・命名の一般則）、台帳の「版ごとの DB への変更」の区分（`MasterDeployInventory`・`MasterDeployTargetService`・`CheckMasterHash`）、`docs/workflow/recording.md` |
+
+### 13.2 まだ直っていない行
+| 場所 | 現状と直し方 |
+| --- | --- |
+| `.claude/database.md` 5 節 | 整数列の型の一般則（`boolean` 以外は BigInt。ADR 0006）が**無い**（`deploy_key` の列の記述が 7 節にあるだけ）。5 節に 1 行追記する。既存列の移行は別作業 |
+| `.claude/tool.md`・`.claude/database.md`・`.claude/development.md` の `mst:migrate-versions` | **未実装のまま**（上記 3 つの md に「未実装」と書いてある。api.md 392 行・sequence.md 712 行の設計は残す）。実装したら 3 つの md の「未実装」を外す |
+| `docs/design/title-to-home/api.md` | 42 行の「`deploy_key` 最大」が旧記述（現行は `start_at` 基準）。122・135 行の `latest_deploy_key` に「畳みの上限で、最新の選択には使わない」の注記と BIGINT を足す |
+| `docs/design/title-to-home/db.md` | 167・184 行の `deploy_key` の `int`・既定 `202601010` を、BIGINT・`2026010101` に直す |
+| `docs/design/home-player-info/db.md` | 70 行の `integer`・`202601010`、99 行の `202601010`、ER（170・179 行）の `integer deploy_key` を直す |
+| `docs/design/home-player-info/api.md`・`sequence.md` | api.md 219・222 行・sequence.md 220〜224 行が旧経路（エクスポートの画面操作・「`RecordingDeploySeeder` は `sys_deploy_master_table` を作らない」）の記述。build 方式（11.2）に書き直す |
+| `docs/design/free-diamond-item/db.md` | 239・248 行の `202601010` を `2026010101` に直す（`MstItemSeeder` の定数が現行の値を指すことを確認して） |
+| `docs/design/login-bonus-calendar/db.md` | `deploy_key` の旧値・旧型の記述は見つからなかった（直す箇所なし） |
+| `docs/event_platform_design.md` | 149 行の `deploy_key` の型 `integer` を BIGINT に。（`vip_system_design.md` は済み） |
+| DB 命名の一般則（`{APP_NAME}-{env}-{役割}`。4.1）のうち **master 以外**（別の実装・運用の作業。範囲外） | 現行: `docker-compose.yml` の `DB_NAMES` は `-master`・`-system`・`-shard`・`-admin`・`-tool` と `-testing-*`・`-testing-tool-*`。api の `config/database.php` は `{APP_NAME}-{APP_ENV}-{役割}` の既定（adm は `-admin`）。tool の `config/database.php` は固定値の既定（`nexus-local-admin`・`-tool`・`-shard`・`-master`・`-system`。`adm` 接続だけ `APP_NAME`・`APP_ENV` から組む）。`api/phpunit.xml` は `nexus-testing-*`。system・transaction の役割名・シャードの番号・testing の名前は未決（台帳 R47）。変えるときの影響: ① 各アプリの接続設定と `.env.example` ② `create-databases.sh` と `DB_NAMES` ③ テスト用 DB 名 ④ 既存の開発者環境の volume（`docker compose down -v` か手で `CREATE DATABASE`） ⑤ 既存のデータ |
+| DB 命名のうち **tool の `mst` 接続の既定値**（P16） | **未実装**。`tool/config/database.php` の `DB_MASTER_DATABASE` の既定が固定の `nexus-local-master` のまま（`base_database_mismatch` の検査は入っているので、docker の共有 `.env` では揃っている）。`{APP_NAME}-{APP_ENV}-master` に直す |
+| コードのコメントの `db.md` 参照（残り） | `grep -rn "db.md" api tool packages --include='*.php'`（`vendor` を除く）は 150 行。うち master-distribution 以外の db.md（free-diamond-item・home-player-info・login-bonus-calendar・mst-id-introduction）は別の設計の参照で、この節の対象外。master-distribution の参照は現行の節番号で足りている。直すものは残っていない（`MasterDeployRunException.php` の「13.1 のエラー表」は api.md の 13.1 を指すので「api.md 13.1」に直した）。節番号を動かした・消したときは `grep "db.md"` で数え直す |
 
 ## 14. 仮置き・未確認・未決・overview との関係
 
@@ -908,7 +922,7 @@ erDiagram
 - **サーバー間の時計のずれ**（8.3）。
 - **mst を読まないルートでミドルウェアが 299 にしてよいか**（8.1）。
 - **`GET_LOCK` の名前が 64 文字に収まるか**（`MasterDeployLock` は超えたらハッシュで縮める実装。確認は S3）、接続断でロックが外れること。
-- **system・transaction の具体的な名前**（R47）: 一般則の役割名 `system`・`transaction` は例。**現行の trx（シャード）は `-shard`**（`.env.example`・docker）で、`transaction` とは違う。**シャードの番号の付け方**（`{APP_NAME}-{env}-transaction-{N}` など。現行は全シャードが同じ `-shard` の DB 名を別サーバーで使う）、**testing 環境での名前**（現行は `nexus-testing-*`・`nexus-testing-tool-*` の 2 系統）、admin の `-adm`（api の既定）と `-admin`（`.env.example`）の食い違いは**未確認・未決**。
+- **system・transaction の具体的な名前**（R47）: 一般則の役割名 `system`・`transaction` は例。**現行の trx（シャード）は `-shard`**（`.env.example`・docker）で、`transaction` とは違う。**シャードの番号の付け方**（`{APP_NAME}-{env}-transaction-{N}` など。現行は全シャードが同じ `-shard` の DB 名を別サーバーで使う）、**testing 環境での名前**（現行は `nexus-testing-*`・`nexus-testing-tool-*` の 2 系統）は**未確認・未決**。admin の `-adm`（api の既定）と `-admin`（`.env.example`）の食い違いは、**api の既定を `-admin` に揃えて解消済み**（#59）。
 - **`require_finalized` の既定**（論点。R46）: R28（最終 hash の確定・ゲートの置き場）が未決の間は **false を既定**にし、運用開始時（QA 完了の運用が始まるとき）に true にする案もある。**仮置きは true のまま**（7.2）。true だと、`master:finalize` の運用が無い間は import が全部 `not_finalized` で拒否される。
 - 親と l10n の `deploy_key` が別の列にできるか。録画 `7777777777` の行は、build が通常どおり `sys_deploy_master` 等に置く（R19 の決定により、別の置き場所は要らない）。同梱 `master.db` のテーブル（Nexus の未確認。この設計の範囲外）。開発の環境名と `fixed_key_forbidden_envs`（QA の `APP_ENV` の名前）。
 - **確認済みに変わったもの**: 同じ MySQL サーバーに複数の環境の DB が同居するか → **確認済み**（`db-master` に `${APP_NAME}-${APP_ENV}-master`・`${APP_NAME}-testing-master`・`${APP_NAME}-testing-tool-master` が同居。`docker-compose.yml`）。命名に env を入れたので衝突しない（4.2）。trx と mst の JOIN が docker で成立しないこと（8.5）。運営シートが `mst_` の全表を持つか → **問わない**（R33 決定）。
