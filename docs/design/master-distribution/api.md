@@ -17,7 +17,7 @@
 | `start_at` | build は任意（省略 = 現在）、import は入力欄が必須で、省略（「すぐ」）は現在（db.md 3.6） |
 | キャッシュ | `clear-cache` は mst を触らず、**schedule キーの破棄だけ**に縮める（9 節の判断） |
 | 排他 | 旧どおり `MasterDeployLock`（`GET_LOCK`）。build・import・finalize・rollback・cancel-schedule・deactivate・activate・cleanup が同じロックで直列になる |
-| CLI | **`master:*` の 10 本は tool の `app/Console/Commands/` に実装済み**（サーバー #53。台帳の S3-14 は済み）。`master:build`・`master:import`・`master:finalize`・`master:verify-sheet`・`master:rollback`・`master:cancel-schedule`・`master:deactivate`・`master:activate`（緊急停止・再開。**仮置き**）・`master:cleanup`・`master:resolve-unknown`（tool）は実装済み。`mst:migrate-versions`（api）は**未実装**（凍結後の作業。10 節）。**廃止するのは HTTP の `POST /master-import/deploy` ルートだけ**（旧 `master:deploy` コマンドは存在しない） |
+| CLI | **`master:*` の 10 本は tool の `app/Console/Commands/` に実装済み**（サーバー #53。台帳の S3-14 は済み）。`master:build`・`master:import`・`master:finalize`・`master:verify-sheet`・`master:rollback`・`master:cancel-schedule`・`master:deactivate`・`master:activate`（緊急停止・再開。**仮置き**）・`master:cleanup`・`master:resolve-unknown`（tool）は実装済み。`mst:migrate-versions`（api）は実装済み（#72。凍結後の作業。10 節）。**廃止するのは HTTP の `POST /master-import/deploy` ルートだけ**（旧 `master:deploy` コマンドは存在しない） |
 | ゲーム API | 公開エンドポイント・Post・Response の項目は**変えない**（Nexus 決定 D4・F8・F9）。内部だけ変わる: 「いまの版」の選び方・リクエスト冒頭での版の固定と接続の差し替え・schedule キャッシュ・mst のキャッシュキー・`CheckMasterHash`（12 節） |
 
 ## 2. 運営ツールの共通事項
@@ -407,7 +407,7 @@ api 側:
 
 ### 11.1 排他
 - 旧のとおり **MySQL の名前付きロック**（`GET_LOCK`）を `sys` 接続で取る（`MasterDeployLock`。名前は `nexus_master_deploy:{sys の DB 名}`、64 文字を超えたらハッシュで縮める。**タイムアウト 0**。`finally` で `RELEASE_LOCK`）。プロセスが落ちて接続が切れれば自動で外れる。
-- **ロックの対象の操作**: build・import・finalize（dry_run を除く）・rollback・cancel-schedule・deactivate・activate・cleanup（dry_run を除く）・`master:resolve-unknown`・`mst:migrate-versions`（db.md 6.6）。**ロックを取らない**: build の `dry_run`・finalize の `dry_run`・verify-sheet・rollback の `dry_run`・cleanup の `dry_run`・target・artifact-list・clear-cache。**import の `dry_run` はロックを取る**（一時の DB を作るため。7 節）。
+- **ロックの対象の操作**: build・import・finalize（dry_run を除く）・rollback・cancel-schedule・deactivate・activate・cleanup（dry_run を除く）・`master:resolve-unknown`・`mst:migrate-versions`（db.md 6.6。dry-run は除く）。**ロックを取らない**: build の `dry_run`・finalize の `dry_run`・verify-sheet・rollback の `dry_run`・cleanup の `dry_run`・target・artifact-list・clear-cache。**import の `dry_run` はロックを取る**（一時の DB を作るため。7 節）。
 - ロックを取る順序: **環境設定の検査（role・本番ガード。build・import はさらに `base_database_mismatch`・`mst_database_name_too_long`）→ ロック → `tol_master_deploy_run` の `running` を作る（phase `lock`）→ 本処理**。ロックが取れて `running` の行が残っていれば `aborted` に直す（前のプロセスが落ちた跡）。**`dry_run` は実行記録を書かない**（db.md 5.1）。
 - **操作ごとの実行記録の `kind` と phase**（db.md 5.2・12.1）: build = `lock`・`read`・`validate`・`fold`・`work_db`・`artifact`・`version_db`・`store`・`register`・`done`。import = `lock`・`pull`・`verify`・`check`・`version_db`・`check_rows`・`store`・`register`・`done`。**rollback = `lock`・`check`・`version_db`（復元するときだけ）・`register`・`done`**。cancel_schedule・finalize = `lock`・`check`・`register`・`done`。**deactivate（activate も同じ kind）= `lock`・`check`・`version_db`（activate が復元するときだけ）・`register`・`done`**。cleanup = `lock`・`check`・`drop`・`done`。`master:resolve-unknown` は**新しい run を作らず、既存の run を更新する**（`kind` は足さない）。`failed`・`aborted` で `mst_database` が残るものは孤児の候補（**`register_unknown` かつ `summary.resolved` が無い run は除く**。db.md 4.7）。
 - **ロックは、build ではシートの読み込みから sys の登録・schedule キーの破棄まで持つ**（読み込みの間に別の操作が入ると、畳みの入力と登録の前提（予約の有無など）がずれるため。db.md 3.6）。

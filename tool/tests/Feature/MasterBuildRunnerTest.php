@@ -224,6 +224,21 @@ class MasterBuildRunnerTest extends TestCase
     }
 
     #[Test]
+    public function 版の_d_bには基底_d_bの_migrations表の定義と行が写り_指紋には入らない(): void
+    {
+        $result = $this->runner()->run();
+
+        $database = $result['deploy']['mst_database'];
+        $base = $this->appName.'-testing-master';
+        $this->assertSame(
+            DB::connection('mst')->table($base.'.migrations')->orderBy('id')->get(['id', 'migration', 'batch'])->map(fn ($r) => (array) $r)->all(),
+            DB::connection('mst')->table($database.'.migrations')->orderBy('id')->get(['id', 'migration', 'batch'])->map(fn ($r) => (array) $r)->all(),
+        );
+        $this->assertCount(2, DB::connection('mst')->table($database.'.migrations')->get());
+        $this->assertNotContains('migrations', (new MasterVersionDatabase)->listTables($database));
+    }
+
+    #[Test]
     public function 版の_d_bのスキーマ版は基底_d_bと一致する(): void
     {
         $result = $this->runner()->run();
@@ -808,6 +823,10 @@ class MasterBuildRunnerTest extends TestCase
         $admin->statement("CREATE TABLE `{$base}`.mst_empty (id VARCHAR(64) NOT NULL PRIMARY KEY, deploy_key BIGINT NOT NULL DEFAULT 2026010101, {$timestamps})");
         // deploy_key 列を持たない表（mst_vip_login_bonus。db.md 4.9）
         $admin->statement("CREATE TABLE `{$base}`.mst_vip_login_bonus (id VARCHAR(255) NOT NULL PRIMARY KEY, name VARCHAR(255) NOT NULL, {$timestamps})");
+
+        // Laravel の migrations 表（版の DB の作成時に定義と行が写る。db.md 4.8）
+        $admin->statement("CREATE TABLE `{$base}`.migrations (id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, migration VARCHAR(255) NOT NULL, batch INT NOT NULL)");
+        $admin->statement("INSERT INTO `{$base}`.migrations (migration, batch) VALUES ('2026_01_01_000001_create_a', 1), ('2026_02_01_000001_add_b', 2)");
 
         Config::set('database.connections.mst.database', $base);
         DB::purge('mst');

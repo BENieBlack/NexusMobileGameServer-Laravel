@@ -72,7 +72,7 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 今は**共有の検証環境を作るまで**の期間で、既存のマイグレーションファイルを直接書き換えてよい（列の追加・型の変更・テーブルの追加も既存の `create_{機能}_tables.php` に書く）。
 
 - 書き換えた変更は通常の `make migrate` では反映されない。手元では `make migrate-fresh` → `make seed` で作り直す。テストDBは指紋の変化で自動的に作り直される
-- 版ごとの mst DB（7 節）は `make migrate-fresh` で作り直されない（基底 DB だけが対象）。mst のマイグレーションを書き換えたら、基底 DB を作り直したうえで、tool の `master:build` などで版の DB を作り直す。凍結後に既存の版の DB へスキーマ変更を流す `mst:migrate-versions` は未実装
+- 版ごとの mst DB（7 節）は `make migrate-fresh` で作り直されない（基底 DB だけが対象）。mst のマイグレーションを書き換えたら、基底 DB を作り直したうえで、tool の `master:build` などで版の DB を作り直す。凍結後に既存の版の DB へスキーマ変更を流すのは `mst:migrate-versions`（リリース手順で `make migrate` の後に実行。`--dry-run` で対象の一覧だけ）
 - **共有の検証環境（ステージングなど、作り直せないデータを持つ環境）を作る時点で凍結する**。凍結後は既存のファイルを書き換えず、変更は新しいファイル（`2026_MM_DD_HHMMSS_add_xxx_to_yyy.php` など）で足す。消せないデータがある環境では `migrate-fresh` が使えないため
 - 凍結したら、この節と CLAUDE.md を「既存のマイグレーションは書き換えない」に改め、凍結した日付をここに書く
 
@@ -179,7 +179,7 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
   - `sys_deploy_asset`: アセットのバージョン（実体の無いダミー）
   - `sys_deploy`: 切り替えの行（`deploy_key`、`start_at`（UTC。いまの版になる日時）、`is_active`（緊急停止用））。**最新は `start_at` が最も新しい（現在以前の）行**
 - mst DB は 2 種類ある。**基底 DB**（`{APP_NAME}-{APP_ENV}-master`）はスキーマの雛形と開発用シーダーの行き先、**版の DB**（`{APP_NAME}-{APP_ENV}-master-{deploy_key}-{HASH16}`。HASH16 は成果物の hash の先頭 16 文字）はデプロイごとに tool が作る、作成後に書き換えない中身。API はリクエストの頭で「いまの版」を決め、`mst` 接続の database を `mst_database` に切り替える。
-- 版の DB は `make migrate` / `make migrate-fresh` の対象外（基底 DB だけ）。凍結後に版の DB へ流す `mst:migrate-versions` は未実装。
+- 版の DB は `make migrate` / `make migrate-fresh` の対象外（基底 DB だけ）。凍結後に版の DB へ流すのは `mst:migrate-versions`（`make migrate` の後に実行）。
 - マスターの投入は Tool（スプレッドシート → build → 作業用 DB → 成果物と版の DB → sys に登録。上流の成果物を取り込む import もある。`MasterBuildRunner`・`MasterImportRunner`）。開発環境では `api/database/seeders/Mst*Seeder.php` が基底 DB に投入し、`SysDeploySeeder` が基底 DB を 1 つの版として登録する。設計は `docs/design/master-distribution/db.md`、操作は [tool.md](tool.md)。
 - API 側のバージョンチェックとマスター配信の流れは [api.md](api.md)。
 

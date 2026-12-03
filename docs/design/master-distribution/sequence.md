@@ -709,7 +709,7 @@ sequenceDiagram
     REV-->>QA: R3 で confirmed_key_modified（review は K と h1 を持つ）
 ```
 - **回避の運用**（**仮置き**）: スキーマ更新を伴うリリースは、**未配信の版が review・production の手前に溜まっていない**ときに行う。または、QA で**新しいキーの版を作り直す**（NN の付け方は R32）。
-- **古い版の DB**: スキーマ更新後、その版の巻き戻し・復元は **`schema_mismatch` で拒否**（API は指紋を見ない。検査は操作側。db.md 4.8）。凍結前は版の DB を作り直す。凍結後は `mst:migrate-versions`（仮称）で全保持版にマイグレーションを流し、`schema_fingerprint` を更新する。
+- **古い版の DB**: スキーマ更新後、その版の巻き戻し・復元は **`schema_mismatch` で拒否**（API は指紋を見ない。検査は操作側。db.md 4.8）。凍結前は版の DB を作り直す。凍結後は `mst:migrate-versions`（api 側。実装済み）で全保持版にマイグレーションを流し、`schema_fingerprint` を更新する。
 - **未決**（R34）: スキーマ変更後に、古い成果物を復元・import できるか（成果物のスキーマ移行）と、R3 の例外。ここでは決めない。
 
 ### 4.10 schedule キーの破棄の失敗

@@ -12,6 +12,9 @@ use RuntimeException;
  * 設計: docs/design/master-distribution/api.md 11.1
  * 名前は `nexus_master_deploy:{sys の DB 名}`（環境ごとに別 DB なので衝突しない）。待たない（タイムアウト 0）。
  * ロックは接続（セッション）に紐づくので、プロセスが落ちれば自動で外れる。
+ *
+ * api 側の `mst:migrate-versions` も**同じ名前**のロックを取る（`packages/nexus-core/src/MasterDeploy/MasterDeployLock.php`。
+ * 名前の組み立てを変えるときは両方を直す。一致は `MasterDeployLockNameParityTest` が確かめる）。
  */
 class MasterDeployLock
 {
