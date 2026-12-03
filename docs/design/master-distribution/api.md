@@ -584,7 +584,7 @@ db.md 7.2 の `tool/config/master_deploy.php` を使う（キーは db.md のと
 - Laravel の disk で抽象化する（決定）。`master_artifact`（自環境。書き込み可）・`master_artifact_upstream`（import の上流。**読み取りだけ**）・`asset_artifact`（アセット。設計は別の機能。R23）。
 - **ローカル**: `master_artifact` は `tool/public/masterdata`（`local`。tool-web の `/masterdata` で配る）、アセットは `tool/public/asset`（決定）。`master_artifact_upstream` はローカルでは別のディレクトリ（環境変数で指定。pull = ディレクトリのコピーで再現）。いずれも git に入れない（`.gitignore`。db.md 6.5.4）。
 - **本番側**: **AWS S3 のバケットに CloudFront を立てて配る**（**決定**。人。2026-11-24 に方針、2026-12-03 にサービス。R24）。専用バケット（review・production・staging）と共通ストレージ（develop・LD・QA）の分けも決定（2026-12-03。仮置きを追認）。CloudFront は `Cache-Control: public, max-age=31536000, immutable`（長期。ディレクトリ名に hash が入るため。決定）。**未決**（仮置きと区別）: CDN のドメインで相対パスの `public_url` を解決する方法、IAM、`s3` の disk の設定と Flysystem の S3 アダプタの導入（tool・api とも未導入）。上流の資格情報は読み取りだけ。
-- **DB の権限**（db.md 4.5。**決定**。人。2026-11-24。R38）: tool の DB ユーザーに `CREATE DATABASE`（と自分が作った版の `DROP`）を付け、api のユーザーには付けない（読み取り専用）。
+- **DB の権限**（db.md 4.5。**決定**。人。2026-11-24。R38）: tool の DB ユーザーに `CREATE DATABASE`（と自分が作った版の `DROP`）を付け、api のユーザーには付けない（読み取り専用）。権限の範囲・付与の方法（インフラが環境ごとに手動または IaC）・確認の方法（検証環境で実際に `master:build` を通す）は 2026-12-03 に決定（人）。
 - URL の形: `/masterdata/{deploy_key}_{hash}/{file_name}`（相対パス。決定）。
 
 ### 15.3 `start_at` の既定

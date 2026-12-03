@@ -220,18 +220,19 @@ CREATE TABLE `nexus-local-master-2026120101-0f3c1a2b3c4d5e6f`.`mst_item`
 - **スキーマ版は成果物の `hash` の入力に含まれる**（6.5.2）。したがって、同じデータでも**スキーマが変わると hash が変わる**（帰結は 4.8 の R34）。
 - **未確認**: MySQL のバージョンや TiDB の違いで、同じスキーマなのに `information_schema` の表記が違って指紋が食い違わないか。build（QA）と import（本番）で DB の種類・版が違う場合に問題になる。正規化（型の表示幅を落とす・既定値を文字列にそろえる）で吸収する方針だが、実機で確かめる（S3）。**食い違った場合の影響範囲**（**仮置き**）: ① import の I3 が `schema_mismatch` で拒否する（成果物は取り込めないが、環境の DB は壊れない）② 成果物の `hash` は `manifest.json` の内容から**再計算できる**ので（I1）、QA で作った hash が壊れるわけではない。ただし **hash の入力に指紋が入っている**ため、指紋の計算が環境で違うと、同じ成果物の hash を環境ごとに再計算した値が合わなくなりうる。そこで **I1 の hash の再計算は、マニフェストに記録された `schema_fingerprint` の値を入力にして行う**（自環境で計算し直さない）。自環境の指紋と比べるのは I3 だけ。
 
-### 4.5 必要な権限（**決定**: 付ける側と付けない側。人。2026-11-24。R38。細部は**仮置き**）
+### 4.5 必要な権限（**決定**: 付ける側と付けない側は人。2026-11-24。権限の範囲・付与の方法・確認の方法は人。2026-12-03。R38）
 **決定（人。2026-11-24）**: tool の DB ユーザーには `CREATE DATABASE`（と、自分が作った版の `DROP`）の権限を付ける。**api の DB ユーザーには付けない**（読み取り専用）。
 
 | 利用者 | 対象 | 権限 |
 | --- | --- | --- |
-| tool（build・import・掃除） | 接頭辞 `{APP_NAME}-{env}-master-` の DB すべて（版の DB と作業用 DB）、基底 DB | **決定**: `CREATE`（`CREATE DATABASE`）と `DROP`（自分が作った版・作業用 DB）（決定は人の意図。実際の GRANT は接頭辞パターン全体の `DROP` になる。下の注記）。**仮置き**: 加えて `ALTER`・`INDEX`・`INSERT`・`SELECT`・`DELETE`・`UPDATE`（表の作成・投入・往復検査に要る）。基底 DB は `SELECT` だけでよい（雛形を読むだけ） |
+| tool（build・import・掃除） | 接頭辞 `{APP_NAME}-{env}-master-` の DB すべて（版の DB と作業用 DB）、基底 DB | **決定**: `CREATE`（`CREATE DATABASE`）と `DROP`（自分が作った版・作業用 DB）（決定は人の意図。実際の GRANT は接頭辞パターン全体の `DROP` になる。下の注記）。**決定**（人。2026-12-03）: 加えて `ALTER`・`INDEX`・`INSERT`・`SELECT`・`DELETE`・`UPDATE`（表の作成・投入・往復検査に要る）。基底 DB は `SELECT` だけ（雛形を読むだけ） |
 | api（ゲーム API） | 接頭辞 `{APP_NAME}-{env}-master-` の DB すべて、基底 DB（開発） | **決定**: **`SELECT` だけ**（今も mst は読み取り専用。規約）。`CREATE DATABASE`・`DROP` は持たない |
 
 - 「自分が作った版の `DROP`」は、MySQL の権限では**作成者で絞れない**（`GRANT` は DB 名のパターンの単位）。したがって権限は接頭辞のパターンに付け、**「この run が作った DB だけを `DROP` する」「登録済みの版は掃除の規則（4.6）でしか消さない」はアプリ側の規則で守る**（**仮置き**。4.7 と 4.1 の `DROP` の保護）。
 - `GRANT` のパターンは `` `{APP_NAME}-{env}-master-%`.* `` の形（`%` が末尾）で書く。パターンの `_` は 1 文字ワイルドカードなので、`APP_NAME` や env に `_` を含むときは `\_` で書く。
 - 接続は既存の `mst` 接続（tool の `config/database.php`）を DDL 可能なユーザーで使い、api は読み取り専用のユーザーを使う（接続の設定だけで分ける）。
-- **未確認**（インフラ）: 本番で実際にこの権限を付けられるか、プロキシ型の接続プールがあるか（14.2）。ローカルは root なので問題無い。
+- **付与の方法**（**決定**。人。2026-12-03）: `GRANT` は**インフラ側が環境ごとに手動または IaC で付与する**（この節の表とパターンの形を手順として渡す。アプリは付与しない）。**確認の方法**（**決定**。人。2026-12-03）: 検証環境（review・QA）で**実際に `master:build` を通す**（権限不足があればその場で分かる）。
+- **未確認**（インフラ）: 本番の DB の種類（MySQL か TiDB か）、プロキシ型の接続プールがあるか（14.2）、本番の `APP_NAME`・env が `len(APP_NAME) + len(env) ≤ 28` を満たすか。ローカルは root なので問題無い。
 
 ### 4.6 残す期間と掃除（R21。**仮置き**）
 - **消さない**: ① **いまの版（3.3 の最新の選択。`is_active` を見る）と、その直前に最新だった有効な版（フォールバック先。3.3 の並びで最新の選択の次に来る有効な行の master）**② `start_at` が現在より後の版（予約済み）③ 直近 **N 版**（巻き戻し先。**N = 3 を初期値**とする。N は運用で決める＝**未決**のまま）④ 基底 DB ⑤ **止めた行（`is_active = false` の `sys_deploy` 行）を指す版**（**仮置き**。R39 の緊急停止。再開・巻き戻し先になるため `DROP` しない）。**N の数え方**: `sys_deploy` の行数ではなく、**`sys_deploy_master` を重複排除した版の数**で数える。1 つの master を指す `sys_deploy` 行は巻き戻し・再予約で複数になりうるので、各 master について「**`is_active = true` で** `start_at <= 現在` の `sys_deploy` 行の最大の `start_at`」を取り、その新しい順に N 個。**止めた行は N の枠に数えない**（⑤ で別に保持する）。再現（これを防ぐ）: B が有効な最新で、B より新しい X1・X2・X3 が到達済みで全て停止中のとき、止めた行を枠に数えると B が N = 3 の枠の外になり、掃除で B の DB が `DROP` され、最新の選択（B）が掃除済みで 299 になる。**止めた行が未来から過去に変わったとき**（予約の行を止めたまま `start_at` が過ぎた）の扱い（再開の運用）: ② は `start_at > 現在` だけを見るが、⑤ が止めた行の版を保持するので、**到達後も先に消えない**。再開（3.6 の `master:activate`）は、その版の DB が残っていればそのまま、掃除済みなら成果物から復元して通す。
@@ -830,6 +831,7 @@ erDiagram
 | DB 命名の具体名（R47） | 人の決定 2026-12-03（現行の追認。Nexus #41）。役割名は `master`・`system`・`shard`・`admin`・`tool`、シャードの DB 名に番号は付けない、testing は `{APP_NAME}-testing-{役割}`（tool 用は `-testing-tool-{役割}`。admin は api と共用）。コードの変更は無い（`docker-compose.yml` の `DB_NAMES`・`config/database.php`・`.env.example`・`phpunit.xml` が既にこの名前） |
 | 作業ディレクトリの置き場（R52） | 人の決定 2026-12-03。OS の一時ディレクトリ（実装のまま）に設計を合わせた（4.7・6.6・P35・api.md・sequence.md）。`master:cleanup` の `.tmp/` の掃除は残してある（呼び出し元の無い処理は削除しない規約） |
 | 本番ストレージ（R24） | 人の決定 2026-12-03。AWS S3 + CloudFront、バケットの分けは仮置きを追認、CloudFront は長期キャッシュ（immutable）（6.5.2・6.5.3・P19・api.md）。コードの変更は無い。IAM・`s3` の disk の設定・Flysystem の S3 アダプタの導入・CDN ドメインの解決は未決 |
+| DB 権限の細部（R38） | 人の決定 2026-12-03。tool の権限の範囲は 4.5 の表どおり、`GRANT` はインフラが環境ごとに手動または IaC で付与、確認は検証環境で実際に `master:build` を通す。コードの変更は無い。本番の DB の種類・接続プール・名前の長さは未確認（インフラ） |
 | tool の `mst` 接続の既定値（P16） | `tool/config/database.php` の `DB_MASTER_DATABASE` の既定を、固定の `nexus-local-master` から `{APP_NAME}-{APP_ENV}-master`（api と同じ）に直した（#71）。`base_database_mismatch` の検査は残す |
 | `mst:migrate-versions`（api 側。#72） | `api/app/Console/Commands/Master/MigrateVersionsCommand.php`。`sys_deploy_master` の `mst_dropped_at IS NULL` の全版へ `mst` 接続の database を差し替えて流し、`schema_fingerprint` を `SysDeployMasterRepository` の `setModel()`（`executeWithTransaction()` の中）で更新する。`--dry-run`・失敗しても続行して終了コード 1・失敗した版は指紋を更新しない・基底 DB は対象外・作業後に接続を戻す。ロック（`packages/nexus-core/src/MasterDeploy/MasterDeployLock.php`）と指紋の算出（同 `MstSchemaFingerprint.php`）は tool と同じ名前・同じ算出で、tool の `MasterDeployLock`・`MasterVersionDatabase` と互いのコメントで参照し、一致は tool の `MasterDeployLockNameParityTest`・`MstSchemaFingerprintParityTest` が確かめる。3 つの md の「未実装」は外した。版の DB の作成時に基底の `migrations` 表も複製する（旧版は条件つきの初期化。4.8） |
 
@@ -861,7 +863,7 @@ erDiagram
 | P9 | 同じ `deploy_key` の別 hash は build で許可、**import は全環境（review・production・staging）で拒否**（`confirmed_key_modified`）。前進（`deploy_key_regression`）と I5 の不変性だけが production | 3.6・6.7 | R36 |
 | P10 | 基底 DB を雛形に `CREATE TABLE LIKE` で版の DB を作る（マイグレーションを流さない） | 4.3 | R26 |
 | P11 | スキーマ版は列・索引の構造の SHA-256（`schema_fingerprint`）。**hash の入力に含める**。import で一致を検査。I1 の再計算はマニフェストの値を入力にする | 4.4・6.5.2 | R26 |
-| P12 | 権限: **決定**（人。2026-11-24）: tool に `CREATE DATABASE` と自分が作った版の `DROP`、api は `SELECT` だけ（付けない）。仮置きは、tool のその他の表の権限（`ALTER`・`INDEX`・`INSERT` など）と、「自分が作った」をアプリ側の規則で守ること（MySQL は作成者で絞れない） | 4.5 | R38 |
+| P12 | 権限: **決定**（人。2026-11-24）: tool に `CREATE DATABASE` と自分が作った版の `DROP`、api は `SELECT` だけ（付けない）。tool のその他の表の権限（`ALTER`・`INDEX`・`INSERT` など）は 2026-12-03 に決定（人）。仮置きは、「自分が作った」をアプリ側の規則で守ること（MySQL は作成者で絞れない） | 4.5 | R38 |
 | P13 | 保持: いまの版 + 予約済み + 直近 N=3 版（`sys_deploy_master` の重複排除後で数える）。DB だけ消して成果物は残す。復元は成果物から。掃除は手動 | 4.6 | R21・R40 |
 | P14 | 孤児は実行記録（`created_database_list`）で追う。サーバーを走査して消さない。24 時間経過後に掃除 | 4.7 | |
 | P15 | 古い DB のスキーマ: 凍結前は作り直し、凍結後は追加のみ + 全保持版にマイグレーション（`mst:migrate-versions`）。スキーマ更新で hash が変わる帰結（review の詰まり）は未決。版の DB には作成時に基底の `migrations` 表も複製する（旧版は条件つきの一度きりの初期化。決定。人の決定 2026-12-03。Nexus 台帳 R59。#72） | 4.8 | R26・R34 |
@@ -914,7 +916,7 @@ erDiagram
 - **MySQL・TiDB の版**: `EXCEPT`（8.0.31 以降。14.0）が使えるか。`schema_fingerprint` が MySQL の版・TiDB の違いで食い違わないか（4.4）。TiDB で `CREATE TABLE LIKE` が同じ結果になるか（4.3）。
 - **往復検査（6.6）が、`float`・`double` 列や JSON 型の列の表記で、MySQL の版をまたいで食い違わないか**。build（QA）の版で書き出した行データを、別の版の MySQL（本番）に投入して書き出し直すと、表記が変わる可能性がある（`ATTR_STRINGIFY_FETCHES` は MySQL が返す表記をそのまま使うので、サーバーの版に依存する）。食い違えば `load_failed` になる。実機で確かめる（S3）。mst に `float`・`double`・JSON 型の列があるかも S3 で数える。
 - **クライアント・API が `created_at`・`updated_at` を読むか**（固定値にしてよいか。6.5.1）。モデルに `@property` はあるが、使う箇所は確かめていない。
-- **本番の `CREATE DATABASE` 権限と、api の読み取り専用ユーザーの分離**、プロキシ型の接続プールの有無（4.5・8.2）。インフラの確認。（権限の付け方そのものは R38 で**決定**。人。2026-11-24。本番での実際の付与の確認だけが残る）
+- **本番の `CREATE DATABASE` 権限と、api の読み取り専用ユーザーの分離**、プロキシ型の接続プールの有無（4.5・8.2）。インフラの確認。（権限の付け方そのものは R38 で**決定**。人。2026-11-24。権限の範囲・付与の方法・確認の方法も 2026-12-03 に決定。残るのは本番の DB の種類・接続プール・名前の長さのインフラの確認）
 - **本番のバケットを `/masterdata/` で配る仕組み**、公開範囲を SQLite に限れるか（6.5.3）。
 - **tool と api が同じ Redis・同じ接頭辞か**（schedule キーの破棄が効くか。8.3。F13。R18 の再確認）。
 - **サーバー間の時計のずれ**（8.3）。
@@ -944,7 +946,7 @@ erDiagram
 | R35 | `start_at` の規則（import は必須・省略は「すぐ」・production は明示の過去を拒否し許容幅 60 秒・近すぎる警告・JST 併記）の確認 | 3.6 のとおり |
 | R36 | 同じ `deploy_key` で別 hash の扱い（build は許可・**import は全環境で拒否**。前進と I5 だけ production）。overview 9 節の未決（Q11 の範囲）を閉じる。**環境設定に依らず import 全体で拒否することの人の確認が要る** | 3.6・6.7 のとおり |
 | R37 | R25 の限界: 確定済みの行がシートから黙って消えるのは DB の比較で検出できない。`row_digest` で補うか | 検出しない。`row_digest` は R28 で |
-| R38 | **決定済み**（人。2026-11-24）: tool の DB ユーザーに `CREATE DATABASE`（と自分が作った版の `DROP`）を付け、api のユーザーには付けない（読み取り専用）。環境の同居は解消（命名に env を入れた。確認済み）。残るのは本番で実際に付けられるかのインフラの確認だけ。台帳を決定に直す | 4.5 のとおり |
+| R38 | **決定済み**（人。2026-11-24）: tool の DB ユーザーに `CREATE DATABASE`（と自分が作った版の `DROP`）を付け、api のユーザーには付けない（読み取り専用）。環境の同居は解消（命名に env を入れた。確認済み）。権限の範囲・付与の方法（インフラが手動または IaC）・確認の方法（検証環境で `master:build`）は 2026-12-03 に決定（人）。残るのは本番の DB の種類・接続プール・名前の長さのインフラの確認。台帳を決定に直す | 4.5 のとおり |
 | R39 | **決定済み**（人。2026-11-23。A）: `is_active` を最新の選択で**見る**。位置づけは緊急停止専用（具体化は仮置き: 自動では変えない・`master:deactivate`／`activate`・止めたあと `forget`。P57）。台帳を決定に直す | 3.3・3.6 のとおり |
 | R40 | 版の DB の保持数 N（R21 の続き）と、成果物（バケット）の保管・掃除の方針 | N = 3（`sys_deploy_master` の重複排除後で数える）。成果物は消さない |
 | R41 | **予約の取り消し**（`master:cancel-schedule`。未到達の `sys_deploy` 行の削除）と、巻き戻しが予約済みの未来の行で拒否される規則の確認（3.6）。`is_active`（R39）に依存しない形。**直前（現在 + 2×`schedule_ttl` 以内）の取り消しは拒否**し、`forget` の失敗は警告で返す | 3.6 のとおり |
