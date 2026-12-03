@@ -406,7 +406,7 @@ for 各 __l10n テーブル:
   - **シートを読めない・認証情報が無い**場合は、既定では拒否（`follow_check_unavailable`）。**`--allow-unverified`**（**仮置き**）を付けると、**拒否ではなく警告で通す**。通したことは**実行記録に残す**（`summary.follow_check = {status: unverified, reason}`・`summary.allow_unverified = true`・`adm_account_id`。監査のため）。`--allow-unverified` が使えるのは「読めない」場合だけ（「読めて違う」は通せない）。`final.json` の中身は変えない（`unverified` の印は成果物に付けない。実行記録だけに残る）。`require_finalized`（7.2）が true の import 環境（review・production・staging の既定。**仮置き**）は、**`final.json` が無い成果物、または `final.json` の `deploy_key`・`hash` がマニフェストと違う成果物の import を拒否する**（`not_finalized`。6.7 の I1）。最終 hash の確定の仕組み・ゲートの置き場は**未決**（R28）で、`final.json` はその提案の 1 つ。
 - **`manifest.json`**: `format_version`・`deploy_key`・`hash`・`schema_fingerprint`・表ごとの `{name, row_count, data_sha256}`・グループごとの `{group, file_name, sqlite_sha256, file_size}`。出所（hash に含めない）: `built_env`・`built_at`（UTC）・`source_kind`・T・**`row_digest`**（畳み後の行ダイジェスト。R28 提案。`deploy_key` ごとに、その `deploy_key` で採った行の NDJSON を表・主キーの順に連結して SHA-256 を取る）。
 
-#### 6.5.2 hash（長さ・作り方。**仮置き**。ディレクトリ名・DB 名に使う長さは先頭 16 文字で**決定**。R24 の本番のストレージは「S3 のようなオブジェクトストレージに CDN」想定で**決定**。サービス名・細部は未決）
+#### 6.5.2 hash（長さ・作り方。**仮置き**。ディレクトリ名・DB 名に使う長さは先頭 16 文字で**決定**。R24 の本番のストレージは AWS S3 + CloudFront で**決定**。IAM・disk の設定は未決）
 - **`hash` = SHA-256（16 進 64 文字。完全な hash）**。ディレクトリ名・DB 名には**先頭 16 文字**を使う（決定）。入力は**データ＋スキーマ版**: `format_version`・`schema_fingerprint`・表ごとの `(name, row_count, data_sha256)` を、表名の順に並べた正規化 JSON。**`deploy_key`・時刻・配信 SQLite のバイト列を含めない**。理由: ① 同じ畳みなら同じ hash になる（R8）。SQLite のバイト列が毎回同じかに頼らずに済む ② `{deploy_key}_{hash}` の `deploy_key` と重複させない。
 - **帰結（スキーマ版が入力に入っている）**: スキーマ更新だけで、**同じデータでも hash が変わる**。review・production への受け渡しの詰まり（4.8 の R34）と、指紋の計算が環境で食い違ったときの影響（4.4）を参照。**検証（I1）の hash の再計算は、マニフェストに記録された `schema_fingerprint` を入力にして行う**（自環境で計算し直さない）。
 - 同じ `{deploy_key}_{hash}` のディレクトリが**既にある**ときは、build は成果物のファイルを**作り直さず既存を使う**（同じデータなので。配信 SQLite のバイトが違う場合でも既存が正）。**ただし、これは成果物のファイルの話だけで、版の DB が有ることは意味しない**。登録の前に、版の DB が使える状態かを必ず確かめる（6.6 の `version_db`）。
@@ -418,7 +418,7 @@ for 各 __l10n テーブル:
 
 | disk（仮称） | ローカル | 本番側 | 用途 |
 | --- | --- | --- | --- |
-| `master_artifact` | `local`、root = `tool/public/masterdata`（**決定**。tool-web の `/masterdata` で配る） | **S3 のようなオブジェクトストレージのバケット**（**決定**: 人。2026-11-24。R24。`s3` の disk を想定。具体的なサービス名・設定の細部は**未決**）。review・production・staging は**専用バケット**、develop・LD・QA は共通ストレージ（この分け方は**仮置き**） | 自環境の成果物の置き場（書き込み可） |
+| `master_artifact` | `local`、root = `tool/public/masterdata`（**決定**。tool-web の `/masterdata` で配る） | **AWS S3 のバケット（CloudFront で配る）**（**決定**: 人。2026-11-24 に方針、2026-12-03 にサービス。R24。Laravel の `s3` の disk。**IAM・disk の設定・Flysystem の S3 アダプタの導入は未決**（現状は tool・api とも未導入））。review・production・staging は**専用バケット**、develop・LD・QA は共通ストレージ（**決定**: 人。2026-12-03。仮置きを追認）。**CloudFront のキャッシュ**（**決定**: 人。2026-12-03）: `Cache-Control: public, max-age=31536000, immutable`（長期。ディレクトリ名に hash が入り、内容が変わらないため。`manifest.json` も同じ） | 自環境の成果物の置き場（書き込み可） |
 | `master_artifact_upstream` | 上流の置き場のディレクトリ（環境変数で指定） | 上流のバケット（**読み取りだけ**の資格情報） | import の pull 元（import 環境だけ） |
 | `asset_artifact` | `local`、root = `tool/public/asset`（**決定**） | バケット | アセット。**設計は別の機能**（R23）。disk の名前だけ予約する |
 
@@ -829,6 +829,7 @@ erDiagram
 | 古い記述の直し（#70） | `.claude/database.md` 5 節に整数列は BigInt の 1 行（ADR 0006）。`title-to-home` の api.md（`start_at` 基準の最新・`latest_deploy_key` は畳みの上限）・db.md、`home-player-info` の db.md、`free-diamond-item` の db.md（`MstItemSeeder` の `2026010101` と一致を確認）、`event_platform_design.md` の `deploy_key` を BIGINT・`2026010101` に。`home-player-info` の api.md・sequence.md の旧経路（エクスポート画面・`sys_deploy_master_table` を作らない）を build 方式（11.2）に |
 | DB 命名の具体名（R47） | 人の決定 2026-12-03（現行の追認。Nexus #41）。役割名は `master`・`system`・`shard`・`admin`・`tool`、シャードの DB 名に番号は付けない、testing は `{APP_NAME}-testing-{役割}`（tool 用は `-testing-tool-{役割}`。admin は api と共用）。コードの変更は無い（`docker-compose.yml` の `DB_NAMES`・`config/database.php`・`.env.example`・`phpunit.xml` が既にこの名前） |
 | 作業ディレクトリの置き場（R52） | 人の決定 2026-12-03。OS の一時ディレクトリ（実装のまま）に設計を合わせた（4.7・6.6・P35・api.md・sequence.md）。`master:cleanup` の `.tmp/` の掃除は残してある（呼び出し元の無い処理は削除しない規約） |
+| 本番ストレージ（R24） | 人の決定 2026-12-03。AWS S3 + CloudFront、バケットの分けは仮置きを追認、CloudFront は長期キャッシュ（immutable）（6.5.2・6.5.3・P19・api.md）。コードの変更は無い。IAM・`s3` の disk の設定・Flysystem の S3 アダプタの導入・CDN ドメインの解決は未決 |
 | tool の `mst` 接続の既定値（P16） | `tool/config/database.php` の `DB_MASTER_DATABASE` の既定を、固定の `nexus-local-master` から `{APP_NAME}-{APP_ENV}-master`（api と同じ）に直した（#71）。`base_database_mismatch` の検査は残す |
 | `mst:migrate-versions`（api 側。#72） | `api/app/Console/Commands/Master/MigrateVersionsCommand.php`。`sys_deploy_master` の `mst_dropped_at IS NULL` の全版へ `mst` 接続の database を差し替えて流し、`schema_fingerprint` を `SysDeployMasterRepository` の `setModel()`（`executeWithTransaction()` の中）で更新する。`--dry-run`・失敗しても続行して終了コード 1・失敗した版は指紋を更新しない・基底 DB は対象外・作業後に接続を戻す。ロック（`packages/nexus-core/src/MasterDeploy/MasterDeployLock.php`）と指紋の算出（同 `MstSchemaFingerprint.php`）は tool と同じ名前・同じ算出で、tool の `MasterDeployLock`・`MasterVersionDatabase` と互いのコメントで参照し、一致は tool の `MasterDeployLockNameParityTest`・`MstSchemaFingerprintParityTest` が確かめる。3 つの md の「未実装」は外した。版の DB の作成時に基底の `migrations` 表も複製する（旧版は条件つきの初期化。4.8） |
 
@@ -867,7 +868,7 @@ erDiagram
 | P16 | tool の基底 DB 名が `{APP_NAME}-{APP_ENV}-master` と一致しなければ `base_database_mismatch` で拒否。tool の既定値は `{APP_NAME}-{APP_ENV}-master` に直した（#71） | 4.1 | |
 | P17 | `tol_master_deploy_run` の変更（kind・mode・mst_database・created_database_list ほか。`inconsistent`・M1 を外す） | 5 | |
 | P18 | 成果物の構成（NDJSON・`schema.json`・SQLite・`manifest.json`）。値は文字列・`created_at`/`updated_at` は固定値 `1970-01-01 00:00:00`・圧縮なし。NDJSON の正規化（`ATTR_STRINGIFY_FETCHES`・`json_encode` のフラグ・LF・JSON 型は文字列のまま） | 6.5.1 | |
-| P19 | hash は**データ＋スキーマ版**から（`deploy_key`・SQLite のバイト列を含めない）。完全な 64 文字（ディレクトリ名・DB 名は先頭 16 文字。決定。本番のストレージは S3 のようなオブジェクトストレージ＋CDN の想定で決定。サービス名・設定は未決） | 6.5.2・6.5.3 | R24 |
+| P19 | hash は**データ＋スキーマ版**から（`deploy_key`・SQLite のバイト列を含めない）。完全な 64 文字（ディレクトリ名・DB 名は先頭 16 文字。決定。本番のストレージは AWS S3 + CloudFront で決定。IAM・disk の設定は未決） | 6.5.2・6.5.3 | R24 |
 | P20 | disk の名前（`master_artifact`・`master_artifact_upstream`・`asset_artifact`）、`manifest.json` を最後に書く完成の印、pull の形 | 6.5.3 | R27 |
 | P21 | `.gitkeep` を置く（`masterdata`・`asset`）。現行 `{hash}/` は作り直しで足りる | 6.5.4 | R31 |
 | P22 | build は作業用 DB → 成果物（一時）→ 版の DB の確定 → 成果物の配置 → 登録の順。往復検査 | 6.6 | |
@@ -953,9 +954,9 @@ erDiagram
 | R45 | **`master:finalize` は追従検出の一致を前提にするか**（db.md は前提にすると決めた。api.md・sequence.md の食い違いを揃える）と、シートを読めないときの `--allow-unverified` の有無 | 前提にする・`--allow-unverified` あり（読めない場合だけ）・実行記録に残す（6.5.1） |
 | R41 の注記 | 近い予約（現在 + 2×`schedule_ttl` 以内）は取り消しも巻き戻しもできない窓が最大 120 秒。**緊急の手段は `is_active` を落とす操作（決定した R39。`master:deactivate`）** | 3.6 のとおり（緊急停止、または運用で待つ） |
 | R21 の注記 | 版の DB 名の HASH は先頭 **16 文字で決定**（2026-11-23。ディレクトリ名の hash も同じ 16 文字で決定。R24 の注記）。最大長の式 `44 - len(APP_NAME) - len(env) ≥ 16`（`len(APP_NAME) + len(env)` ≤ 28）は確定した制約。衝突時は別名にせず止める（仮置き） | 4.2 のとおり |
-| R24 の注記 | **決定**（人。2026-11-23）: 成果物のディレクトリ名の hash も、DB 名の HASH と同じく完全な hash の先頭 16 文字。完全な hash（64 文字）は `sys_deploy_master.hash`・`manifest.json`・I1・UNIQUE でそのまま使う。先頭 16 文字の衝突は別名にせず止める（`mst_database_collision`・`artifact_dir_collision`＝仮称）。R24 の本番のストレージは「S3 のようなオブジェクトストレージに CDN を立てる想定」（**決定**。人。2026-11-24）。サービス名・設定の細部は未決 | 4.2・6.5.2 のとおり |
+| R24 の注記 | **決定**（人。2026-11-23）: 成果物のディレクトリ名の hash も、DB 名の HASH と同じく完全な hash の先頭 16 文字。完全な hash（64 文字）は `sys_deploy_master.hash`・`manifest.json`・I1・UNIQUE でそのまま使う。先頭 16 文字の衝突は別名にせず止める（`mst_database_collision`・`artifact_dir_collision`＝仮称）。R24 の本番のストレージは AWS S3 + CloudFront（**決定**。人。2026-11-24 に方針、2026-12-03 にサービス）。IAM・disk の設定は未決 | 4.2・6.5.2 のとおり |
 | R46 | **`require_finalized` の既定**。R28 が未決の間は false、運用開始時に true にする案（仮置きは true のまま） | 7.2（true）。論点として 14.2 |
 | R47 | **master 以外の DB の名前**。一般則も具体名も**決定**（人。2026-11-23・2026-12-03。現行の追認でコード変更は無い。4.1）。admin の `-adm`/`-admin` の食い違いは #59 で解消 | 解消 |
 | R28 の細部 | `final.json`（QA 完了の印。成果物のディレクトリ。hash に含めない）・`require_finalized`・`master:finalize`・`master:verify-sheet` を提案として足した。ゲートの置き場・最終 hash の確定方法は未決のまま | 6.5.1・6.7 のとおり（提案） |
 | R19 の更新 | **決定済み**（人。2026-11-24）: 録画用の mst は **(a) 録画キー固定の build**（`MASTER_DEPLOY_FIXED_KEY=7777777777`。命名は `{APP_NAME}-{env}-master-7777777777-{HASH16}`）で作る。(b)（シーダーが基底 DB から作る）は採らない。`RecordingDeploySeeder` は版の DB が実在しなければ中止（正式な挙動）。シートの無い環境（CI・`make seed`）では録画用の版を作らない。キー `7777777777` は Q2 のまま。残る仮置きは「何もしない」条件（`start_at` が未来の行）と録画用の版の保持。台帳を決定に直す | 11.2 のとおり。シーダーの作り直しは別 PR |
-| R24 の更新 | **決定済み（方針）**（人。2026-11-24）: 本番のストレージは「S3 のようなオブジェクトストレージに CDN を立てる想定」。**具体的なサービス名・disk の設定の細部・CDN の割り当てとキャッシュは未決**（仮置きと区別）。アセット（`asset_artifact`）の配信は別の機能（R23。変更なし） | 6.5.3 のとおり |
+| R24 の更新 | **決定済み**（人。2026-11-24 に方針、2026-12-03 にサービス・バケットの分け・キャッシュ）: 本番のストレージは AWS S3 + CloudFront、バケットの分けは仮置きを追認、キャッシュは長期（immutable）。**未決**: CDN のドメインで相対パスの `public_url` を解決する方法、IAM、`s3` の disk の設定と Flysystem の S3 アダプタの導入（仮置きと区別）。アセット（`asset_artifact`）の配信は別の機能（R23。変更なし） | 6.5.3 のとおり |
