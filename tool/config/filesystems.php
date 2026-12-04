@@ -55,7 +55,8 @@ return [
         // 相対パスの public_url（/masterdata/...）がそのままキーに対応する。import の pull 元（master_artifact_upstream）にも必ず同じ root を付ける
         // （片方だけだと import がキーを取り違える。ADR 0008）。
         // CDN ドメインでの public_url の解決は決定済み: public_url は相対パスのまま、ドメインは api の version 応答の master.base_url
-        // （api の MASTER_PUBLIC_BASE_URL）で返す（api.md 15.2）。IAM は未決でここでは決めない
+        // （api の MASTER_PUBLIC_BASE_URL）で返す（api.md 15.2）。IAM は決定済み（api.md 15.2）。KEY/SECRET を空にすると IAM ロール（SDK の既定の資格情報の探し方）を使う。
+        // ACL 無効のバケットで運用する方針だが、今は visibility を指定しなくても Flysystem が ACL=private を送る。それが通るかは未確認
         'master_artifact' => env('MASTER_ARTIFACT_DRIVER', 'local') === 's3'
             ? [
                 'driver' => 's3',
