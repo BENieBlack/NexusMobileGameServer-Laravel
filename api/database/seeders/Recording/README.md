@@ -48,9 +48,10 @@ Docker を使わない直接の形は `php artisan db:seed --class='Database\See
 | `RecordingLoginBonusSeeder` | 通常ログインボーナス `daily_login`（7 日サイクル）を、有効・期間なしで保証する。他の行は消さない | 1, 2, 3, 5, 13 | 入る |
 | `RecordingLoginBonusDisabledSeeder` | `daily_login` を無効にする（ログインボーナスなしの画面用） | ログインボーナスなし | 入らない |
 | `RecordingLoginBonusProgressSeeder` | **既存の 1 人のプレイヤー**のログインボーナスの受け取り状況（`trx_login_bonus`・`trx_vip_login_bonus`・`sys_player` の `last_login_at`・`vip_point`）を、番号で選んだシナリオ（1〜8・F2・G）の状態にする。`RECORDING_PLAYER_MY_ID` が無いと何もしない。下の「ログインボーナスのカレンダー」を参照 | ログインボーナスのカレンダー表示（login-bonus-calendar） | 入らない |
+| `RecordingMailboxSeeder` | メールボックス（mailbox）の確認用のメール 9 通。mst（`mst_message`・`mst_message__l10n`・`mst_mailbox`・`mst_mailbox_content`。id は接頭辞 `rec_mail_`）と、**`RECORDING_PLAYER_MY_ID` で指した既存の 1 人**の受信箱（`trx_mailbox`）。種類: 未読・既読・受け取り済み・ロック済み・期限が近い（5 分後）・期限切れ（`is_delete = 0`）・論理削除済み・無期限＋添付なし・`content_quantity` が 1 以外。詳細は下の「メールボックス」 | メールボックス（mailbox。設計 `docs/design/mailbox/db.md` 7 節） | 入らない |
 | `RecordingMaintenanceOnSeeder` | メンテナンスを有効にする（API が 503 になる） | 8 | 入らない |
 | `RecordingMaintenanceOffSeeder` | 動画用のメンテナンスを解除する | 8（解除して再試行） | 入らない |
-| `RecordingResetSeeder` | マーカー付きの行と、録画用のデプロイ（`deploy_key = 7777777777` の行と成果物 `7777777777_*`。版の DB は残す）を削除し、メンテナンスを解除し、`daily_login` を有効に戻す | 規約なしに戻す・撮影の終わり | 入らない |
+| `RecordingResetSeeder` | マーカー付きの行（録画用のメール `rec_mail_` の mst・全シャードの trx を含む）と、録画用のデプロイ（`deploy_key = 7777777777` の行と成果物 `7777777777_*`。版の DB は残す）を削除し、メンテナンスを解除し、`daily_login` を有効に戻す | 規約なしに戻す・撮影の終わり | 入らない |
 
 ### 既定に入れない理由
 
@@ -69,6 +70,7 @@ API を止める（メンテナンス）、画面を変える（ログインボ�
 | 8 | メンテナンス 503 | `RecordingMaintenanceOnSeeder` → 撮影 → `RecordingMaintenanceOffSeeder` |
 | 12, 13 | 規約が 1 件ある | `make seed-recording` |
 | 15 | 規約が 1 件ある | `make seed-recording` |
+| メールボックス（mailbox。専用の番号は無い） | 受信箱に 9 通（未読・既読・受け取り済み・ロック・期限間近・期限切れ・削除済み・無期限・数量≠1） | `make seed-recording-one SEEDER=RecordingMailboxSeeder RECORDING_PLAYER_MY_ID=<my_id>`（下の「メールボックス」） |
 | 規約が複数件（7-2 の表に専用の番号は無い。規約画面の複数件表示の確認用） | 必須規約が 3 件（`rec-required`・`rec-required-2`・`rec-required-3`） | `make seed-recording` → `make seed-recording-one SEEDER=RecordingAgreementMultiSeeder`。1 件に戻すときは `seed-recording-reset` の後に `make seed-recording` |
 | ログインボーナスなし | `daily_login` が無効 | `RecordingLoginBonusDisabledSeeder` |
 | 14 | 未取得の版の配信ファイル（mst の全テーブル）がある。クライアントは同梱の版のまま取りに行く | `make seed-recording`（`RecordingDeploySeeder` を含む） |
@@ -122,6 +124,37 @@ home-player-info の動画（スタミナ最大値と回復間隔のマスター
 - `RECORDING_PLAYER_MY_ID` が無い・該当プレイヤーがいない・番号が不明のときは、何も書かずに警告を出して終わる
 - 「今日」は、その時のサーバーの時刻と `DAY_START_TIME` によるゲーム日。日をまたいで撮ると、`3`・`7`・`8`・`G` は「前日」の状態になるので、撮影の直前に流す
 
+## メールボックス（`RecordingMailboxSeeder`）
+
+メールを作る処理が本体に無いので、メールボックスの確認・撮影にはこのシーダーが要る。設計は `docs/design/mailbox/db.md` 7 節。`RecordingLoginBonusProgressSeeder` と同じく、**既存の 1 人のプレイヤーの trx に行を足す**ので、既定のシナリオには入れない。
+
+1. クライアントを `--e2e-reset` で 1 回起動してプレイヤーを作り、`my_id` を控える
+2. 流す（何度流しても同じ。状態を初期値に戻し、期限を今からの相対に取り直す）:
+   ```
+   make seed-recording-one SEEDER=RecordingMailboxSeeder RECORDING_PLAYER_MY_ID=<my_id>
+   ```
+3. 撮り終えたら `make seed-recording-reset`（`rec_mail_` の mst と全シャードの trx を消す。受け取りで付与されたものは戻らない）
+
+`RECORDING_PLAYER_MY_ID` が無い・該当プレイヤーがいないときは、mst だけ入れて trx は書かず警告を出す。
+
+| `mst_mailbox_id`（`rec_mail_` の後） | 状態 | 一覧 | 添付 |
+| --- | --- | --- | --- |
+| `unread` | 未読（system / normal） | 出る | gold 1000 |
+| `opened` | 既読（system / important） | 出る | free_diamond 100 |
+| `received` | 受け取り済み（reward / normal） | 出る | stamina_50 1 |
+| `locked` | ロック済み・既読（system / urgent） | 出る | gold 5000 |
+| `expiring` | 期限が 5 分後（reward / important） | 出る（5 分後から出ない） | gold 300 |
+| `expired` | 期限切れ（`expires_at` が過去・`is_delete = 0`。バッチ前） | 出ない。受け取りは MAILBOX_EXPIRED | gold 200 |
+| `deleted` | 論理削除済み（`is_delete = 1`） | 出ない。受け取りは MAILBOX_NOT_FOUND | gold 200 |
+| `no_expiry` | 無期限（`expires_at` NULL）・添付なし（friend / normal） | 出る | なし |
+| `multi_quantity` | 未読・`content_quantity` が 1 以外（reward / important） | 出る | gold（10 × 3 = 30）・stamina（5 × 2 = 10） |
+
+- 冪等のマーカー: `trx_mailbox.id` は AUTO_INCREMENT なので、`(sys_player_id, mst_mailbox_id)` で `updateOrInsert` する。目印は `mst_mailbox_id` の接頭辞 `rec_mail_`
+- mst は `mst` 接続の既定 DB に書く。artisan（シーダー）の `mst` 接続は基底 DB（`{APP_NAME}-{env}-master`）を指す。API はリクエストごとに、いまの版の mst DB へ接続を切り替えて読む（`CurrentMasterVersion`）。
+  - **基底 DB に入れた行は、build した版の DB には入らない**。tool の `MasterVersionDatabase::createFromBase` が基底から複製するのは表定義だけで、行は `loadFolded` が build の折り畳み結果（シートの採用行）から入れる。
+  - したがって API から見えるのは、**いまの版が基底 DB のときだけ**（いまの開発 DB は、最新の版が基底 DB を指す）。いまの版が別の DB（build した録画用の版など）のときは、その版の mst DB へ別途入れる必要がある（このシーダーはやらない）。
+- カテゴリは system・reward・friend、優先度は normal・important・urgent の 3 種。送信者は system。`custom_params` を使うテンプレートは入れない
+
 ## 動画撮影の標準手順の例
 
 ### 規約が複数件（必須 3 件）→ 同意 → ホーム
@@ -161,6 +194,7 @@ home-player-info の動画（スタミナ最大値と回復間隔のマスター
 | `sys_agreement` | `version` が `rec-` で始まる（`rec-required` `rec-optional` `rec-future` `rec-required-2` `rec-required-3`。varchar(20) 以内） |
 | `sys_maintenance` | `title` が `[REC]` で始まる |
 | `sys_deploy` / `sys_deploy_master` / `sys_deploy_asset` | 目印は付けず、`deploy_key = 7777777777`（build の行に `[REC]` は付かない）で引く。`sys_deploy_master_table` はその master を指す行。成果物は `7777777777_*` のディレクトリ |
+| `mst_message` / `mst_message__l10n` / `mst_mailbox` / `mst_mailbox_content` / `trx_mailbox` | `id`（`trx_mailbox` は `mst_mailbox_id`、`mst_mailbox_content` は `mst_mailbox_id`、`mst_message__l10n` は `mst_message_id`）が `rec_mail_` で始まる。`trx_mailbox` は `RECORDING_PLAYER_MY_ID` で指した 1 人のシャードにだけ入り、Reset は全シャードから消す |
 | `mst_login_bonus` | 目印なし。`daily_login` の有効フラグだけを切り替える（行は消さない） |
 | `trx_login_bonus` / `trx_vip_login_bonus` / `sys_player` | 目印なし。`RecordingLoginBonusProgressSeeder` が、`RECORDING_PLAYER_MY_ID` で指した 1 人の行だけを書き換える（消さない・他のプレイヤーは触らない） |
 
