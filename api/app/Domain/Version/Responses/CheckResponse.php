@@ -55,7 +55,8 @@ class CheckResponse extends _BaseResponse
                 $data['master'] = [
                     'sys_deploy_master_id' => $this->sysDeploy->getSysDeployMasterId(),
                     'hash' => $this->sysDeploy->deployMaster->getHash(),
-                    'tables' => $tableArray,
+                    // 0 件のときは JSON の `[]`（配列）ではなく `{}`（テーブル名キーの辞書）で返す
+                    'tables' => $tableArray === [] ? (object) [] : $tableArray,
                 ];
                 // 加算的な項目。未設定・不正なら キー自体を返さない（null は返さない）。url・public_url は相対パスのまま
                 if ($this->masterBaseUrl !== null) {

@@ -492,6 +492,7 @@ build は Google API の呼び出しを全タブ分行い、import は成果物�
 | --- | --- | --- |
 | `master.base_url` | 無い（配信ホストはクライアントの設定値） | 加算的に追加。無いときはキーごと無く、クライアントは設定値にフォールバックする |
 | `master.tables[*].url`・`public_url` | 相対パス | 変えない |
+| `master.tables`（表が 0 件のとき） | JSON の `[]`（PHP の空配列がそのまま出ていた） | `{}`（テーブル名キーの辞書）で返す。1 件以上のときの形は変えない |
 | 成果物の s3 のキー | `{deploy_key}_{hash16}/{file}` | `masterdata/{deploy_key}_{hash16}/{file}`（`master_artifact`・`master_artifact_upstream` の両方に `root = masterdata`。db.md 6.5.3）。置き直しが要る（実 S3 に置き済みの場合。**未確認**） |
 
 テスト（実装時。db.md 8.6）: ① 同じ `deploy_key` の行が 2 つあるとき `id` 最大が選ばれる ② `start_at` が同じ行が 2 つあるとき `deploy_key` が大きい方が選ばれる ③ `start_at` が未来の行は選ばれず、到達後は（キャッシュを破棄せずに）選ばれる（時刻は `ClockUtility`）④ 本番設定で予約帯が選ばれない（予約帯しか無ければ 299）⑤ 版なし・掃除済みで 299 ⑥ **ミドルウェアを通した実経路**で、版の切り替えの前後に応答がそれぞれの DB の値になる ⑦ `CheckMasterHash` がリクエスト冒頭の版の hash と比べる（途中で `start_at` を過ぎても）⑧ mst のキャッシュキーが版ごとに分かれる ⑨ **キーを `mst:{DB名}:{表}:all` に変えるので、`api/tests/Feature/Repositories/MasterCacheKeyContractTest.php`（`mst:{表}:all` を固定している）を新しい形に直し、`_BaseMstRepository` の `clearCache()`（キーを組み直す）も追従させる**（db.md 8.4・10.4）。
