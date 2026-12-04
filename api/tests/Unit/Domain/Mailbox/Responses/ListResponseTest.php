@@ -24,8 +24,8 @@ class ListResponseTest extends TestCase
     {
         $response = ListResponse::from(
             new CustomCollection([$this->makeTrxMailbox([
-                new MstMailboxContent(['content_type' => 'legacy_unknown', 'content_mst_id' => 'x_001', 'amount' => 3, 'is_highlight' => false, 'sort_desc' => 0]),
-                new MstMailboxContent(['content_type' => 'item', 'content_mst_id' => 'item_001', 'amount' => 5, 'rarity' => 'SR', 'is_highlight' => true, 'sort_desc' => 2]),
+                new MstMailboxContent(['content_type' => 'legacy_unknown', 'content_mst_id' => 'x_001', 'content_quantity' => 1, 'amount' => 3, 'is_highlight' => false, 'sort_desc' => 0]),
+                new MstMailboxContent(['content_type' => 'item', 'content_mst_id' => 'item_001', 'content_quantity' => 1, 'amount' => 5, 'rarity' => 'SR', 'is_highlight' => true, 'sort_desc' => 2]),
             ])]),
             [10 => ['title' => 'タイトル', 'body' => '本文']],
             ['system' => 1],
@@ -51,6 +51,21 @@ class ListResponseTest extends TestCase
         $this->assertSame('アイテム', $item['content_list'][1]['content_type_label']);
         $this->assertSame('📦', $item['content_list'][1]['content_type_icon']);
         $this->assertSame(1, $array['total_unread']);
+    }
+
+    #[Test]
+    public function 添付のamountはcontent_quantityとamountの積_付与量になる(): void
+    {
+        // C5: 一覧の amount は receive / receive_all と同じ付与量（10 × 3 = 30）
+        $response = ListResponse::from(
+            new CustomCollection([$this->makeTrxMailbox([
+                new MstMailboxContent(['content_type' => 'gold', 'content_mst_id' => 'gold', 'content_quantity' => 10, 'amount' => 3, 'is_highlight' => false, 'sort_desc' => 0]),
+            ])]),
+            [10 => ['title' => 'タイトル', 'body' => '本文']],
+            [],
+        );
+
+        $this->assertSame(30, $response->toArray()['mailbox_list'][0]['content_list'][0]['amount']);
     }
 
     /**

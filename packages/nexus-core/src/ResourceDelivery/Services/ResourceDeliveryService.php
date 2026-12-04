@@ -215,6 +215,10 @@ class ResourceDeliveryService
                         'content' => $content->toArray(),
                         'error' => $e->getMessage(),
                     ]);
+                    // 呼び出し元が投げ直しを指定したときは握りつぶさない（既定は従来どおり）
+                    if ($resourceDeliveryPolicy->shouldRethrowHandlerException()) {
+                        throw $e;
+                    }
                     // エラーの場合もcompleteとしてマークして、failure_reasonを設定
                     $content->markAsSendComplete();
                 }

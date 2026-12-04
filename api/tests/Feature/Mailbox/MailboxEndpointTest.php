@@ -237,7 +237,8 @@ class MailboxEndpointTest extends TestCase
                     'content_type_label' => 'アイテム',
                     'content_type_icon' => '📦',
                     'content_mst_id' => 'item_shape_001',
-                    'amount' => 5,
+                    // 一覧の amount は付与量（content_quantity 5 × amount 5。C5）
+                    'amount' => 25,
                     'rarity' => 'SR',
                     'is_highlight' => true,
                     'sort_desc' => 2,

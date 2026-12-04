@@ -84,7 +84,8 @@ class ListResponse extends _BaseResponse
                 'content_type_label' => $contentType?->label() ?? $mstMailboxContent->getContentType(),
                 'content_type_icon' => $contentType?->icon() ?? '',
                 'content_mst_id' => $mstMailboxContent->getContentMstId(),
-                'amount' => $mstMailboxContent->getAmount(),
+                // 付与量（content_quantity × amount）。receive / receive_all の amount と同じ値
+                'amount' => $mstMailboxContent->getTotalQuantity(),
                 'rarity' => $mstMailboxContent->getRarity(),
                 'is_highlight' => $mstMailboxContent->getIsHighlight(),
                 'sort_desc' => $mstMailboxContent->getSortDesc(),

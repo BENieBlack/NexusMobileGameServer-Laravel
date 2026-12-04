@@ -255,6 +255,8 @@ class GameErrorCode
 
     const MAILBOX_ALREADY_DELETED = 20004;
 
+    const MAILBOX_EXPIRED = 20005;
+
     // ========================================
     // チャット関連エラー (21000-21999)
     // ========================================
