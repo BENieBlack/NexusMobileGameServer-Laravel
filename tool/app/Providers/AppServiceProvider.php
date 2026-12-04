@@ -12,6 +12,8 @@ use App\Services\MasterFinalizeRunner;
 use App\Services\MasterImportRunner;
 use App\Services\MasterResolveUnknownService;
 use App\Services\MasterRollbackService;
+use App\Support\S3WithoutAclDisk;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -46,6 +48,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // 成果物の書き込み側の s3 の disk は ACL を送らない（R24 の IAM の決定。api.md 15.2）
+        Storage::extend(S3WithoutAclDisk::DRIVER, fn ($app, array $config) => S3WithoutAclDisk::create($app['filesystem'], $config));
     }
 }

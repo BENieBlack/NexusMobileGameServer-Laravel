@@ -56,10 +56,12 @@ return [
         // （片方だけだと import がキーを取り違える。ADR 0008）。
         // CDN ドメインでの public_url の解決は決定済み: public_url は相対パスのまま、ドメインは api の version 応答の master.base_url
         // （api の MASTER_PUBLIC_BASE_URL）で返す（api.md 15.2）。IAM は決定済み（api.md 15.2）。KEY/SECRET を空にすると IAM ロール（SDK の既定の資格情報の探し方）を使う。
-        // ACL 無効のバケットで運用する方針だが、今は visibility を指定しなくても Flysystem が ACL=private を送る。それが通るかは未確認
+        // ACL 無効（BucketOwnerEnforced）のバケットで運用するので、書き込み側は ACL を送らない独自の driver（s3_without_acl。
+        // App\Support\S3WithoutAclDisk）にする。標準の s3 は書き込みのたびに ACL=private を付けてしまう。visibility は指定しない
+        // （指定しても ACL は送らない）。上流は読み取りだけで ACL を送らないので標準の s3 のまま
         'master_artifact' => env('MASTER_ARTIFACT_DRIVER', 'local') === 's3'
             ? [
-                'driver' => 's3',
+                'driver' => 's3_without_acl',
                 'key' => env('MASTER_ARTIFACT_S3_KEY'),
                 'secret' => env('MASTER_ARTIFACT_S3_SECRET'),
                 'region' => env('MASTER_ARTIFACT_S3_REGION'),
@@ -67,7 +69,6 @@ return [
                 'endpoint' => env('MASTER_ARTIFACT_S3_ENDPOINT') ?: null,
                 'root' => 'masterdata',
                 'use_path_style_endpoint' => (bool) env('MASTER_ARTIFACT_S3_USE_PATH_STYLE_ENDPOINT', false),
-                'visibility' => 'private',
                 'options' => ['CacheControl' => 'public, max-age=31536000, immutable'],
                 'throw' => false,
                 'report' => false,

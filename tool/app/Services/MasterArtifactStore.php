@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\S3WithoutAclDisk;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -40,7 +41,7 @@ class MasterArtifactStore
     private function assertS3Configured(): void
     {
         $config = config('filesystems.disks.'.$this->diskName);
-        if (! is_array($config) || ($config['driver'] ?? null) !== 's3') {
+        if (! is_array($config) || ! in_array($config['driver'] ?? null, ['s3', S3WithoutAclDisk::DRIVER], true)) {
             return;
         }
         $prefix = $this->diskName === self::DISK ? 'MASTER_ARTIFACT_S3_' : 'MASTER_ARTIFACT_UPSTREAM_S3_';

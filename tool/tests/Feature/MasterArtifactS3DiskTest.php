@@ -48,7 +48,8 @@ class MasterArtifactS3DiskTest extends TestCase
         ]);
         $disk = $disks['master_artifact'];
 
-        $this->assertSame('s3', $disk['driver']);
+        $this->assertSame('s3_without_acl', $disk['driver']);
+        $this->assertArrayNotHasKey('visibility', $disk);
         $this->assertSame('example-key', $disk['key']);
         $this->assertSame('example-secret', $disk['secret']);
         $this->assertSame('ap-northeast-1', $disk['region']);
@@ -109,7 +110,7 @@ class MasterArtifactS3DiskTest extends TestCase
     #[Test]
     public function s3でbucketが未設定なら環境変数名つきの例外で失敗する(): void
     {
-        config(['filesystems.disks.master_artifact' => ['driver' => 's3', 'region' => 'ap-northeast-1', 'bucket' => null]]);
+        config(['filesystems.disks.master_artifact' => ['driver' => 's3_without_acl', 'region' => 'ap-northeast-1', 'bucket' => null]]);
 
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('MASTER_ARTIFACT_S3_BUCKET');
@@ -131,13 +132,13 @@ class MasterArtifactS3DiskTest extends TestCase
     {
         $requests = [];
         $handler = function (CommandInterface $command, RequestInterface $request) use (&$requests) {
-            $requests[] = ['name' => $command->getName(), 'key' => $command['Key'] ?? null, 'cache' => $command['CacheControl'] ?? null];
+            $requests[] = ['name' => $command->getName(), 'key' => $command['Key'] ?? null, 'cache' => $command['CacheControl'] ?? null, 'has_acl' => isset($command['ACL'])];
 
             return Create::promiseFor(new Result([]));
         };
         config(['filesystems.disks.master_artifact' => [
-            'driver' => 's3', 'key' => 'example-key', 'secret' => 'example-secret', 'region' => 'ap-northeast-1',
-            'bucket' => 'example-bucket', 'visibility' => 'private', 'root' => 'masterdata',
+            'driver' => 's3_without_acl', 'key' => 'example-key', 'secret' => 'example-secret', 'region' => 'ap-northeast-1',
+            'bucket' => 'example-bucket', 'root' => 'masterdata',
             'options' => ['CacheControl' => self::CACHE_CONTROL],
             'handler' => $handler, 'throw' => false,
         ]]);
@@ -163,7 +164,54 @@ class MasterArtifactS3DiskTest extends TestCase
         }
         foreach ($puts as $put) {
             $this->assertSame(self::CACHE_CONTROL, $put['cache']);
+            // ACL 無効のバケットで運用するので、ACL は送らない（R24 の IAM の決定）
+            $this->assertFalse($put['has_acl']);
         }
+    }
+
+    #[Test]
+    public function マルチパートの開始とコピーのコマンドからもaclが外れる(): void
+    {
+        // 大きい成果物はマルチパートで書かれる（開始のコマンドに ACL が付く）。サイズの大きい本文を作るとテストのメモリが膨らむので、
+        // ミドルウェアが外す対象のコマンドを S3 クライアントで直接実行して確かめる
+        $sent = [];
+        $handler = function (CommandInterface $command) use (&$sent) {
+            $sent[$command->getName()] = isset($command['ACL']);
+
+            return Create::promiseFor(new Result([]));
+        };
+        config(['filesystems.disks.master_artifact' => [
+            'driver' => 's3_without_acl', 'key' => 'example-key', 'secret' => 'example-secret', 'region' => 'ap-northeast-1',
+            'bucket' => 'example-bucket', 'root' => 'masterdata', 'handler' => $handler, 'throw' => false,
+        ]]);
+        Storage::forgetDisk('master_artifact');
+        $client = Storage::disk('master_artifact')->getClient();
+
+        $client->execute($client->getCommand('CreateMultipartUpload', ['Bucket' => 'example-bucket', 'Key' => 'k', 'ACL' => 'private']));
+        $client->execute($client->getCommand('CopyObject', ['Bucket' => 'example-bucket', 'Key' => 'k2', 'CopySource' => 'example-bucket/k', 'ACL' => 'private']));
+        $client->execute($client->getCommand('PutObject', ['Bucket' => 'example-bucket', 'Key' => 'k3', 'Body' => 'x', 'ACL' => 'private']));
+        Storage::forgetDisk('master_artifact');
+
+        $this->assertSame(['CreateMultipartUpload' => false, 'CopyObject' => false, 'PutObject' => false], $sent);
+    }
+
+    #[Test]
+    public function 標準のs3ドライバーはaclを送る_s3_without_aclとの違いの確認(): void
+    {
+        $acls = [];
+        $handler = function (CommandInterface $command) use (&$acls) {
+            $acls[] = $command['ACL'] ?? null;
+
+            return Create::promiseFor(new Result([]));
+        };
+        config(['filesystems.disks.plain_s3' => [
+            'driver' => 's3', 'key' => 'example-key', 'secret' => 'example-secret', 'region' => 'ap-northeast-1',
+            'bucket' => 'example-bucket', 'handler' => $handler, 'throw' => false,
+        ]]);
+
+        Storage::disk('plain_s3')->put('a.txt', 'x');
+
+        $this->assertSame(['private'], $acls);
     }
 
     /**
