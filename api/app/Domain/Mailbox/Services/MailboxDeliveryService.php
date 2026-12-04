@@ -19,12 +19,46 @@ use Nexus\Core\ResourceDelivery\Services\ResourceDeliveryService;
  *
  * - 添付を配送用のリソースへ変換する（付与量 0 の添付は対象から除く）
  * - 付与し、ハンドラの例外・取りこぼしを 1 件でも検知したら INTERNAL_ERROR にする（C3）
+ * - 受け取れないメール（ハンドラが無い種別・未知の種別を含む）を判定する（一括受け取りの対象から外す。D10）
  */
 class MailboxDeliveryService
 {
     public function __construct(
         private ResourceDeliveryService $resourceDeliveryService,
     ) {}
+
+    /**
+     * 添付がすべて受け取れるかを返す（仮置き（人の確認待ち）の判定。設計 api.md 6.4）
+     *
+     * 受け取れない = 次のどちらかを含む。
+     * - 未知の種別（ContentType にない。toResources が MASTER_DATA_NOT_FOUND を投げる種別）
+     * - 配送のハンドラが無い種別（custom など。配送の仕組みに登録されたハンドラから取る）
+     * 付与量 0 の添付は付与の対象外なので、ハンドラの有無は見ない（未知の種別だけは量に関わらず対象外）。
+     *
+     * @param  iterable<MstMailboxContent>  $contentCollection
+     */
+    public function canReceive(iterable $contentCollection): bool
+    {
+        $supportedTypes = $this->resourceDeliveryService->supportedTypes();
+
+        foreach ($contentCollection as $content) {
+            $contentType = ContentType::fromString($content->getContentType());
+
+            if ($contentType === null) {
+                return false;
+            }
+
+            if ($content->getTotalQuantity() <= 0) {
+                continue;
+            }
+
+            if (! in_array($contentType->toResourceType()->value, $supportedTypes, true)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /**
      * 添付を配送用のリソースへ変換する

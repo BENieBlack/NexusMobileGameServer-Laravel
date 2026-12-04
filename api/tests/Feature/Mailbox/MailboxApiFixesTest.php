@@ -41,6 +41,12 @@ class MailboxApiFixesTest extends TestCase
 
     private const MST_MAILBOX_ID_EMPTY = 'mailbox_fixes_test_empty';
 
+    // 受け取れない種別（custom）だけを添付に持つメール（MB-U1）
+    private const MST_MAILBOX_ID_CUSTOM = 'mailbox_fixes_test_custom';
+
+    // カテゴリ絞り込みの確認用（battle）。添付は custom
+    private const MST_MAILBOX_ID_CUSTOM_BATTLE = 'mailbox_fixes_test_custom_battle';
+
     private int $sysPlayerId;
 
     private QueryManager $queryManager;
@@ -66,6 +72,8 @@ class MailboxApiFixesTest extends TestCase
         $this->cleanUpMaster();
         $this->makeMstMailbox(self::MST_MAILBOX_ID);
         $this->makeMstMailbox(self::MST_MAILBOX_ID_EMPTY);
+        $this->makeMstMailbox(self::MST_MAILBOX_ID_CUSTOM);
+        $this->makeMstMailbox(self::MST_MAILBOX_ID_CUSTOM_BATTLE, 'battle');
     }
 
     protected function tearDown(): void
@@ -267,6 +275,102 @@ class MailboxApiFixesTest extends TestCase
         $this->assertArrayNotHasKey('delivery_summary', $all);
     }
 
+    // ---- MB-U1: 受け取れないメールは一括の対象から外す ----
+
+    #[Test]
+    public function id指定なしの一括は受け取れないメールを外して残りを受け取る(): void
+    {
+        // 人の決定（MB-U1）: custom を含むメールが残っても、他のメールは受け取れる
+        $this->makeContent('gold', 'gold', 1, 100);
+        $this->makeContent('custom', 'custom_001', 1, 1, self::MST_MAILBOX_ID_CUSTOM);
+        $normal = $this->makeMailbox();
+        $unreceivable = $this->makeMailbox(mstMailboxId: self::MST_MAILBOX_ID_CUSTOM);
+
+        $response = $this->receiveAll(null);
+
+        $this->assertSame([$normal->id], $response['received_trx_mailbox_id_list']);
+        $this->assertSame(1, $response['total_count']);
+        $this->assertSame(1, $response['skipped_count']);
+        $this->assertSame(100, $this->findWalletAmount('gold'));
+        $this->assertTrue((bool) $this->findMailbox($normal->id)->is_received);
+        $this->assertFalse((bool) $this->findMailbox($unreceivable->id)->is_received, '外したメールは受け取り済みにしない');
+    }
+
+    #[Test]
+    public function id指定なしで受け取れるメールが無ければメールなしのエラーになる(): void
+    {
+        $this->makeContent('custom', 'custom_001', 1, 1, self::MST_MAILBOX_ID_CUSTOM);
+        $unreceivable = $this->makeMailbox(mstMailboxId: self::MST_MAILBOX_ID_CUSTOM);
+
+        $this->assertErrorCode(GameErrorCode::MAILBOX_NOT_FOUND, fn () => $this->receiveAll(null));
+
+        $this->assertFalse((bool) $this->findMailbox($unreceivable->id)->is_received);
+    }
+
+    #[Test]
+    public function 受け取れない種別と普通の種別が同じメールにあっても一括の対象から外す(): void
+    {
+        // 1 通の中に gold と custom。メール単位で外す（gold だけ付与はしない）
+        $this->makeContent('gold', 'gold', 1, 100, self::MST_MAILBOX_ID_CUSTOM);
+        $this->makeContent('custom', 'custom_001', 1, 1, self::MST_MAILBOX_ID_CUSTOM);
+        $mixed = $this->makeMailbox(mstMailboxId: self::MST_MAILBOX_ID_CUSTOM);
+
+        $this->assertErrorCode(GameErrorCode::MAILBOX_NOT_FOUND, fn () => $this->receiveAll(null));
+
+        $this->assertFalse((bool) $this->findMailbox($mixed->id)->is_received);
+        $this->assertSame(0, $this->findWalletAmount('gold'));
+    }
+
+    #[Test]
+    public function id指定の一括も受け取れないメールを外してskipped_countに数える(): void
+    {
+        $this->makeContent('gold', 'gold', 1, 100);
+        $this->makeContent('custom', 'custom_001', 1, 1, self::MST_MAILBOX_ID_CUSTOM);
+        $normal = $this->makeMailbox();
+        $unreceivable = $this->makeMailbox(mstMailboxId: self::MST_MAILBOX_ID_CUSTOM);
+
+        $response = $this->receiveAll([$unreceivable->id, $normal->id]);
+
+        $this->assertSame([$normal->id], $response['received_trx_mailbox_id_list']);
+        $this->assertSame(1, $response['total_count']);
+        $this->assertSame(1, $response['skipped_count']);
+        $this->assertFalse((bool) $this->findMailbox($unreceivable->id)->is_received);
+        $this->assertSame(100, $this->findWalletAmount('gold'));
+    }
+
+    #[Test]
+    public function カテゴリ絞り込みと組み合わせても受け取れないメールだけ外れる(): void
+    {
+        $this->makeContent('gold', 'gold', 1, 100);
+        $this->makeContent('custom', 'custom_001', 1, 1, self::MST_MAILBOX_ID_CUSTOM);
+        $this->makeContent('custom', 'custom_002', 1, 1, self::MST_MAILBOX_ID_CUSTOM_BATTLE);
+        $normal = $this->makeMailbox();
+        $unreceivableSystem = $this->makeMailbox(mstMailboxId: self::MST_MAILBOX_ID_CUSTOM);
+        $unreceivableBattle = $this->makeMailbox(mstMailboxId: self::MST_MAILBOX_ID_CUSTOM_BATTLE);
+
+        // system だけ: 普通のメールを受け取り、system の受け取れないメール 1 通を数える（battle は対象外なので数えない）
+        $response = $this->receiveAll(null, 'system');
+
+        $this->assertSame([$normal->id], $response['received_trx_mailbox_id_list']);
+        $this->assertSame(1, $response['skipped_count']);
+        $this->assertFalse((bool) $this->findMailbox($unreceivableSystem->id)->is_received);
+        $this->assertFalse((bool) $this->findMailbox($unreceivableBattle->id)->is_received);
+
+        // battle だけ: 受け取れるものが無いので NOT_FOUND
+        $this->assertErrorCode(GameErrorCode::MAILBOX_NOT_FOUND, fn () => $this->receiveAll(null, 'battle'));
+    }
+
+    #[Test]
+    public function 単体receiveは受け取れないメールを今までどおり内部エラーにする(): void
+    {
+        $this->makeContent('custom', 'custom_001', 1, 1, self::MST_MAILBOX_ID_CUSTOM);
+        $unreceivable = $this->makeMailbox(mstMailboxId: self::MST_MAILBOX_ID_CUSTOM);
+
+        $this->assertErrorCode(GameErrorCode::INTERNAL_ERROR, fn () => $this->receive($unreceivable->id));
+
+        $this->assertFalse((bool) $this->findMailbox($unreceivable->id)->is_received);
+    }
+
     // ---- C4 ----
 
     #[Test]
@@ -406,9 +510,9 @@ class MailboxApiFixesTest extends TestCase
      * @param  array<int>|null  $ids
      * @return array<string, mixed>
      */
-    private function receiveAll(?array $ids): array
+    private function receiveAll(?array $ids, ?string $category = null): array
     {
-        $response = app(ReceiveAllUseCase::class)->handle($this->sysPlayerId, $ids)->toArray();
+        $response = app(ReceiveAllUseCase::class)->handle($this->sysPlayerId, $ids, $category)->toArray();
         $this->flush();
 
         return $response;
@@ -493,12 +597,12 @@ class MailboxApiFixesTest extends TestCase
         });
     }
 
-    private function makeMstMailbox(string $id): void
+    private function makeMstMailbox(string $id, string $category = 'system'): void
     {
         DB::connection('mst')->table('mst_mailbox')->insert([
             'id' => $id,
             'mst_message_id' => 'message_test_001',
-            'category' => 'system',
+            'category' => $category,
             'priority' => 'normal',
             'sender_type' => 'system',
             'expires_in_days' => 30,
@@ -509,11 +613,16 @@ class MailboxApiFixesTest extends TestCase
         $this->refreshMstCache();
     }
 
-    private function makeContent(string $contentType, string $contentMstId, int $contentQuantity, int $amount): void
-    {
+    private function makeContent(
+        string $contentType,
+        string $contentMstId,
+        int $contentQuantity,
+        int $amount,
+        string $mstMailboxId = self::MST_MAILBOX_ID,
+    ): void {
         DB::connection('mst')->table('mst_mailbox_content')->insert([
-            'id' => MstMailboxContent::makeId(self::MST_MAILBOX_ID, $contentType, $contentMstId),
-            'mst_mailbox_id' => self::MST_MAILBOX_ID,
+            'id' => MstMailboxContent::makeId($mstMailboxId, $contentType, $contentMstId),
+            'mst_mailbox_id' => $mstMailboxId,
             'content_type' => $contentType,
             'content_mst_id' => $contentMstId,
             'content_quantity' => $contentQuantity,
@@ -529,10 +638,17 @@ class MailboxApiFixesTest extends TestCase
 
     private function cleanUpMaster(): void
     {
+        $mstMailboxIds = [
+            self::MST_MAILBOX_ID,
+            self::MST_MAILBOX_ID_EMPTY,
+            self::MST_MAILBOX_ID_CUSTOM,
+            self::MST_MAILBOX_ID_CUSTOM_BATTLE,
+        ];
+
         DB::connection('mst')->table('mst_mailbox_content')
-            ->whereIn('mst_mailbox_id', [self::MST_MAILBOX_ID, self::MST_MAILBOX_ID_EMPTY])->delete();
+            ->whereIn('mst_mailbox_id', $mstMailboxIds)->delete();
         DB::connection('mst')->table('mst_mailbox')
-            ->whereIn('id', [self::MST_MAILBOX_ID, self::MST_MAILBOX_ID_EMPTY])->delete();
+            ->whereIn('id', $mstMailboxIds)->delete();
         DB::connection('mst')->table('mst_item')->where('id', 'item_mail_fix')->delete();
         $this->refreshMstCache();
     }

@@ -217,7 +217,7 @@ sequenceDiagram
     U-->>C: received_trx_mailbox_id_list・total_count・skipped_count・updated_resources・（delivery_content_list・delivery_summary）
 ```
 
-### 4.2 変更後（C2・C3・C4・D4・N7）
+### 4.2 変更後（C2・C3・C4・D4・N7・MB-U1）
 
 ```mermaid
 sequenceDiagram
@@ -238,12 +238,17 @@ sequenceDiagram
         end
         U->>U: 他人・存在しない・is_delete=1 を外す（黙って対象外）
     end
-    alt 対象が 0 件
+    opt ID 指定なし
+        U->>D: 添付ごとに受け取れるか判定（canReceive。ハンドラが無い種別・未知の種別を含むメールを外し、外した件数を skipped_count に数える。MB-U1）
+    end
+    alt 対象が 0 件（ID 指定なしは外した後）
         U-->>C: MAILBOX_NOT_FOUND
     end
     loop 対象ごと
         alt 受け取り済み／期限切れ
             U->>U: skipped_count++
+        else 受け取れないメール（ID 指定のとき。ID 指定なしは外し済み）
+            U->>U: skipped_count++（受け取り済みにしない。MB-U1）
         else 添付なし
             U->>R: markAsReceived（その場で）
         else 添付あり
@@ -260,7 +265,8 @@ sequenceDiagram
 ```
 
 - 受け取り済みの反映をループ内に移しても、付与が失敗すれば例外でトランザクション全体をロールバックするので、「付与されていないのに受け取り済み」は残らない（`flush()` は例外の前に呼ばれない）。
-- クライアントは ID 指定なしだけを使う（N5）。ID 指定なしのときの変更は C3 だけ。
+- クライアントは ID 指定なしだけを使う（N5）。ID 指定なしのときの変更は C3 と MB-U1。
+- **MB-U1（人の決定 2026-12-04。出典: ユーザー決定）**: 受け取れない種別（`custom`・未知の種別）を含むメールは一括の対象から外す。さもないと C3 の全体失敗で、1 通あるだけで誰の分も受け取れなくなる。判定の方法（`MailboxDeliveryService::canReceive`。ハンドラの有無は配送の仕組みから取る）と `skipped_count` に数えることは AI の仮置き（人の確認待ち）。外したメールは受け取り済みにならない。単体 `receive` は変えない。詳細は [api.md](api.md) の 7.5 節。
 
 ## 5. ロック `lock`（現行のまま）
 
