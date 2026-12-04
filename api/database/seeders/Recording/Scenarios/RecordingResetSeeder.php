@@ -17,7 +17,10 @@ use Nexus\Core\Utilities\ClockUtility;
  *    成果物 `7777777777_*`）を削除する。build で作った行には `[REC]` が付かないので deploy_key で引く（決定。db.md 11.2）。
  *    版の mst DB は消さない（db.md 4.6 の掃除に任せる）
  * 4. daily_login を有効に戻す（無効化シナリオの後始末）
- * 5. メンテナンス・デプロイのキャッシュを消す（即時に反映するため）
+ * 5. 録画用のメール（接頭辞 `rec_mail_`。RecordingMailboxSeeder）を削除する。mst（mst_message・mst_message__l10n・
+ *    mst_mailbox・mst_mailbox_content。`mst` 接続の既定 DB）と、全シャードの trx_mailbox の両方。受け取りで付与されたもの
+ *    （trx_wallet など）は戻らない
+ * 6. メンテナンス・デプロイのキャッシュを消す（即時に反映するため）
  *
  * 使うケース（client_design.md 7節）: 「規約なし」を撮り直す前（1・2）、撮影の終わり。
  *
@@ -52,9 +55,33 @@ class RecordingResetSeeder extends RecordingScenarioSeeder
                 ->update(['is_active' => true, 'updated_at' => ClockUtility::nowToString()]);
         });
 
+        $this->deleteRecordingMailboxes();
+
         $this->clearApiCaches($deletedDeployIds);
 
         $this->report('動画用のデータを削除し、daily_login を有効に戻しました。');
+    }
+
+    /**
+     * 録画用のメール（接頭辞 rec_mail_）を mst と全シャードの trx から消す。
+     * LIKE の `_` は 1 文字のワイルドカードなので、エスケープして接頭辞どおりに一致させる。
+     */
+    private function deleteRecordingMailboxes(): void
+    {
+        $like = str_replace('_', '\\_', RecordingMailboxSeeder::ID_PREFIX).'%';
+
+        _BaseMst::allowWrites(function () use ($like): void {
+            $mst = DB::connection('mst');
+            $mst->table('mst_mailbox_content')->where('mst_mailbox_id', 'like', $like)->delete();
+            $mst->table('mst_mailbox')->where('id', 'like', $like)->delete();
+            $mst->table('mst_message__l10n')->where('mst_message_id', 'like', $like)->delete();
+            $mst->table('mst_message')->where('id', 'like', $like)->delete();
+        });
+
+        $nodeNos = DB::connection('sys')->table('sys_sharding_node')->pluck('node_no')->all();
+        foreach ($nodeNos as $nodeNo) {
+            DB::connection('trx'.$nodeNo)->table('trx_mailbox')->where('mst_mailbox_id', 'like', $like)->delete();
+        }
     }
 
     /**

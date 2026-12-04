@@ -180,6 +180,6 @@ erDiagram
 | 受信箱 | `trx_mailbox`（プレイヤーのシャード） | 未読・既読・受け取り済み・ロック済み・期限が近い（`expires_at` が数分後）・期限切れ（`expires_at` が過去で `is_delete = 0`。C1 の確認用）・論理削除済み（`is_delete = 1`。C2 の確認用）・無期限（`expires_at` NULL） |
 
 - **id の規則**: mst の id は安定した文字列（接頭辞 `rec_mail_` など）。`mst_mailbox_content.id` は `MstMailboxContent::makeId` で作る。冪等のため `updateOrInsert`（mst は `mst` 接続。`RecordingLoginBonusSeeder` と同じ）。
-- **録画用の版（`7777777777`）の DB への入れ方は未確認**（版ごとの DB と録画キーの build は master-distribution の範囲。`RecordingLoginBonusSeeder` が `mst` 接続の既定 DB へ書く方式に従うが、artisan の `mst` 接続が録画用の版の DB を指すかは確認していない）。S3 の開始時に確かめる。
+- **録画用の版（`7777777777`）の DB への入れ方（S3 で確かめた）**: artisan の `mst` 接続は基底 DB を指し、`RecordingLoginBonusSeeder` と同じく基底 DB へ書く。基底 DB に入れた行は、build した版の DB には入らない（tool の `MasterVersionDatabase::createFromBase` が複製するのは表定義だけで、行は `loadFolded` が build の折り畳み結果＝シートの採用行から入れる）。API は版の DB を読むので（`CurrentMasterVersion`）、API から見えるのは、いまの版が基底 DB のときだけ（いまの開発 DB は最新の版が基底 DB を指す）。いまの版が別の DB のときは、その版の mst DB へ別途入れる必要がある（シーダーはやらない）。
 - **trx の入れ方**: 対象プレイヤー（`RECORDING_PLAYER_MY_ID` の方式。`RecordingLoginBonusProgressSeeder` と同じ）のシャードへ書く。`trx_mailbox.id` は AUTO_INCREMENT なので、冪等のためには `sender_name` や `custom_params` にマーカーを入れる、または `mst_mailbox_id`（録画用の接頭辞）で既存行を探して作り直す。方式は S3 で決める。
 - リセット（`RecordingResetSeeder`）に、録画用の接頭辞のメールの削除を足す（S3）。
