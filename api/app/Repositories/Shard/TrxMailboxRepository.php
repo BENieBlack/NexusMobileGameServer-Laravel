@@ -41,10 +41,10 @@ class TrxMailboxRepository extends _BaseTrxRepository
             ->where('sys_player_id', $sysPlayerId)
             ->where('is_delete', false);
 
-        // 有効期限切れを除外
+        // 有効期限切れを除外（isExpired() と同じ境界: 現在と同じ秒は期限内）
         $query->where(function ($q) {
             $q->whereNull('expires_at')
-                ->orWhere('expires_at', '>', ClockUtility::now());
+                ->orWhere('expires_at', '>=', ClockUtility::now());
         });
 
         // カテゴリ・優先度はマスター側の値。
@@ -110,7 +110,7 @@ class TrxMailboxRepository extends _BaseTrxRepository
             ->whereNull('read_at')
             ->where(function ($q) {
                 $q->whereNull('expires_at')
-                    ->orWhere('expires_at', '>', ClockUtility::now());
+                    ->orWhere('expires_at', '>=', ClockUtility::now());
             })
             ->get();
 

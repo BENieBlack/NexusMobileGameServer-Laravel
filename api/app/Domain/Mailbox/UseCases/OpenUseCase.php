@@ -28,9 +28,11 @@ class OpenUseCase extends _BaseUseCase
     {
         $this->executeWithTransaction(function () use ($sysPlayerId, $trxMailboxId) {
             // メールボックス取得
-            $trxMailbox = $this->trxMailboxRepository->selectById($trxMailboxId);
+            // バッチ（player.lock の外）との競合を避けるため FOR UPDATE で読む
+            $trxMailbox = $this->trxMailboxRepository->selectByIdForUpdate($trxMailboxId);
 
-            if ($trxMailbox === null || $trxMailbox->getSysPlayerId() !== $sysPlayerId) {
+            // 論理削除済みは存在しない扱い（C2）
+            if ($trxMailbox === null || $trxMailbox->getSysPlayerId() !== $sysPlayerId || $trxMailbox->getIsDelete()) {
                 throw new GameException(GameErrorCode::MAILBOX_NOT_FOUND, 'Mailbox not found');
             }
 

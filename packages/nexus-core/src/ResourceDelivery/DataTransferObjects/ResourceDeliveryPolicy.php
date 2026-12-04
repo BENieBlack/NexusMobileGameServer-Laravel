@@ -18,10 +18,12 @@ class ResourceDeliveryPolicy
     /**
      * @param  array<string, ResourceDeliveryMethod>  $methodMap  リソースタイプごとの配送方法
      * @param  \Exception|null  $resourceLimitReachedException  リソース上限超過時に投げる例外
+     * @param  bool  $rethrowHandlerException  配送ハンドラの例外を握りつぶさず呼び出し元へ投げ直すか（既定は握りつぶす）
      */
     public function __construct(
         private array $methodMap = [],
         private ?\Exception $resourceLimitReachedException = null,
+        private bool $rethrowHandlerException = false,
     ) {
         // デフォルト値を設定
         if (empty($this->methodMap)) {
@@ -37,6 +39,25 @@ class ResourceDeliveryPolicy
     public static function createDefaultPolicy(): self
     {
         return new self;
+    }
+
+    /**
+     * 配送ハンドラの例外を握りつぶさず、呼び出し元へ投げ直すポリシー
+     *
+     * 他は既定ポリシーと同じ。メールボックスの受け取りのように、
+     * 付与の失敗を 1 件でも見逃したくない呼び出しだけが使う。
+     */
+    public static function createRethrowHandlerExceptionPolicy(): self
+    {
+        return new self(rethrowHandlerException: true);
+    }
+
+    /**
+     * 配送ハンドラの例外を呼び出し元へ投げ直すか
+     */
+    public function shouldRethrowHandlerException(): bool
+    {
+        return $this->rethrowHandlerException;
     }
 
     /**

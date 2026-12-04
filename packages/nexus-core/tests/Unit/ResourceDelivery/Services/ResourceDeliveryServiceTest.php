@@ -177,6 +177,41 @@ class ResourceDeliveryServiceTest extends TestCase
     }
 
     #[Test]
+    public function 例外投げ直しポリシーならhandlerの例外が呼び出し元へ出る(): void
+    {
+        $handler = $this->registerHandler([ResourceType::ITEM->value]);
+        $handler->throwFor = 'item_broken';
+
+        $this->service->addResources([
+            Resource::item('item_potion', 1),
+            Resource::item('item_broken', 1),
+            Resource::item('item_elixir', 1),
+        ]);
+
+        try {
+            $this->service->deliver(self::PLAYER_ID, ResourceDeliveryPolicy::createRethrowHandlerExceptionPolicy());
+            $this->fail('例外が投げ直されるはず');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('配送に失敗した', $e->getMessage());
+        }
+
+        // 失敗した時点で止まり、後続は配送しない
+        $this->assertSame(['item_potion', 'item_broken'], $handler->handledIds());
+    }
+
+    #[Test]
+    public function 例外投げ直しポリシーでもhandlerが成功すれば通常どおり配送する(): void
+    {
+        $handler = $this->registerHandler([ResourceType::ITEM->value]);
+
+        $this->service->addResources([Resource::item('item_potion', 1)]);
+        $summary = $this->service->deliver(self::PLAYER_ID, ResourceDeliveryPolicy::createRethrowHandlerExceptionPolicy());
+
+        $this->assertSame(1, $summary->getTotalCount());
+        $this->assertSame(['item_potion'], $handler->handledIds());
+    }
+
+    #[Test]
     public function 配送に成功したコンテンツは受取済みになる(): void
     {
         $this->registerHandler([ResourceType::ITEM->value]);

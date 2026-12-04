@@ -4,14 +4,12 @@ namespace App\Domain\Mailbox\UseCases;
 
 use App\Domain\_BaseUseCase;
 use App\Domain\Mailbox\Constants\Category;
-use App\Domain\Mailbox\Constants\ContentType;
 use App\Domain\Mailbox\Responses\ReceiveAllResponse;
+use App\Domain\Mailbox\Services\MailboxDeliveryService;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Models\Mst\MstMailboxContent;
+use App\Models\Shard\TrxMailbox;
 use App\Repositories\Shard\TrxMailboxRepository;
-use Nexus\Core\Resource\DataTransferObjects\Resource;
-use Nexus\Core\ResourceDelivery\Services\ResourceDeliveryService;
 use Nexus\Core\Support\CustomCollection;
 
 /**
@@ -23,7 +21,7 @@ class ReceiveAllUseCase extends _BaseUseCase
 {
     public function __construct(
         private TrxMailboxRepository $trxMailboxRepository,
-        private ResourceDeliveryService $resourceDeliveryService,
+        private MailboxDeliveryService $mailboxDeliveryService,
     ) {}
 
     /**
@@ -45,12 +43,9 @@ class ReceiveAllUseCase extends _BaseUseCase
 
             // 受取対象メール一覧を取得
             if ($trxMailboxIds !== null && count($trxMailboxIds) > 0) {
-                // 指定IDのメールを取得
-                $trxMailboxCollection = (new CustomCollection($trxMailboxIds))
-                    ->map(fn ($id) => $this->trxMailboxRepository->selectById($id))
-                    ->filter(fn ($m) => $m !== null && $m->getSysPlayerId() === $sysPlayerId);
+                $trxMailboxCollection = $this->selectByIdsForUpdate($sysPlayerId, $trxMailboxIds);
             } else {
-                // 全ての未受取メールを取得
+                // 全ての未受取メールを取得（期限内の行だけなので行ロックはしない）
                 $trxMailboxCollection = $this->trxMailboxRepository->selectByPlayerId(
                     $sysPlayerId,
                     $categoryEnum,
@@ -71,15 +66,8 @@ class ReceiveAllUseCase extends _BaseUseCase
             $skippedCount = 0;
 
             foreach ($trxMailboxCollection as $trxMailbox) {
-                // 既に受取済みならスキップ
-                if ($trxMailbox->getIsReceived()) {
-                    $skippedCount++;
-
-                    continue;
-                }
-
-                // 期限切れならスキップ
-                if ($trxMailbox->isExpired()) {
+                // 既に受取済み・期限切れならスキップ
+                if ($trxMailbox->getIsReceived() || $trxMailbox->isExpired()) {
                     $skippedCount++;
 
                     continue;
@@ -89,40 +77,26 @@ class ReceiveAllUseCase extends _BaseUseCase
                 $mstMailbox = $trxMailbox->mstMailbox;
                 $contentCollection = $mstMailbox->contentCollection ?? new CustomCollection;
 
-                if ($contentCollection->isEmpty()) {
-                    // 添付物がなくても受取済みにする
-                    $this->trxMailboxRepository->markAsReceived($trxMailbox);
-                    $receivedMailboxIds[] = $trxMailbox->getId();
-                    $totalMailCount++;
-
-                    continue;
+                // Resource配列に変換して集約（付与量 0 の添付は除く）
+                foreach ($this->mailboxDeliveryService->toResources($contentCollection) as $resource) {
+                    $allResources[] = $resource;
                 }
 
-                // Resource配列に変換して集約
-                foreach ($contentCollection as $content) {
-                    $allResources[] = $this->toResource($content);
-                }
-
+                // 受け取るたびにその場で受取済みにする（同じ ID が残っても 2 回目は飛ばされる）。
+                // 付与が失敗すれば例外でトランザクション全体がロールバックされる
+                $this->trxMailboxRepository->markAsReceived($trxMailbox);
                 $receivedMailboxIds[] = $trxMailbox->getId();
                 $totalMailCount++;
             }
 
-            // 配送処理
+            // 配送処理。失敗が 1 件でもあれば INTERNAL_ERROR（全体ロールバック）
             $deliverySummary = null;
             if (count($allResources) > 0) {
-                $this->resourceDeliveryService->addResources($allResources);
-                $deliverySummary = $this->resourceDeliveryService->deliver($sysPlayerId);
-
-                if ($deliverySummary->getTotalCount() === 0) {
-                    throw new GameException(GameErrorCode::INTERNAL_ERROR, 'Failed to deliver mailbox contents');
-                }
-            }
-
-            // 全て受取済みにする
-            foreach ($trxMailboxCollection as $trxMailbox) {
-                if (in_array($trxMailbox->getId(), $receivedMailboxIds)) {
-                    $this->trxMailboxRepository->markAsReceived($trxMailbox);
-                }
+                $deliverySummary = $this->mailboxDeliveryService->deliver(
+                    $sysPlayerId,
+                    $allResources,
+                    'Failed to deliver mailbox contents'
+                );
             }
 
             return new ReceiveAllResponse(
@@ -136,27 +110,35 @@ class ReceiveAllUseCase extends _BaseUseCase
     }
 
     /**
-     * メールの添付物を配送用のリソースへ変換する
+     * 指定 ID のメールを FOR UPDATE で読む
      *
-     * 種別はパスカルケースで入っているため、小文字化ではなく
-     * ContentType 経由で写す（PaidDiamond → paid_diamond）。
-     * 配布量は content_quantity × amount。
+     * ID を重複排除（出現順を保つ）し、行ロックは ID の昇順で取る。
+     * 返す順は重複排除後のリクエストでの出現順。
+     * 存在しない・他人・論理削除済みは黙って対象から外す。
+     *
+     * @param  array<int>  $trxMailboxIds
+     * @return CustomCollection<int, TrxMailbox>
      */
-    private function toResource(MstMailboxContent $content): Resource
+    private function selectByIdsForUpdate(int $sysPlayerId, array $trxMailboxIds): CustomCollection
     {
-        $contentType = ContentType::fromString($content->getContentType());
+        $orderedIds = array_values(array_unique($trxMailboxIds));
 
-        if ($contentType === null) {
-            throw new GameException(
-                GameErrorCode::MASTER_DATA_NOT_FOUND,
-                "Unknown mailbox content type: {$content->getContentType()}"
-            );
+        $lockOrder = $orderedIds;
+        sort($lockOrder);
+
+        $locked = [];
+        foreach ($lockOrder as $id) {
+            $locked[$id] = $this->trxMailboxRepository->selectByIdForUpdate($id);
         }
 
-        return new Resource(
-            type: $contentType->toResourceType(),
-            id: $content->getContentMstId(),
-            amount: $content->getTotalQuantity(),
-        );
+        $result = [];
+        foreach ($orderedIds as $id) {
+            $trxMailbox = $locked[$id];
+            if ($trxMailbox !== null && $trxMailbox->getSysPlayerId() === $sysPlayerId && ! $trxMailbox->getIsDelete()) {
+                $result[] = $trxMailbox;
+            }
+        }
+
+        return new CustomCollection($result);
     }
 }

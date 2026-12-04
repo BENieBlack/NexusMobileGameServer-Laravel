@@ -221,4 +221,28 @@ class ResourceDeliveryPolicyDtoTest extends TestCase
             $policy->resolveMethodByResourceType('custom_resource')
         );
     }
+
+    #[Test]
+    public function ハンドラの例外の投げ直しは既定では無効(): void
+    {
+        $this->assertFalse(ResourceDeliveryPolicy::createDefaultPolicy()->shouldRethrowHandlerException());
+        $this->assertFalse((new ResourceDeliveryPolicy)->shouldRethrowHandlerException());
+        $this->assertFalse(
+            ResourceDeliveryPolicy::createThrowErrorWhenResourceLimitReachedPolicy(new \Exception('上限'))
+                ->shouldRethrowHandlerException()
+        );
+    }
+
+    #[Test]
+    public function 例外投げ直しポリシーは投げ直しが有効で他は既定と同じ(): void
+    {
+        $policy = ResourceDeliveryPolicy::createRethrowHandlerExceptionPolicy();
+
+        $this->assertTrue($policy->shouldRethrowHandlerException());
+        $this->assertSame(
+            ResourceDeliveryMethod::SEND_TO_MAILBOX,
+            $policy->resolveMethodByResourceType(ResourceType::PAID_DIAMOND)
+        );
+        $this->assertSame(ResourceDeliveryMethod::NONE, $policy->resolveMethodByResourceType(ResourceType::ITEM));
+    }
 }
