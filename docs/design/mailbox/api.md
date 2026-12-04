@@ -164,7 +164,7 @@
 | trx_mailbox_id | int | 不可 | |
 | is_received | bool | 不可 | 常に true |
 | received_content_list | array | 不可（添付なしは `[]`） | 要素 `type`（string。ResourceType の値）・`id`（string）・`amount`（int。**付与量 = `content_quantity × amount`**） |
-| updated_resources | object | 不可（変化が無いと `[]`） | 付与で変わった所持データ。キーは変わった表だけ（`trx_wallet_list`・`trx_item_list`・`trx_unit_list`・`trx_equipment_list`・`trx_stamina`・`trx_diamond`・`sys_player` など。`docs/api_resources.md`）。**受け取ったメール自体（`trx_mailbox_list`）は載らない**（既存テストで確認）。添付なしのメールを受け取ったときは `[]` |
+| updated_resources | object | 不可（変化が無いと `[]`） | 付与で変わった所持データ。キーは変わった表だけ（`trx_wallet_list`・`trx_item_list`・`trx_unit_list`・`trx_equipment_list`・`trx_stamina_list`・`trx_diamond`・`sys_player` など。`docs/api_resources.md`）。**受け取ったメール自体（`trx_mailbox_list`）は載らない**（既存テストで確認）。添付なしのメールを受け取ったときは `[]` |
 
 `received_content_list` は「付与しようとしたもの」をそのまま返す（読んだ。実行でも確認: 失敗した添付も入っていた）。変更後は、全件の付与が成功したときだけ応答が返るので、「付与したもの」と一致する（C3）。
 
