@@ -232,7 +232,7 @@ CREATE TABLE `nexus-local-master-2026120101-0f3c1a2b3c4d5e6f`.`mst_item`
 - `GRANT` のパターンは `` `{APP_NAME}-{env}-master-%`.* `` の形（`%` が末尾）で書く。パターンの `_` は 1 文字ワイルドカードなので、`APP_NAME` や env に `_` を含むときは `\_` で書く。
 - 接続は既存の `mst` 接続（tool の `config/database.php`）を DDL 可能なユーザーで使い、api は読み取り専用のユーザーを使う（接続の設定だけで分ける）。
 - **付与の方法**（**決定**。人。2026-12-03）: `GRANT` は**インフラ側が環境ごとに手動または IaC で付与する**（この節の表とパターンの形を手順として渡す。アプリは付与しない）。**確認の方法**（**決定**。人。2026-12-03）: 検証環境（review・QA）で**実際に `master:build` を通す**（権限不足があればその場で分かる）。
-- **未確認**（インフラ）: 本番の DB の種類（MySQL か TiDB か）、プロキシ型の接続プールがあるか（14.2）、本番の `APP_NAME`・env が `len(APP_NAME) + len(env) ≤ 28` を満たすか。ローカルは root なので問題無い。
+- **確認済み**（インフラ。人。2026-12-04）: 本番の DB は MySQL 8.0.31 以降、プロキシ型の接続プールは無い、本番の `APP_NAME`・env は `len(APP_NAME) + len(env) ≤ 28` を満たす。ローカルは root なので問題無い。**未確認**: 実機での動作（検証環境で `master:build` を通して確認する）。
 
 ### 4.6 残す期間と掃除（R21。**仮置き**）
 - **消さない**: ① **いまの版（3.3 の最新の選択。`is_active` を見る）と、その直前に最新だった有効な版（フォールバック先。3.3 の並びで最新の選択の次に来る有効な行の master）**② `start_at` が現在より後の版（予約済み）③ 直近 **N 版**（巻き戻し先。**N = 3 を初期値**とする。N は運用で決める＝**未決**のまま）④ 基底 DB ⑤ **止めた行（`is_active = false` の `sys_deploy` 行）を指す版**（**仮置き**。R39 の緊急停止。再開・巻き戻し先になるため `DROP` しない）。**N の数え方**: `sys_deploy` の行数ではなく、**`sys_deploy_master` を重複排除した版の数**で数える。1 つの master を指す `sys_deploy` 行は巻き戻し・再予約で複数になりうるので、各 master について「**`is_active = true` で** `start_at <= 現在` の `sys_deploy` 行の最大の `start_at`」を取り、その新しい順に N 個。**止めた行は N の枠に数えない**（⑤ で別に保持する）。再現（これを防ぐ）: B が有効な最新で、B より新しい X1・X2・X3 が到達済みで全て停止中のとき、止めた行を枠に数えると B が N = 3 の枠の外になり、掃除で B の DB が `DROP` され、最新の選択（B）が掃除済みで 299 になる。**止めた行が未来から過去に変わったとき**（予約の行を止めたまま `start_at` が過ぎた）の扱い（再開の運用）: ② は `start_at > 現在` だけを見るが、⑤ が止めた行の版を保持するので、**到達後も先に消えない**。再開（3.6 の `master:activate`）は、その版の DB が残っていればそのまま、掃除済みなら成果物から復元して通す。
@@ -553,7 +553,7 @@ for 各 __l10n テーブル:
 - **PHP-FPM**（今の api。nginx + php-fpm。Octane・Swoole などは無い。読んだ）: 1 リクエスト 1 プロセスの状態なので、上の方式（設定を書き換え → 最初の接続）で足りる。接続は版の DB に直接張られる（`USE` の切り替え不要）。PDO の永続接続は使っていない（`database.php` に `PDO::ATTR_PERSISTENT` が無い。読んだ。Redis の永続は別）。
 - **常駐プロセス**（今は無い。キューワーカーのコンテナも無い。将来 Octane やワーカーを入れる場合）: `config` の書き換えがプロセスに残るので、**リクエスト・ジョブの単位で「解決 → purge → 終了時に戻す」**（`scoped` 束縛がリセットされる単位に合わせる）。**入れるときに再設計する**（今は不要）。**`_BaseMstRepository` のインスタンス内のメモリ（`$this->models`）も、版が切り替わったら捨てる**（今の FPM ではリクエストごとに Repository が作り直されるので問題にならないが、常駐ではリクエスト・ジョブの境界で空にしないと、前の版の行を返す）。
 - **CLI（シーダー・artisan・テスト）**: ミドルウェアを通らないので**基底 DB のまま**（シーダーは基底 DB に入れる）。「いまの版」を使いたいコマンド（`MigrateItemsCommand` が `mst_item` を読む）は、明示的に `CurrentMasterVersion` を解決して使う（**仮置き**。実装時に確認）。
-- **接続のプール**: アプリ側のプールは無い。**プロキシ型のプール**（ProxySQL・RDS Proxy など）を本番で使う場合、接続時の database 指定は問題無いが、**接続ごとの `USE` を前提にしない**（この方式は `USE` に頼らない）。プールの有無は**未確認**（インフラ）。
+- **接続のプール**: アプリ側のプールは無い。**プロキシ型のプール**（ProxySQL・RDS Proxy など）を本番で使う場合、接続時の database 指定は問題無いが、**接続ごとの `USE` を前提にしない**（この方式は `USE` に頼らない）。本番にプールは**無い**（人。2026-12-04）。
 
 ### 8.3 切り替え予定の一覧のキャッシュと TTL が `start_at` をまたぐ問題（**仮置き**）
 **問題**: 「最新」の結果を TTL（今は 3600 秒）でキャッシュすると、`start_at` を過ぎても古い版が最大 TTL の間返る（Nexus api.md 4 節の**未決**）。
@@ -836,7 +836,7 @@ erDiagram
 | s3 ディスクの設定（R24。#80） | `league/flysystem-aws-s3-v3` を tool に導入し（api は不要）、`master_artifact`・`master_artifact_upstream` を環境変数で local ⇄ s3 に切り替えられるようにした（既定は local のまま）。書き込み側は `CacheControl: public, max-age=31536000, immutable` を既定オプションに持つ。s3 で bucket・region が空のときは使う時に環境変数名つきで失敗する。成果物を扱うコードはディスク経由で、ローカルパス前提は build・import の作業ディレクトリ（OS の一時ディレクトリ）だけ。旧経路 `MasterDataExporter::export()`（`public_path` と `rename`。呼び出し元なし）は s3 では動かないが、現行の経路ではない。IAM は 2026-12-04 に決定（api.md 15.2）。ACL を送らない driver `s3_without_acl` を実装した（`master_artifact` の書き込み側。api.md 15.2）。**未確認**: 実 S3 の ACL 無効のバケットでの書き込み・実 S3・MinIO での動作 |
 | CDN ドメインと s3 の root（R24。#81） | 人の決定 2026-12-03（ADR 0008）。version 応答の `master` に加算的に `base_url`（`MASTER_PUBLIC_BASE_URL`。未設定・不正ならキーごと返さない）を足し、tool の s3 ディスク 2 つに `root = masterdata` を付けた（キー `masterdata/{deploy_key}_{hash16}/{file}`）。`url`・`public_url` は相対パスのまま。キー名・値の形・未設定の扱いは**仮置き**（人の確認待ち）。クライアントは別 PR。実 S3・CloudFront での動作は**未確認** |
 | アセットの基準 URL（ADR 0008 の追記。#82） | 人の決定 2026-12-03。version 応答の `asset` に加算的な予約として `base_url`（`ASSET_PUBLIC_BASE_URL`。`master.base_url` とは別の設定）を足した。検査は master と共通の `PublicBaseUrl`（`MasterBaseUrl` から改名。警告ログのキー名・環境変数名は呼び出し側から渡す）。未設定・不正ならキーごと返さず、`asset` が出ないときも出さない。クライアントは今は使わない。tool の `asset_artifact` の root は R23 で決める。キー名・環境変数名は**仮置き**（人の確認待ち） |
-| DB 権限の細部（R38） | 人の決定 2026-12-03。tool の権限の範囲は 4.5 の表どおり、`GRANT` はインフラが環境ごとに手動または IaC で付与、確認は検証環境で実際に `master:build` を通す。コードの変更は無い。本番の DB の種類・接続プール・名前の長さは未確認（インフラ） |
+| DB 権限の細部（R38） | 人の決定 2026-12-03。tool の権限の範囲は 4.5 の表どおり、`GRANT` はインフラが環境ごとに手動または IaC で付与、確認は検証環境で実際に `master:build` を通す。コードの変更は無い。本番の DB の種類・接続プール・名前の長さは 2026-12-04 に確認済み（4.5） |
 | tool の `mst` 接続の既定値（P16） | `tool/config/database.php` の `DB_MASTER_DATABASE` の既定を、固定の `nexus-local-master` から `{APP_NAME}-{APP_ENV}-master`（api と同じ）に直した（#71）。`base_database_mismatch` の検査は残す |
 | `mst:migrate-versions`（api 側。#72） | `api/app/Console/Commands/Master/MigrateVersionsCommand.php`。`sys_deploy_master` の `mst_dropped_at IS NULL` の全版へ `mst` 接続の database を差し替えて流し、`schema_fingerprint` を `SysDeployMasterRepository` の `setModel()`（`executeWithTransaction()` の中）で更新する。`--dry-run`・失敗しても続行して終了コード 1・失敗した版は指紋を更新しない・基底 DB は対象外・作業後に接続を戻す。ロック（`packages/nexus-core/src/MasterDeploy/MasterDeployLock.php`）と指紋の算出（同 `MstSchemaFingerprint.php`）は tool と同じ名前・同じ算出で、tool の `MasterDeployLock`・`MasterVersionDatabase` と互いのコメントで参照し、一致は tool の `MasterDeployLockNameParityTest`・`MstSchemaFingerprintParityTest` が確かめる。3 つの md の「未実装」は外した。版の DB の作成時に基底の `migrations` 表も複製する（旧版は条件つきの初期化。4.8） |
 
@@ -921,7 +921,7 @@ erDiagram
 - **MySQL・TiDB の版**: `EXCEPT`（8.0.31 以降。14.0）が使えるか。`schema_fingerprint` が MySQL の版・TiDB の違いで食い違わないか（4.4）。TiDB で `CREATE TABLE LIKE` が同じ結果になるか（4.3）。
 - **往復検査（6.6）が、`float`・`double` 列や JSON 型の列の表記で、MySQL の版をまたいで食い違わないか**。build（QA）の版で書き出した行データを、別の版の MySQL（本番）に投入して書き出し直すと、表記が変わる可能性がある（`ATTR_STRINGIFY_FETCHES` は MySQL が返す表記をそのまま使うので、サーバーの版に依存する）。食い違えば `load_failed` になる。実機で確かめる（S3）。mst に `float`・`double`・JSON 型の列があるかも S3 で数える。
 - **クライアント・API が `created_at`・`updated_at` を読むか**（固定値にしてよいか。6.5.1）。モデルに `@property` はあるが、使う箇所は確かめていない。
-- **本番の `CREATE DATABASE` 権限と、api の読み取り専用ユーザーの分離**、プロキシ型の接続プールの有無（4.5・8.2）。インフラの確認。（権限の付け方そのものは R38 で**決定**。人。2026-11-24。権限の範囲・付与の方法・確認の方法も 2026-12-03 に決定。残るのは本番の DB の種類・接続プール・名前の長さのインフラの確認）
+- **本番の `CREATE DATABASE` 権限と、api の読み取り専用ユーザーの分離**、プロキシ型の接続プールの有無（4.5・8.2。無いと確認済み）。（権限の付け方そのものは R38 で**決定**。人。2026-11-24。権限の範囲・付与の方法・確認の方法も 2026-12-03 に決定。本番の DB の種類（MySQL 8.0.31 以降）・接続プール（無し）・名前の長さ（28 文字以内）は 2026-12-04 に確認済み。残るのは実機での確認だけ）
 - **本番のバケットを `/masterdata/` で配る仕組み**、公開範囲を SQLite に限れるか（6.5.3）。
 - **tool と api が同じ Redis・同じ接頭辞か**（schedule キーの破棄が効くか。8.3。F13。R18 の再確認）。
 - **サーバー間の時計のずれ**（8.3）。
@@ -951,7 +951,7 @@ erDiagram
 | R35 | `start_at` の規則（import は必須・省略は「すぐ」・production は明示の過去を拒否し許容幅 60 秒・近すぎる警告・JST 併記）の確認 | 3.6 のとおり |
 | R36 | 同じ `deploy_key` で別 hash の扱い（build は許可・**import は全環境で拒否**。前進と I5 だけ production）。overview 9 節の未決（Q11 の範囲）を閉じる。**環境設定に依らず import 全体で拒否することの人の確認が要る** | 3.6・6.7 のとおり |
 | R37 | R25 の限界: 確定済みの行がシートから黙って消えるのは DB の比較で検出できない。`row_digest` で補うか | 検出しない。`row_digest` は R28 で |
-| R38 | **決定済み**（人。2026-11-24）: tool の DB ユーザーに `CREATE DATABASE`（と自分が作った版の `DROP`）を付け、api のユーザーには付けない（読み取り専用）。環境の同居は解消（命名に env を入れた。確認済み）。権限の範囲・付与の方法（インフラが手動または IaC）・確認の方法（検証環境で `master:build`）は 2026-12-03 に決定（人）。残るのは本番の DB の種類・接続プール・名前の長さのインフラの確認。台帳を決定に直す | 4.5 のとおり |
+| R38 | **決定済み**（人。2026-11-24）: tool の DB ユーザーに `CREATE DATABASE`（と自分が作った版の `DROP`）を付け、api のユーザーには付けない（読み取り専用）。環境の同居は解消（命名に env を入れた。確認済み）。権限の範囲・付与の方法（インフラが手動または IaC）・確認の方法（検証環境で `master:build`）は 2026-12-03 に決定（人）。本番の DB の種類（MySQL 8.0.31 以降）・接続プール（無し）・名前の長さ（28 文字以内）も 2026-12-04 に確認済み（人）。台帳を決定に直す | 4.5 のとおり |
 | R39 | **決定済み**（人。2026-11-23。A）: `is_active` を最新の選択で**見る**。位置づけは緊急停止専用（具体化は仮置き: 自動では変えない・`master:deactivate`／`activate`・止めたあと `forget`。P57）。台帳を決定に直す | 3.3・3.6 のとおり |
 | R40 | 版の DB の保持数 N（R21 の続き）と、成果物（バケット）の保管・掃除の方針 | N = 3（`sys_deploy_master` の重複排除後で数える）。成果物は消さない |
 | R41 | **予約の取り消し**（`master:cancel-schedule`。未到達の `sys_deploy` 行の削除）と、巻き戻しが予約済みの未来の行で拒否される規則の確認（3.6）。`is_active`（R39）に依存しない形。**直前（現在 + 2×`schedule_ttl` 以内）の取り消しは拒否**し、`forget` の失敗は警告で返す | 3.6 のとおり |
