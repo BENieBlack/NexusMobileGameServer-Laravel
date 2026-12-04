@@ -93,6 +93,70 @@ class MailboxDeliveryServiceTest extends TestCase
         $this->assertSame(6, $resources[0]->getAmount());
     }
 
+    // ---- canReceive（MB-U1: 一括の対象にできるメールの判定） ----
+
+    #[Test]
+    public function ハンドラのある種別だけなら受け取れる(): void
+    {
+        $this->registerHandler([ResourceType::ITEM->value, ResourceType::GOLD->value]);
+
+        $this->assertTrue($this->service()->canReceive([$this->content('item', 1, 1), $this->content('gold', 2, 3)]));
+    }
+
+    #[Test]
+    public function ハンドラが無い種別を含むと受け取れない(): void
+    {
+        $this->registerHandler([ResourceType::ITEM->value]);
+
+        $this->assertFalse($this->service()->canReceive([$this->content('item', 1, 1), $this->content('custom', 1, 1)]));
+    }
+
+    #[Test]
+    public function 未知の種別は付与量0でも受け取れない(): void
+    {
+        $this->registerHandler([ResourceType::ITEM->value]);
+
+        $this->assertFalse($this->service()->canReceive([$this->content('Unknown', 0, 0)]));
+        $this->assertFalse($this->service()->canReceive([$this->content('Unknown', 1, 1)]));
+    }
+
+    #[Test]
+    public function 付与量0のハンドラが無い種別はハンドラの有無を見ず受け取れる(): void
+    {
+        $this->registerHandler([ResourceType::ITEM->value]);
+
+        $this->assertTrue($this->service()->canReceive([$this->content('custom', 0, 5)]));
+        $this->assertTrue($this->service()->canReceive([$this->content('custom', 3, 0)]));
+    }
+
+    #[Test]
+    public function 添付が無ければ受け取れる(): void
+    {
+        $this->assertTrue($this->service()->canReceive([]));
+    }
+
+    #[Test]
+    public function ハンドラを足すとcustomも受け取れるようになる(): void
+    {
+        $this->registerHandler([ResourceType::ITEM->value]);
+        $contents = [$this->content('custom', 1, 1)];
+        $this->assertFalse($this->service()->canReceive($contents));
+
+        $this->registerHandler([ResourceType::CUSTOM->value]);
+
+        $this->assertTrue($this->service()->canReceive($contents));
+    }
+
+    private function content(string $type, int $quantity, int $amount): MstMailboxContent
+    {
+        return new MstMailboxContent([
+            'content_type' => $type,
+            'content_mst_id' => $type.'_id',
+            'content_quantity' => $quantity,
+            'amount' => $amount,
+        ]);
+    }
+
     private function service(): MailboxDeliveryService
     {
         return new MailboxDeliveryService($this->delivery);

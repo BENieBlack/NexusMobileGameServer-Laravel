@@ -41,6 +41,8 @@ class ReceiveAllUseCase extends _BaseUseCase
             // カテゴリEnum変換
             $categoryEnum = $category !== null ? Category::fromString($category) : null;
 
+            $skippedCount = 0;
+
             // 受取対象メール一覧を取得
             if ($trxMailboxIds !== null && count($trxMailboxIds) > 0) {
                 $trxMailboxCollection = $this->selectByIdsForUpdate($sysPlayerId, $trxMailboxIds);
@@ -53,6 +55,11 @@ class ReceiveAllUseCase extends _BaseUseCase
                     false,
                     false
                 )->filter(fn ($m) => ! $m->getIsReceived() && ! $m->isExpired());
+
+                // 受け取れない種別の添付を含むメールは対象から外す（MB-U1。外した件数は skipped_count）
+                $receivable = $trxMailboxCollection->filter(fn ($m) => $this->isReceivable($m));
+                $skippedCount = $trxMailboxCollection->count() - $receivable->count();
+                $trxMailboxCollection = $receivable;
             }
 
             if ($trxMailboxCollection->isEmpty()) {
@@ -63,11 +70,18 @@ class ReceiveAllUseCase extends _BaseUseCase
             $allResources = [];
             $receivedMailboxIds = [];
             $totalMailCount = 0;
-            $skippedCount = 0;
 
             foreach ($trxMailboxCollection as $trxMailbox) {
                 // 既に受取済み・期限切れならスキップ
                 if ($trxMailbox->getIsReceived() || $trxMailbox->isExpired()) {
+                    $skippedCount++;
+
+                    continue;
+                }
+
+                // ID 指定なしは対象の取得時に外し済みで、ここの判定は ID 指定向け（再判定になるが結果は同じ）。
+                // 受け取れない種別を含むメールは受け取り済みにせず飛ばす
+                if (! $this->isReceivable($trxMailbox)) {
                     $skippedCount++;
 
                     continue;
@@ -107,6 +121,16 @@ class ReceiveAllUseCase extends _BaseUseCase
                 deliverySummary: $deliverySummary
             );
         });
+    }
+
+    /**
+     * メールの添付がすべて受け取れるか（ハンドラが無い種別・未知の種別を含まないか）
+     */
+    private function isReceivable(TrxMailbox $trxMailbox): bool
+    {
+        $contentCollection = $trxMailbox->mstMailbox->contentCollection ?? new CustomCollection;
+
+        return $this->mailboxDeliveryService->canReceive($contentCollection);
     }
 
     /**
