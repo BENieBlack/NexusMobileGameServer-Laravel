@@ -71,13 +71,32 @@ class RecordingTermsHtmlTest extends RecordingTestCase
     #[Test]
     public function public_legalの_htm_lは許可タグだけで_ut_f8のmeta付きになっている(): void
     {
-        $files = glob(public_path('legal/*.html'));
+        $this->assertAllowedHtml(public_path('legal'));
+    }
+
+    #[Test]
+    public function public_informationの_htm_lは許可タグだけで_ut_f8のmeta付きになっている(): void
+    {
+        // お知らせの本文のサンプル（動画用の 3 種。docs/design/information/db.md 10.1 節）。長い本文のサンプルを含む
+        $this->assertAllowedHtml(public_path('information'));
+        $this->assertGreaterThanOrEqual(3, count(glob(public_path('information/rec-sample-information-*.html'))));
+        $long = (string) file_get_contents(public_path('information/rec-sample-information-2.html'));
+        $this->assertGreaterThanOrEqual(10, substr_count($long, '<p>'), '長い本文のサンプルは段落が十数個ある');
+    }
+
+    /**
+     * ディレクトリの *.html が、許可タグだけで UTF-8 の meta 付きで、ファイル名が規則どおりであることを検査する
+     */
+    private function assertAllowedHtml(string $dir): void
+    {
+        $files = glob($dir.'/*.html');
         $this->assertNotEmpty($files);
 
         foreach ($files as $file) {
             $html = (string) file_get_contents($file);
             $name = basename($file);
 
+            $this->assertMatchesRegularExpression('/^[A-Za-z0-9.-]+$/', $name, "$name は英数字・.・- だけのファイル名にする");
             $this->assertTrue(mb_check_encoding($html, 'UTF-8'), "$name は UTF-8 であること");
             $this->assertStringContainsString('<meta charset="utf-8">', $html, "$name に meta charset が無い");
             $this->assertStringContainsString('これは開発・動作確認用のサンプルです', $html, "$name にサンプルの明記が無い");

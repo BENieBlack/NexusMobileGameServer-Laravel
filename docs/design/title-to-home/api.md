@@ -326,6 +326,7 @@ sign_up と同じ 4 項目。違い:
 | metadata | object | **null 可** | `is_paid` が真なら `{"is_paid": true}`、`content_option` があれば展開してマージ。どちらも無ければ null |
 
 - 応答の末尾に `login_bonus_calendar`・`vip_login_bonus_calendar`（オブジェクト or null。**キーは常に出る**）が付く。形は `docs/design/login-bonus-calendar/api.md` 2 節（ここには写さない）。
+- 応答の末尾に `information_list`（運営のお知らせ。配列。0 件は `[]`。**キーは常に出る**）が付く。項目・並び・件数の上限・読み取りに失敗したときの扱い（login は成功し `[]` で返す）は `docs/design/information/api.md` 3 節・5 節・2.3 節（ここには写さない）。`updated_resources` の対象（7 テーブル）ではなく、プレイヤーの状態でもない。
 - `login_bonus_list` はクライアントが表示するための**受取結果**であり、所持データの正は上の `trx_*_list`。
 - `updated_resources` は使わない（`#[DoesNotReturnUpdatedResources]`。現在値の全量を返すため）。
 

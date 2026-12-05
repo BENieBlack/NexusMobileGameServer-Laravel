@@ -4,11 +4,13 @@ namespace App\Domain\Login\UseCases;
 
 use App\Domain\_BaseUseCase;
 use App\Domain\DoesNotReturnUpdatedResources;
+use App\Domain\Information\Contracts\InformationListInterface;
 use App\Domain\Login\Responses\HomeResponse;
 use App\Domain\LoginBonus\Contracts\LoginBonusCalendarInterface;
 use App\Exceptions\SystemDataException;
 use App\Models\Shard\TrxDiamond;
 use App\Models\Shard\TrxStamina;
+use App\Models\Sys\SysInformation;
 use App\Models\Sys\SysPlayer;
 use App\Persistence\ApiSession;
 use App\Repositories\Shard\TrxDiamondRepository;
@@ -18,6 +20,7 @@ use App\Repositories\Shard\TrxStaminaRepository;
 use App\Repositories\Shard\TrxUnitRepository;
 use App\Repositories\Shard\TrxWalletRepository;
 use App\Repositories\Sys\SysPlayerRepository;
+use Illuminate\Support\Facades\Log;
 use Nexus\Core\Utilities\ClockUtility;
 use NexusLogin\Services\LoginBonusOrchestrator;
 use NexusStamina\Services\StaminaService;
@@ -43,6 +46,7 @@ class HomeUseCase extends _BaseUseCase
         private readonly TrxStaminaRepository $trxStaminaRepository,
         private readonly StaminaService $staminaService,
         private readonly LoginBonusCalendarInterface $loginBonusCalendar,
+        private readonly InformationListInterface $informationList,
     ) {}
 
     /**
@@ -74,7 +78,12 @@ class HomeUseCase extends _BaseUseCase
         // バリデーション実行（存在を確かめたプレイヤーが返る）
         $sysPlayer = $this->validation($sysPlayerId);
 
-        return $this->executeWithTransaction(function () use ($sysPlayerId, $sysPlayer) {
+        // お知らせ（全員共通。プレイヤーの状態に依存しない）は、トランザクションの外で読む。
+        // 読み取りが失敗しても login は成功させ、空の一覧で続ける（docs/design/information/api.md 2.3 節）。
+        // 外で読むので、失敗が sys・trx・log の同時トランザクションに影響しない
+        $informationList = $this->findInformationListOrEmpty($sysPlayerId);
+
+        return $this->executeWithTransaction(function () use ($sysPlayerId, $sysPlayer, $informationList) {
 
             // 日跨ぎ後の初回ログインか（配布の前に 1 回だけ決める）。
             // LoginBonusService::isEligible と同じ式。カレンダーの is_granted_now の元になる:
@@ -140,8 +149,34 @@ class HomeUseCase extends _BaseUseCase
                 isVipGrantedToday: $isVipGrantedToday,
                 isVipGrantedNow: $isFirstLoginOfGameDay && $isVipGrantedToday,
                 canVipReReceive: $this->loginBonusCalendar->canVipReReceive($sysPlayerId),
+                informationList: $informationList,
             );
         });
+    }
+
+    /**
+     * 公開中のお知らせの一覧。読み取りに失敗したら、ログを出して空の配列で返す（login を止めない）
+     *
+     * 空の一覧で 200 が返るので、障害に気づく手がかりはこのログ（error）だけになる。
+     * POST /information/list は同じ Contract を呼ぶが、握りつぶさずに 500 にする。
+     *
+     * @return array<int, SysInformation>
+     */
+    private function findInformationListOrEmpty(int $sysPlayerId): array
+    {
+        try {
+            return $this->informationList->findPublishedList(ApiSession::getNow()->format('Y-m-d H:i:s'));
+        } catch (\Throwable $e) {
+            Log::error('お知らせの取得に失敗したため、空の一覧で login を続ける', [
+                'sys_player_id' => $sysPlayerId,
+                'error' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
+            return [];
+        }
     }
 
     /**

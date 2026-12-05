@@ -58,6 +58,7 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 
 - trx と log は同じシャードDBに同居するので、マイグレーションも `shard/` 1 つにまとめる。trx と log の区別は、テーブル接頭辞（`trx_` / `log_`）・モデル・Repository で残る。
 - テーブルは機能を持つパッケージのマイグレーションに書く。`api/database/migrations/` には Laravel 標準テーブルと、パッケージに属さない `log_action_*` だけがある。
+  - **例外: お知らせ（`sys_information`）は `api/database/migrations/sys/` に置く**（人の決定 2026-12-05。お知らせは他の機能・他のタイトルから使わない小さい機能で、パッケージ化の作業〔composer・`PackageLayerTest`・`composer.lock`〕に見合わないため。`docs/design/information/db.md` 9 節）。他のタイトルへ持ち出す・platform の部品にするときはパッケージへ移す。他の機能にこの例外を広げない（新しいテーブルは、まずパッケージに置けるかを考える）。
 - ファイル名は `2026_01_01_000001_create_{機能}_tables.php`、log は `create_{機能}_log_tables.php`。trx と log は同じDBの同じ `migrations` テーブルに記録されるので、`shard/` の中で同名ファイルがあってはいけない（`api/tests/Architecture/MigrationNameUniquenessTest.php`）。
 - shard のパスは `packages/nexus-core/src/Pitr/Support/ShardMigrationPaths.php` が `packages/` を走査して集める。パッケージを足しても一覧を直す必要はない。`nexus-tidb` の変換マイグレーションは必ず最後に流れる。
 

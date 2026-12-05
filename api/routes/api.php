@@ -11,6 +11,7 @@ use App\Http\Controllers\FriendController;
 use App\Http\Controllers\GachaController;
 use App\Http\Controllers\GuildController;
 use App\Http\Controllers\InAppPurchaseController;
+use App\Http\Controllers\InformationController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LoginBonusController;
 use App\Http\Controllers\MailboxController;
@@ -126,6 +127,9 @@ Route::middleware(['maintenance', 'platform', 'master.version'])->group(function
         Route::post('/mailbox/receive', [MailboxController::class, 'receive']);
         Route::post('/mailbox/receive_all', [MailboxController::class, 'receiveAll']);
         Route::post('/mailbox/lock', [MailboxController::class, 'lock']);
+
+        // Information endpoints（お知らせ。冪等キーは付けない: 付けると古い一覧が 24 時間返る）
+        Route::post('/information/list', [InformationController::class, 'list']);
 
         // Mission endpoints
         Route::post('/mission/list', [MissionController::class, 'list']);

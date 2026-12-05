@@ -9,6 +9,8 @@ use App\Domain\Equipment\Contracts\EquipmentExperienceInterface;
 use App\Domain\Equipment\Services\EquipmentLevelService;
 use App\Domain\InAppPurchase\Contracts\DiamondBalanceInterface;
 use App\Domain\InAppPurchase\Services\InAppPurchaseDiamondBalanceService;
+use App\Domain\Information\Contracts\InformationListInterface;
+use App\Domain\Information\Services\InformationListService;
 use App\Domain\Item\Contracts\ItemInventoryInterface;
 use App\Domain\Item\Services\ItemGranterAdapter;
 use App\Domain\Item\Services\ItemService;
@@ -310,6 +312,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(ItemInventoryInterface::class, ItemService::class);
         // Login（HomeUseCase）が LoginBonus のカレンダーを読むための公開 API
         $this->app->bind(LoginBonusCalendarInterface::class, LoginBonusCalendarService::class);
+        // Login（HomeUseCase）が公開中のお知らせの一覧を読むための公開 API
+        $this->app->bind(InformationListInterface::class, InformationListService::class);
         // Login（VipLoginBonusService）が VIP の受け取りの記録（trx と log を組で書く）を共有するための公開 API
         $this->app->bind(VipLoginBonusReceiveRecorderInterface::class, VipLoginBonusReceiveRecordService::class);
         $this->app->bind(DiamondBalanceInterface::class, InAppPurchaseDiamondBalanceService::class);
