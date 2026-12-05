@@ -38,10 +38,23 @@
 | --- | --- | --- |
 | N11 | **`POST /information/list` は上のグループ（`auth.token`・`idempotency`・`player.lock`）に入れる**（既定案どおり）。専用のグループ（`player.lock` なし）は作らない | 認証後の API は全て POST で、`auth.token` を通すグループは 1 つ（規約）。`player.lock` は読み取りでも掛かる事実を受け入れる。代償: 同じプレイヤーの別リクエスト（例: 長い login）が処理中だと、`list` は最大 5 秒待ち、取れなければ 409 になりうる。クライアントは 409 をエラー表示＋再試行にする（F8 の「通信失敗」と同じ扱い。S4）。`player.lock` を外す案は、他の `*/list` との一貫性を崩すので採らない |
 | N11 | **`list` に冪等キーは付けない。クライアントは `X-Unique-Request-Identifier` を送ってはならない**（S4 への申し送り） | キーを付けると 2xx の応答が 24 時間保存され、同じキーの再送には**古い一覧**が返る（上の事実）。公開期間の変更をすぐ反映する（N8）意図に反する。キーを付けなければ素通りで、毎回 DB から読む。mailbox の `list` と同じ扱い（mailbox の api.md 2 節）。**クライアントがキーを付けない・または毎回新しいキーを作る、ことの確認は S4**（クライアントの HTTP 層が全 POST に自動でキーを付けないか。`api_client.gd` が呼び出し元の渡したキーだけを付けることは読んだが、`list` の呼び出し側は未実装） |
-| N12 | **login は既存の扱いのまま**。冪等キー・`player.lock`・トランザクションを変えない | login のクライアントは毎回キーを付ける（クライアントの `LoginUseCase` に「X-Unique-Request-Identifier に必ず付ける（D6）」とある。読んだ）。**同じキーの login の再送には、保存済みの応答（古い `information_list` を含む）が返る**（最大 24 時間。通信失敗後の再送のときだけ。クライアントは成功したらキーを捨てる）。再送で一覧が古くても害は小さい（公開中の一覧が数秒〜数分古い程度。未読バッジの出る・出ないが 1 回ずれる程度）。保存する応答が大きくなる（4.3 節の応答サイズ）ことは受け入れる |
-| N12 | **login の失敗の扱い（リスク。人の確認が強く要る）**: お知らせの読み取りが例外になったら login も失敗させる（握りつぶして空の一覧にしない）（仮置き） | `HomeUseCase` の `executeWithTransaction` が巻き戻り、**ログインボーナスの配布も取り消される。お知らせの障害（`sys_information` のテーブル未作成・列の不整合など）で、全員が login できなくなる**。sys 全体の障害なら login の他の処理も失敗するので差は小さいが、`sys_information` だけの不具合でも login が止まる。**代案**: お知らせの読み取りだけ例外を握りつぶし、ログを残して `information_list` を `[]` で返す（login は通る。代償: 一覧が空に見え、原因はログでしか分からない。トランザクション内で握りつぶしたときの sys 接続の状態は未確認で、S3 で確かめる）。既定は失敗させる案だが、どちらを取るかは人が決める（台帳の確認事項に載せる） |
+| N12 | **login は既存の扱いのまま**。冪等キー・`player.lock`を変えない。トランザクションの境界は変えない。ただしお知らせの読み取りだけはトランザクションの外へ出す（2.3 節） | login のクライアントは毎回キーを付ける（クライアントの `LoginUseCase` に「X-Unique-Request-Identifier に必ず付ける（D6）」とある。読んだ）。**同じキーの login の再送には、保存済みの応答（古い `information_list` を含む）が返る**（最大 24 時間。通信失敗後の再送のときだけ。クライアントは成功したらキーを捨てる）。再送で一覧が古くても害は小さい（公開中の一覧が数秒〜数分古い程度。未読バッジの出る・出ないが 1 回ずれる程度）。保存する応答が大きくなる（4.3 節の応答サイズ）ことは受け入れる |
+| N12 | **決定（人 2026-12-05）: お知らせの読み取りが失敗しても login は成功させ、`information_list` は空の配列 `[]` で返す** | 人の回答「N12 は握りつぶして空で返す」。お知らせは補助の情報で、`sys_information` だけの不具合（テーブル未作成・列の不整合など）で全員が login できなくなるのを避ける。設計は 2.3 節 |
 
-### 2.3 その他の共通
+### 2.3 N12 の設計: 読み取りの例外を捕まえて空で返す（決定。人 2026-12-05）
+
+| 項目 | 内容 |
+| --- | --- |
+| どこで捕まえるか | **`HomeUseCase`**。`private function findInformationListOrEmpty(string $now): array` が `InformationListInterface::findPublishedList($now)` を `try { … } catch (\Throwable $e) { Log::error(…); return []; }` で包む。Contract の実装（`InformationListService`）・Repository は例外を握りつぶさず、そのまま投げる（`POST /information/list` の `ListUseCase` が同じ実装を使い、失敗を 500 で返すため。下の「list は失敗のまま」） |
+| ログ | `Log::error('お知らせの取得に失敗したため、空の一覧で login を続ける', ['sys_player_id' => …, 'error' => $e->getMessage(), 'file' => $e->getFile(), 'line' => $e->getLine(), 'trace' => $e->getTraceAsString()])`。**根拠（読んだ）**: `UseCaseTrait::executeWithTransaction` が失敗時に `\Log::error('Transaction failed in UseCase', ['error','file','line','trace'])` を出すのと同じキー。例外を握りつぶして既定値で続ける既存の例は `MstConfigService::fallback`（`Log::warning`＋日本語のメッセージ＋文脈）。**レベルは `error`**（障害として気づけるようにするため。握りつぶした結果は空の一覧で、他に手がかりが無い） |
+| 応答 | `information_list: []`（200）。他のキーは通常どおり。ログインボーナスの配布・`last_login_at` の更新も通常どおり行われる |
+| 読む場所・時点（実物を読んで決めた） | **`executeWithTransaction` の外、`handle()` の頭（`validation()` の後、トランザクションを開く前）で読む**。根拠: ① `executeWithTransaction` は **sys・trx・log の接続のトランザクションを同時に開始**し、1 つでも失敗すれば全部ロールバックする（`UseCaseTrait` の `resolveActiveConnections`＝`sys` から始まる接続の集合。読んだ）。トランザクション内で読むと、sys の接続の状態を壊す種類の例外のとき、捕まえても後続の flush・commit が失敗しうる。外で読めば、お知らせの失敗がトランザクションに影響しない ② お知らせは**全員共通でプレイヤーの状態に依存しない**ので、ログインボーナスの配布・`last_login_at` の更新との順序の依存が無い（`LoginBonusCalendarInterface` が「配布の後に呼ぶ」のはプレイヤーの履歴を読むため。お知らせには当てはまらない） ③ `HomeUseCase::validation()` が既に sys を**トランザクションの外**で読んでいる（`sysPlayerRepository->selectById`。前例）。`selectWithoutCache()` はトランザクションの外でも使える（`selectForUpdate()` だけが「トランザクション内であること」を検査する。`_BaseSysRepository` を読んだ） |
+| トランザクションの扱いで確かめたこと・確かめていないこと | 確かめた（読んだ）: 上のとおり、トランザクションは `executeWithTransaction` が開き、その外の読み取りは巻き込まない。確かめていない（**未確認。S3 で確かめる**）: ① 外での読み取りが失敗した直後に、同じ sys 接続で `beginTransaction` が成功するか（接続断のような例外では、Laravel の再接続の挙動に依存する。成功しなければ login も失敗するが、そのときは sys 全体の障害で、お知らせ固有の問題ではない）。② テーブルが無い・列が無いといった SQL の例外（MySQL）で、続く操作が通ること（S3 のテストで、未作成のテーブルを読ませて login が成功することを確かめる）。③ Laravel の `DB::connection('sys')` の `transactionLevel` が 0 のままであること |
+| リスクと注意 | **障害に気づきにくくなる**: 空の一覧で 200 が返るので、クライアント・応答のエラー率には出ない。**検知はログ（`error`）に依存する**（ログの集約・アラートの前提。`LOG_STACK` が `single` の既定のままだと、本番のログ基盤・Slack に流れるかは未確認。運用で決める）。障害の間は **login のたびに `error` のログが 1 行出る**（ログ量は login の回数に比例）。応答が 2xx なので、冪等ミドルウェアが**空の一覧の応答を 24 時間保存する**（同じキーの再送には、復旧後も空の一覧が返る。通信失敗後の再送のときだけで、害は小さい） |
+| `POST /information/list` は失敗のまま（仮置き） | list は握りつぶさず、失敗は 500 で返す。理由: 利用者が一覧を開き直す操作なので、エラーの文言と再試行を出せるほうがよい（F8 の考え方）。空で返すと「お知らせが無い」と区別できない。人の決定は login だけ（「N12」）なので、list は人の確認が望ましい（台帳の確認事項には載せなくてよい程度の小さな差） |
+| クライアントへの影響 | **お知らせが空に見えるだけ（バッジが出ない）。クライアントの変更は不要**（`information_list` が空配列のときの扱いは、0 件のときと同じ。S4 で確かめる）。障害で空になった場合と、公開中が 0 件の場合を、クライアントは区別できない。一覧の画面を開くと `POST /information/list` で再取得するので、お知らせの障害が直っていれば、そこで表示される |
+
+### 2.4 その他の共通
 
 | 項目 | 内容 |
 | --- | --- |
@@ -68,7 +81,7 @@
 
 - **本文は含めない**（F2）。`created_at`・`updated_at` も返さない。
 - `category` の enum にない値の行は、そもそも一覧に出ない（db.md 2.1 節）ので、応答の `category` は常に 5 つのどれか。
-- 項目名は `start_at` / `end_at`（db.md 2.1 節の判断。overview N10 が「`published_at` に揃える方向」とした点との差。仮置き。**戻し先**: 全体設計 N10 を直すか台帳の確認事項に載せる。Nexus 側の作業で、S2 のマージ後に台帳へ）。
+- 項目名は `start_at` / `end_at`（db.md 2.1 節の判断。overview N10 が「`published_at` に揃える方向」とした点との差。**決定（人 2026-12-05。台帳の確認事項 N10「start_at・end_at」）**。全体設計 N10 の「`published_at` に揃える方向」は、この決定で読み替える）。
 - 配列のキーは `_list` で終える（`ResponseKeyNamingTest`。`information_list`）。
 
 ## 4. `POST /api/information/list` — 一覧の再取得
@@ -133,7 +146,7 @@
 | メンテナンス中 | 503 | 共通 |
 | 同じプレイヤーの別リクエストが処理中（5 秒待っても取れない） | 409・40900 | `player.lock`（2 節） |
 | ロックの置き場に繋がらない | 503・50300 | 同上 |
-| DB の読み取りの例外 | 500 | `_BaseController::handleException`（共通） |
+| DB の読み取りの例外（`POST /information/list` のみ） | 500 | `_BaseController::handleException`（共通）。**login は例外を捕まえて `[]` で返す**（2.3 節。エラーにならない） |
 | **業務エラー（HTTP 299）** | **無し** | 0 件は空の配列。公開中が無い・上限を超えた古いお知らせが出ない、はエラーにしない。**`GameErrorCode` に新しい値を足さない** |
 
 ### 4.5 冪等・排他
@@ -156,12 +169,12 @@
 | 応答のキー | **`information_list`**（トップレベル。`vip_login_bonus_calendar` の次）。形は 3 節・4.3 節と同じ（要素の配列。0 件は `[]`） |
 | 名前の根拠 | overview の仮の `information_list` 相当のまま確定。配列は `_list`（`ResponseKeyNamingTest`）。`agreement_list`・`login_bonus_list` と同じ流儀 |
 | `HomeResponse` | コンストラクタに `array $informationList`（`SysInformation` の配列）を足す。`toArray()` に `'information_list' => array_map(fn ($information) => $information->toResponseArray(), $this->informationList)` を足す（`trx_item_list` と同じ書き方） |
-| `HomeUseCase` | コンストラクタに `App\Domain\Information\Contracts\InformationListInterface` を足し、`handle()` の中の `HomeResponse` を作る前（カレンダーの読み取りの後でよい）に `$this->informationList->findPublishedList($now)` で読む。**他コンテキストの公開 API（`Contracts`）だけを使う**（`ModuleBoundaryTest` の規約。`LoginBonusCalendarInterface` と同じ作り。読んだ）。実装は `App\Domain\Information\Services\InformationListService`（`AppServiceProvider` で `bind`）。**Contract の docblock に呼ぶ時点の指針を書く**（`LoginBonusCalendarInterface` の流儀）: 「DB へは書かない。login から呼ぶときは、ログインボーナスの配布と `last_login_at` の更新の『後』に、同じトランザクションの中で呼ぶ」 |
-| 読む場所 | `executeWithTransaction` の**中**（他の読み取りと同じ。読むだけで書かない。sys の接続のトランザクションに入る。読んだ限り他の sys の読み取りと同じ扱いで、問題の有無は S3 のテストで確かめる） |
+| `HomeUseCase` | コンストラクタに `App\Domain\Information\Contracts\InformationListInterface` を足し、`handle()` の頭（`validation()` の後、`executeWithTransaction` の前）で `findInformationListOrEmpty($now)` を呼び、結果を `HomeResponse` に渡す（2.3 節）。**他コンテキストの公開 API（`Contracts`）だけを使う**（`ModuleBoundaryTest` の規約。`LoginBonusCalendarInterface` と同じ作り。読んだ）。実装は `App\Domain\Information\Services\InformationListService`（`AppServiceProvider` で `bind`）。**Contract の docblock に呼ぶ時点の指針を書く**: 「DB へは書かない。プレイヤーの状態に依存しない（配布・`last_login_at` の更新との順序の依存は無い）。login ではトランザクションの外で呼ぶ。例外は握りつぶさず投げる（login では呼び出し側の `HomeUseCase` が捕まえる）」 |
+| 読む場所 | `executeWithTransaction` の**外**（`handle()` の頭。2.3 節の根拠）。例外は `HomeUseCase` が捕まえ、ログを出して `[]` にする |
 | 読む時刻 | リクエスト時刻 `ApiSession::getNow()`（`HomeUseCase` が `$now = ApiSession::getNow()` を既に取っている。同じ値を渡す） |
 | `POST /information/list` との共通化 | 一覧の取得は `InformationListService::findPublishedList()` に 1 つにまとめ、`HomeUseCase`（Contract 経由）と `information` の `ListUseCase` の両方から呼ぶ。2 つの応答で項目・並び・上限が食い違わない |
 | `#[DoesNotReturnUpdatedResources]` | `HomeUseCase` は既に付いている。**`information` の `ListUseCase` には付けない**（mailbox の `ListUseCase` にそろえる）。この属性が要るのは「trx を更新するのに `updated_resources` を返さない」UseCase だけで、読み取りだけの UseCase は付けなくても例外にならない（`api/app/Domain/DoesNotReturnUpdatedResources.php` のコメント、`docs/api_resources.md`「新しい書き込み API を作るとき」。`api/app/Domain/Mailbox/UseCases/ListUseCase.php` に付いていないことを読んだ） |
-| 冪等・排他 | login の既存のまま（2.2 節 N12） |
+| 冪等・排他 | login の既存のまま（2.2 節 N12）。お知らせの読み取りが失敗して `[]` で返した応答も 2xx なので保存される（2.3 節） |
 | 応答サイズ | 4.3 節。login の他のキーに比べ小さい（所持品の全量を返す応答に最大 50 件が増える） |
 
 ### 5.3 既存の記述・クライアントへの影響（N12。S4・後続に回す）
@@ -207,6 +220,7 @@
 - 応答に `information_list` が出る。`POST /information/list` の `information_list` と**同じ内容・同じ並び**（同じ時刻で）。
 - 既存のキー（`sys_player`・`login_bonus_list`・`login_bonus_calendar`・`vip_login_bonus_calendar` ほか）が変わらない。既存の login のテスト（`HomeUseCaseTest`・`HomeSnapshotTest`・`LoginBonus/*`・`Recording/RecordingLoginBonusProgressTest`）が全て通る。
 - 公開中が 0 件でも login が成功する（`information_list` が `[]`）。
+- **お知らせの読み取りが例外のとき login が成功し、`information_list` が `[]`**（N12）: `InformationListInterface` を、例外を投げる実装に差し替える。確かめること: 200・他のキー（`sys_player`・`login_bonus_list` など）が通常どおり・ログインボーナスが配布され `last_login_at` が更新される（トランザクションが巻き戻らない）・`Log::error` が呼ばれる（文脈に `sys_player_id`・`error`）。あわせて、**`sys_information` を読めない実際の DB の例外**（テーブルを一時的に無い状態にする、など）でも login が成功することを確かめる（2.3 節の未確認の②）。`POST /information/list` は同じ例外で 500 になる。
 
 **録画用シーダー**
 - `RecordingInformationSeeder`: 20 行（db.md 10.1 節）が入り、流し直しても行数・`id` が変わらない。公開中は 16 件で、上限超過の 2 件・公開前・公開終了が出ない。`url` が `^/information/…\.html$`（または絶対 URL の 1 行）で、相対のものは `public_path()` に実在する。`RecordingResetSeeder` で `[REC]` の行が消える。本番環境（`production`）では動かない（例外）。
@@ -236,4 +250,4 @@
 | login のクライアントが冪等キーを必ず付ける | クライアント `contexts/login/domain/use_cases/login_use_case.gd`（冒頭のコメント） |
 | mailbox の `list` の通り方（冪等キーなし） | `docs/design/mailbox/api.md` 2・4 節 |
 
-**未確認**（確かめる段階）: 応答サイズの実測・`\uXXXX` エスケープ（S3）／クライアントが未知のキーを無視するか・`list` に冪等キーを付けない実装（S4）／login の応答の形を固定する他のテスト（S3）／sys の接続のトランザクション内の読み取りで問題が出ないこと（S3）。
+**未確認**（確かめる段階）: 応答サイズの実測・`\uXXXX` エスケープ（S3）／クライアントが未知のキーを無視するか・`list` に冪等キーを付けない実装（S4）／login の応答の形を固定する他のテスト（S3）／外での読み取りが失敗した直後に同じ sys 接続でトランザクションを開けること・SQL の例外の後に login が通ること（2.3 節。S3）／ログ（`error`）が本番の監視に流れるか（運用）。
