@@ -30,8 +30,8 @@ sequenceDiagram
     MW->>MW: maintenance → platform → master.version → auth.token
     MW->>MW: idempotency（未保存なら予約）→ player.lock（取得）
     MW->>H: AuthController::login → HomeUseCase::handle(sysPlayerId)
-    Note over H: executeWithTransaction 開始（既存。sys・trx・log）
-    H->>H: ログインボーナス配布・last_login_at 更新・所持データ読み取り（既存）
+    H->>H: validation()（sys_player の存在確認。既存。トランザクションの外）
+    Note over H,DB: お知らせの読み取りは executeWithTransaction の外（N12。api.md 2.3 節）
     H->>I: findPublishedList(now)（Contract: InformationListInterface）
     loop カテゴリ 5 つ（important・event・gacha・maintenance・bug）
         I->>R: selectPublishedByCategory(now, category, 10)
@@ -39,16 +39,39 @@ sequenceDiagram
         DB-->>R: 0〜10 行
     end
     I->>I: 全件（最大 50）を display_order 降順 → start_at 降順 → id 降順に並べ直す
-    I-->>H: SysInformation の配列
+    I-->>H: SysInformation の配列（例外のときは下の例外の分岐へ）
+    Note over H: executeWithTransaction 開始（既存。sys・trx・log）
+    H->>H: ログインボーナス配布・last_login_at 更新・所持データ読み取り（既存）
     H->>H: HomeResponse（informationList を含む）
-    Note over H: flush → コミット（書き込みは既存分のみ。お知らせは読むだけ）
+    Note over H: flush → コミット（書き込みは既存分のみ。お知らせは読まない・書かない）
     H-->>MW: HomeResponse
     MW->>MW: idempotency: 2xx なので応答を gzip で 24 時間保存 → player.lock 解放
     MW-->>C: 200（既存のキー＋information_list）
 ```
 
-- お知らせの 5 回の SELECT は、他の読み取りと同じトランザクションの中（読むだけ。書かない）。トランザクションの境界は既存のまま（`HomeUseCase` の `executeWithTransaction`）。お知らせのための書き込み・ログ・`updated_resources` は無い。
-- **お知らせの SELECT が例外になったとき**: 例外はトランザクションを巻き戻し、login 全体が失敗する（500。ログインボーナスの配布も取り消される）。握りつぶして空の一覧にはしない（api.md 2.2 節。仮置き）。**リスク**: お知らせの障害で全員が login できなくなる。代案（お知らせの読み取りだけ握りつぶして空の一覧にする）を含め、人の確認が強く要る（api.md 2.2 節）。`idempotency` は 2xx 以外を保存せず、予約を外す（読んだ）ので、クライアントは同じキーで再送できる。
+- お知らせの 5 回の SELECT は、**トランザクションの外**（`executeWithTransaction` の前。`validation()` の `sys_player` の読み取りと同じ位置づけ。api.md 2.3 節）。トランザクションの境界は既存のまま（`HomeUseCase` の `executeWithTransaction`）。お知らせのための書き込み・ログ・`updated_resources` は無い。
+- **お知らせの SELECT が例外になったとき（決定。人 2026-12-05。N12）**: `HomeUseCase` が例外を捕まえ、`Log::error` を出して `information_list` を `[]` にし、**login は成功する**（ログインボーナスの配布・`last_login_at` の更新は通常どおり）。トランザクションは読み取りの失敗の影響を受けない（外で読むため）。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant H as HomeUseCase
+    participant I as InformationListService
+    participant DB as sys DB
+    participant L as ログ
+
+    H->>I: findPublishedList(now)
+    I->>DB: SELECT（カテゴリごと）
+    DB--xI: 例外（テーブル未作成・列の不整合・接続断など）
+    I--xH: 例外をそのまま投げる（握りつぶさない）
+    H->>L: Log::error（sys_player_id・error・file・line・trace）
+    H->>H: informationList = []
+    Note over H: この後は通常どおり executeWithTransaction → 200（information_list: []）
+```
+
+  - **リスク**: 空の一覧で 200 が返るので、障害に気づきにくい。検知はログ（`error`）に依存する。障害の間は login のたびに `error` が 1 行出る。応答は 2xx なので、冪等ミドルウェアが空の一覧の応答を 24 時間保存する（同じキーの再送には空の一覧が返る）。
+  - **未確認（S3 で確かめる）**: 外での読み取りが失敗した直後に、同じ sys 接続で `beginTransaction` が成功すること（接続断以外の SQL の例外では成功する見込みだが、実行していない）。
+  - `POST /information/list` は握りつぶさず 500 で返す（仮置き。api.md 2.3 節）。
 - 0 件のときは `information_list` が `[]` で、login は成功する（異常ではない）。
 
 ## 2. `POST /information/list` — 再取得
@@ -119,7 +142,7 @@ sequenceDiagram
 | ロックの置き場（Redis）不達 | `player.lock` | 503・50300 | 実行されない |
 | 同じキーの login が処理中 | `idempotency` | 409・40900（`X-Idempotency-Cache: CONFLICT`/`PROCESSING`） | 実行されない |
 | 同じキーの login の再送（保存済み） | `idempotency` | 保存済みの 200（`information_list` は最初の応答のまま。最大 24 時間） | 実行されない（応答を返すだけ） |
-| `sys_information` の読み取りの例外（DB 不達など） | `InformationListService` / Repository | 500（`_BaseController::handleException`） | login: トランザクションを巻き戻して失敗（1 節）。list: そのまま失敗 |
+| `sys_information` の読み取りの例外（テーブル未作成・列の不整合・DB 不達など） | `InformationListService` / Repository | login: **200（`information_list: []`。例外は `HomeUseCase` が捕まえ、`Log::error`）**。list: 500（`_BaseController::handleException`） | login: トランザクションの外で読むので、巻き戻らず login は成功する（1 節）。list: そのまま失敗 |
 | 公開中が 0 件 | - | 200・`information_list: []` | 正常。エラーにしない |
 | enum にない `category` の行が DB にある | - | 200（その行は出ない） | 5 つのクエリのどれにも当たらない（db.md 2.1 節）。エラーにしない |
 | 上限（10 件）を超えた古いお知らせ | - | 200（出ない） | 行・本文は残る。エラーにしない |
@@ -131,7 +154,7 @@ sequenceDiagram
 | API | トランザクション | 書き込み | 冪等キー | `player.lock` |
 | --- | --- | --- | --- | --- |
 | `POST /information/list` | なし | なし | 付けない（付けると古い一覧が 24 時間返る） | 通る（読み取りでも。409・503 がありうる） |
-| `POST /auth/login`（追加分） | 既存の `HomeUseCase::executeWithTransaction` の中で読む | お知らせは読むだけ（既存の書き込みは変わらない） | 既存のとおり（クライアントは毎回付ける。応答ごと 24 時間保存） | 既存のとおり |
+| `POST /auth/login`（追加分） | `executeWithTransaction` の**外**（`handle()` の頭）で読む。失敗は捕まえて `[]` | お知らせは読むだけ（既存の書き込みは変わらない） | 既存のとおり（クライアントは毎回付ける。応答ごと 24 時間保存） | 既存のとおり |
 | 本文の取得 | なし | なし | なし | なし（サーバーの PHP を通らない） |
 
 - 排他の競合が起きうるのは `player.lock` だけ。お知らせの行を同時に更新しうる API は無い（運営が DB を直接更新する。その最中に読まれても、行単位の読み取りで、中途半端な行は読まない。複数行の更新を一括で見せたいときは、運営がトランザクションで更新する運用にする。運用の話で、設計の範囲外）。
@@ -148,4 +171,4 @@ sequenceDiagram
 | nginx の静的配信の設定 | `docker/api-nginx/api-nginx.conf` |
 | mailbox の `list`（トランザクションなし・冪等キーなし） | `docs/design/mailbox/sequence.md` 1 節 |
 
-**未確認**（確かめる段階）: `api/public/information/` の実配信と存在しないパスの応答（S3）／sys のトランザクション内の読み取りで問題が出ないこと（S3）／login の `information_list` の読み取りが login 全体の所要時間に与える影響（S3 の後）／クライアントが `list` に冪等キーを付けないこと（S4）。
+**未確認**（確かめる段階）: `api/public/information/` の実配信と存在しないパスの応答（S3）／外での読み取りが失敗した直後に同じ sys 接続でトランザクションを開けること・SQL の例外の後に login が通ること（S3）／`Log::error` が本番の監視に流れるか（運用）／login の `information_list` の読み取りが login 全体の所要時間に与える影響（S3 の後）／クライアントが `list` に冪等キーを付けないこと（S4）。

@@ -21,7 +21,7 @@
 | キャッシュ | 通さない（N8）。`selectWithoutCache()` で読む（6 節） |
 | シャード | 関係しない（sys は 1 つの DB。全員共通の読み取りだけ。7 節） |
 | マスターデータ | 関係しない（mst ではない。マスターの版・配信 SQLite に載らない。8 節） |
-| マイグレーションの置き場 | `api/database/migrations/sys/`（全体設計 N2 の既定案（仮置き）に従った。**`.claude/database.md` 3 節の「機能のパッケージに書く」と食い違う。人の確認が要る**（全体設計・台帳の確認事項に戻す）。9 節） |
+| マイグレーションの置き場 | `api/database/migrations/sys/`（**決定（人 2026-12-05）: `api/` 側のまま**。`.claude/database.md` 3 節の「機能のパッケージに書く」との食い違いは、人が `api/` 側のままと決めた。9 節） |
 | 録画用シーダー | 10 節（何を入れるか。作るのは S3） |
 | ER 図 | 3 節 |
 
@@ -29,7 +29,7 @@
 
 | 規約（`.claude/database.md`） | この設計 |
 | --- | --- |
-| 「テーブルは機能を持つパッケージのマイグレーションに書く。`api/database/migrations/` には Laravel 標準テーブルと `log_action_*` だけがある」（3 節） | `api/database/migrations/sys/` に置く（全体設計 N2 の既定案（仮置き）に従った。**人の確認が要る**）。**事実の記述と指示が混ざった文**で、`api/database/migrations/sys/` 自体は置き場所の表に載っている（読んだ）。差を 9 節に書き、人の確認を求める |
+| 「テーブルは機能を持つパッケージのマイグレーションに書く。`api/database/migrations/` には Laravel 標準テーブルと `log_action_*` だけがある」（3 節） | `api/database/migrations/sys/` に置く（**決定（人 2026-12-05）**: 食い違いは承知のうえで `api/` 側のまま）。**事実の記述と指示が混ざった文**で、`api/database/migrations/sys/` 自体は置き場所の表に載っている（読んだ）。サーバーの `.claude/database.md` 3 節の側に例外の注記を足すかは、S3 の PR で扱う（この設計の PR では `.claude` を直さない） |
 | sys / trx / log に ENUM を使わない | 守る。`category` は `varchar(32)`、取りうる値はコメントに列挙し、検証は PHP の enum |
 | 整数列は `boolean` 以外 BigInt | `display_order` は BIGINT。`id` は `$table->id()`（BIGINT UNSIGNED AUTO_INCREMENT） |
 | 外部キー制約を張らない | 他テーブルへの参照が無い |
@@ -56,7 +56,7 @@
 
 **主キー**: `id`。一意制約は置かない（同じ `url` を複数の行が指してよい。録画用シーダーの本文の共用に使う。10 節）。
 
-**列名の決め方**（仮置き。N10・N9 の判断。**戻し先**: 全体設計 N10 を直すか、台帳の確認事項に載せる。Nexus 側の作業で、S2 のマージ後に台帳へ）:
+**列名の決め方**（`start_at` / `end_at` は**決定（人 2026-12-05。台帳の確認事項 N10「start_at・end_at」）**。全体設計 N10 の「`published_at` に揃える方向」は、この決定で読み替える。`display_order` の名前は N9 の判断）:
 - 公開開始・公開終了は `start_at` / `end_at`。根拠: `.claude/database.md` の「列名は `*_at`（`start_at` / `end_at`）」と、同じ意味（NULL の `end_at` = 無期限、`end_at` ちょうどは終了後）を持つ `sys_maintenance` の判定（`SysMaintenanceRepository::selectCurrentMaintenance`。`end_at` が NULL または `> now`。読んだ）。overview N10 が「`published_at` に揃える方向」と書いていたが、`sys_agreement.published_at` は「この日時以降に初回ログインした人に出す」意味で終了を持たないため、開始と終了を対にして `start_at` / `end_at` にした。API の項目名も同じ（api.md）
 - `display_order` は mst の `sort_desc`（降順の意図の列。`mst_mailbox_content`）と意味は同じだが、`_desc` は名前から向きが分かりにくいので使わない。向きは列のコメントと api.md に書く
 
@@ -153,6 +153,7 @@ SELECT * FROM sys_information
 - **通さない**。`SysInformationRepository` は `selectWithoutCache()`（`_BaseSysRepository` が提供。`Model::on($this->connection)` のクエリを返し、Redis もメモリのキャッシュも使わない。読んだ）で読み、`queryOrMemory()` は使わない。規約の `SysAgreementRepository::selectRequiredPublishedUntil` が「キャッシュを通さない」で作られているのと同じ（読んだ）。理由: 公開期間・公開終了の変更をすぐ反映する（N8）。
 - 例外的に Redis キャッシュを使う sys の Repository もある（`SysMaintenanceRepository::selectCurrentMaintenance`。キャッシュキーと TTL を持つ）が、お知らせは同じにしない（読んだ）。
 - **login のたびに読む負荷**: 事実の範囲で、1 回の login（と 1 回の `POST /information/list`）につき、`sys_information` への SELECT が 5 回増える（5.2 節）。どれも `category` で絞って `LIMIT 10` で、行数は小さい想定（2.2 節）。プレイヤーごとの読み書きは無く、全員共通の読み取りだけ。**login 全体の負荷への影響は測っていない**（未確認。気になるなら S3 の後に login の所要時間を `scripts`・`.claude/skills/api-latency` で測る。ここでは測らない）。
+- **お知らせの読み取りが失敗しても login は成功する**（決定。人 2026-12-05。api.md 2.2 節 N12）。`HomeUseCase` が例外を捕まえてログに出し、`information_list` を `[]` で返す。`sys_information` のテーブル未作成・列の不整合などでも login は止まらない（代償: 障害に気づきにくい。ログ・監視の前提。api.md 2.2 節）。
 - 上の負荷が問題になったら、キャッシュを足す（TTL 付き。公開期間の反映が TTL 分遅れる）か、5 クエリを 1 クエリにまとめる。今は足さない（仮置き）。
 
 ## 7. シャード方針・排他
@@ -189,13 +190,13 @@ SELECT * FROM sys_information
 | データ移行 | なし（新しいテーブル。空で始まる） |
 | テスト DB | 指紋の変化で自動的に作り直される（`.claude/database.md` 3 節。読んだ） |
 
-### 9.1 `api/` 側に置く理由と、規約との差（N2。人の確認が望ましい）
+### 9.1 `api/` 側に置く理由と、規約との差（N2。決定（人 2026-12-05））
 
-全体設計 N2 は「設計で新しく出たもの（仮置き。人の確認が望ましい）」で、既定案は「`api/` 側に置く」。**人の回答は台帳にまだ無い**。置き場所の細部は S2 の宿題だった。実物を読んで確かめた事実:
+全体設計 N2 は「設計で新しく出たもの（仮置き）」で、既定案は「`api/` 側に置く」だった。**人が `api/` 側のままと決めた（2026-12-05。「N2 は api 側のまま」）**。置き場所の細部は S2 の宿題だった。実物を読んで確かめた事実:
 
 - `sys_agreement` のマイグレーションは `packages/nexus-agreement/database/migrations/sys/`、`sys_maintenance` は `packages/nexus-maintenance/database/migrations/sys/` にある（読んだ）。一方、Model（`SysAgreement`・`SysMaintenance`）と Repository は **`api/app/` に置く**（パッケージは契約と DTO だけを持つ）。パッケージにする理由は「他のタイトルへ持ち出せる汎用実装」（`.claude/architecture.md` 1 節）。
 - パッケージにするには、`api/composer.json` の `repositories` と `require` への追加、`PackageLayerTest` の `LAYERS` への層の記載、`composer.lock` の更新が要る（`.claude/architecture.md` 6 節。読んだ。作業量と影響は**未確認**）。お知らせは Domain を `api/app/Domain/Information/` に置き、他の機能・他のタイトルから使わない小さい機能。
-- `.claude/database.md` 3 節の置き場所の表は `api/database/migrations/sys/` を有効な置き場所として載せ（読んだ）、`AppServiceProvider` もそこを読み込む。ただし、同じ節の「テーブルは機能を持つパッケージのマイグレーションに書く」の一文は、`api/` に置くことと食い違う。**全体設計 N2 の既定案（仮置き）が `api/` 側**なので、これに従った。**人の確認が要る**: 全体設計・台帳の確認事項に N2 を戻し、人が「`api/` 側のまま」か「`packages/nexus-information` に切り出す」かを決める（切り出す場合は S3 の前にこの節を直す）。
+- `.claude/database.md` 3 節の置き場所の表は `api/database/migrations/sys/` を有効な置き場所として載せ（読んだ）、`AppServiceProvider` もそこを読み込む。ただし、同じ節の「テーブルは機能を持つパッケージのマイグレーションに書く」の一文は、`api/` に置くことと食い違う。**この食い違いは、人が `api/` 側のままと決めた（決定。人 2026-12-05）**。サーバーの `.claude/database.md` 3 節に例外の注記（「お知らせのように他から使わない小さい機能は `api/database/migrations/` に置いてよい」など）を足すかは、**S3 の PR で扱う**（この設計の PR では `.claude` を直さない）。
 - 将来、お知らせを他のタイトルへ持ち出す、または platform の部品（`nexus-notification`・`nexus-mailbox` と並べる）にするときは、パッケージへ移す（マイグレーションのファイルを `packages/nexus-information/database/migrations/sys/` へ移す。`migrations` テーブルに記録済みのファイル名が変わらなければ再実行されない、ことは**未確認**）。
 
 ## 10. 録画用シーダーのデータ設計（N6。S3 で作る）
