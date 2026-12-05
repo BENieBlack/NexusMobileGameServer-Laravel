@@ -13,7 +13,7 @@ use App\Models\Sys\SysInformation;
 class ListResponse extends _BaseResponse
 {
     /**
-     * @param  array<int, SysInformation>  $informationList  公開中のお知らせ（表示順に並んだ最大 50 件）
+     * @param  array<int, SysInformation>  $informationList  公開中のお知らせ（表示順に並んだ最大 40 件）
      */
     public function __construct(
         private readonly array $informationList,

@@ -49,7 +49,7 @@ Docker を使わない直接の形は `php artisan db:seed --class='Database\See
 | `RecordingLoginBonusDisabledSeeder` | `daily_login` を無効にする（ログインボーナスなしの画面用） | ログインボーナスなし | 入らない |
 | `RecordingLoginBonusProgressSeeder` | **既存の 1 人のプレイヤー**のログインボーナスの受け取り状況（`trx_login_bonus`・`trx_vip_login_bonus`・`sys_player` の `last_login_at`・`vip_point`）を、番号で選んだシナリオ（1〜8・F2・G）の状態にする。`RECORDING_PLAYER_MY_ID` が無いと何もしない。下の「ログインボーナスのカレンダー」を参照 | ログインボーナスのカレンダー表示（login-bonus-calendar） | 入らない |
 | `RecordingMailboxSeeder` | メールボックス（mailbox）の確認用のメール 9 通。mst（`mst_message`・`mst_message__l10n`・`mst_mailbox`・`mst_mailbox_content`。id は接頭辞 `rec_mail_`）と、**`RECORDING_PLAYER_MY_ID` で指した既存の 1 人**の受信箱（`trx_mailbox`）。種類: 未読・既読・受け取り済み・ロック済み・期限が近い（5 分後）・期限切れ（`is_delete = 0`）・論理削除済み・無期限＋添付なし・`content_quantity` が 1 以外。詳細は下の「メールボックス」 | メールボックス（mailbox。設計 `docs/design/mailbox/db.md` 7 節） | 入らない |
-| `RecordingInformationSeeder` | お知らせ（information）の確認用の行 20 行（`sys_information`。`title` が `[REC]` で始まる）。一覧（`POST /information/list`・login の `information_list`）に出るのは 16 件。公開中・公開前・公開終了・無期限・上限超過（event 12 件）・絶対 URL 1 行を含む。プレイヤーに依存しない（全員共通）。詳細は下の「お知らせ」 | お知らせ（information。設計 `docs/design/information/db.md` 10 節） | 入らない |
+| `RecordingInformationSeeder` | お知らせ（information）の確認用の行 18 行（`sys_information`。`title` が `[REC]` で始まる）。一覧（`POST /information/list`・login の `information_list`）に出るのは 14 件。公開中・公開前・公開終了・無期限・上限超過（event 12 件）・絶対 URL 1 行を含む。プレイヤーに依存しない（全員共通）。詳細は下の「お知らせ」 | お知らせ（information。設計 `docs/design/information/db.md` 10 節） | 入らない |
 | `RecordingInformationAddSeeder` | 「今」公開される 1 行（`[REC] ログイン後に公開するお知らせ`。important・`display_order` 200）を足す。ログイン後に公開されたお知らせが、一覧を開き直すまで反映されないことの確認用（クライアントのケース G）。`RecordingInformationSeeder` の後に、login の後で流す | お知らせのケース G | 入らない |
 | `RecordingMaintenanceOnSeeder` | メンテナンスを有効にする（API が 503 になる） | 8 | 入らない |
 | `RecordingMaintenanceOffSeeder` | 動画用のメンテナンスを解除する | 8（解除して再試行） | 入らない |
@@ -73,7 +73,7 @@ API を止める（メンテナンス）、画面を変える（ログインボ�
 | 12, 13 | 規約が 1 件ある | `make seed-recording` |
 | 15 | 規約が 1 件ある | `make seed-recording` |
 | メールボックス（mailbox。専用の番号は無い） | 受信箱に 9 通（未読・既読・受け取り済み・ロック・期限間近・期限切れ・削除済み・無期限・数量≠1） | `make seed-recording-one SEEDER=RecordingMailboxSeeder RECORDING_PLAYER_MY_ID=<my_id>`（下の「メールボックス」） |
-| お知らせ（information。ケース A〜H はクライアント設計 `docs/design/information/client_design.md` 7-3 節） | 20 行（一覧に出るのは 16 件） | `make seed-recording-one SEEDER=RecordingInformationSeeder`（下の「お知らせ」）。ケース G は続けて `RecordingInformationAddSeeder` |
+| お知らせ（information。ケース A〜H はクライアント設計 `docs/design/information/client_design.md` 7-3 節） | 18 行（一覧に出るのは 14 件） | `make seed-recording-one SEEDER=RecordingInformationSeeder`（下の「お知らせ」）。ケース G は続けて `RecordingInformationAddSeeder` |
 | 規約が複数件（7-2 の表に専用の番号は無い。規約画面の複数件表示の確認用） | 必須規約が 3 件（`rec-required`・`rec-required-2`・`rec-required-3`） | `make seed-recording` → `make seed-recording-one SEEDER=RecordingAgreementMultiSeeder`。1 件に戻すときは `seed-recording-reset` の後に `make seed-recording` |
 | ログインボーナスなし | `daily_login` が無効 | `RecordingLoginBonusDisabledSeeder` |
 | 14 | 未取得の版の配信ファイル（mst の全テーブル）がある。クライアントは同梱の版のまま取りに行く | `make seed-recording`（`RecordingDeploySeeder` を含む） |
@@ -162,7 +162,7 @@ home-player-info の動画（スタミナ最大値と回復間隔のマスター
 
 お知らせは `sys_information`（sys DB。全員共通）に運営が直接登録する運用データで、登録する画面・API が本体に無い。確認・撮影にはこのシーダーが要る。設計は `docs/design/information/db.md` 10 節。プレイヤーに依存しないので `RECORDING_PLAYER_MY_ID` は要らない。login の応答に一覧が載り、ホームの未読バッジが出て他の撮影の画面が変わるので、**既定の `make seed-recording` には入れない**。
 
-1. 流す（何度流しても同じ 20 行・同じ `id`。`id` を保つのは、端末の既読が `id` を鍵にするため）:
+1. 流す（何度流しても同じ 18 行・同じ `id`。`id` を保つのは、端末の既読が `id` を鍵にするため）:
    ```
    make seed-recording-one SEEDER=RecordingInformationSeeder
    ```
@@ -177,10 +177,8 @@ home-player-info の動画（スタミナ最大値と回復間隔のマスター
 | 重要なお知らせ 1（長い本文） | important | 100 | 無期限 | **サンプル 2（長い本文）** | 出る（1 番目） |
 | 重要なお知らせ 2 | important | 50 | 〜2099-01-01 | サンプル 1 | 出る |
 | 重要なお知らせ（公開前） | important | 0 | 2099-01-01〜 | サンプル 1 | 出ない（公開前） |
-| ガチャのお知らせ（公開終了） | gacha | 0 | 2020-01-01〜2020-01-02 | サンプル 1 | 出ない（公開終了） |
+| メンテナンスのお知らせ（公開終了） | maintenance | 0 | 2020-01-01〜2020-01-02 | サンプル 1 | 出ない（公開終了） |
 | イベント 01〜12 | event | 12〜1（01 が 12、12 が 1） | 無期限 | サンプル 1 | **01〜10 が出る。11・12 は出ない**（行は残る） |
-| ガチャのお知らせ 1 | gacha | 50（start_at 2025-01-01） | 〜2099-01-01 | サンプル 3（リンク） | 出る |
-| ガチャのお知らせ 2 | gacha | 50（start_at 2024-06-01） | 〜2099-01-01 | サンプル 1 | 出る |
 | メンテナンスのお知らせ | maintenance | 10（start_at 2025-06-01） | 無期限 | **絶対 URL**（下） | 出る |
 | 不具合のお詫び | bug | 3 | 無期限 | サンプル 3（リンク） | 出る |
 | ログイン後に公開するお知らせ（`RecordingInformationAddSeeder`） | important | 200 | 今から無期限 | サンプル 1 | 流した後に出る（先頭） |
@@ -193,16 +191,16 @@ home-player-info の動画（スタミナ最大値と回復間隔のマスター
   | 2（長い本文） | `/information/rec-sample-information-2.html` | 段落が 15 個。**スクロールの確認用（長い本文の行は「重要なお知らせ 1」だけ）** |
   | 3（リンク） | `/information/rec-sample-information-3.html` | リンク（`a`）・区切り線（`hr`）・改行（`br`） |
 
-- **絶対 URL の行**（「メンテナンスのお知らせ」だけ）: `http://rec-sample.invalid/information/maintenance.html`。`.invalid` は予約済みで**名前解決が確実に失敗する**ので、本文の取得は必ず（即時に）失敗する。クライアントの「取得に失敗したら既読にしない」確認（F8）に使う。実在するホスト（`example.com` など）にしない
+- **絶対 URL の行**（「メンテナンスのお知らせ」の公開中の行だけ）: `http://rec-sample.invalid/information/maintenance.html`。`.invalid` は予約済みで**名前解決が確実に失敗する**ので、本文の取得は必ず（即時に）失敗する。クライアントの「取得に失敗したら既読にしない」確認（F8）に使う。実在するホスト（`example.com` など）にしない
 - **event 12 件のうち一覧に入る番号**: `display_order` は通し番号 01 が 12、02 が 11、…、12 が 1。上位 10 件 = **01〜10** が出る。**11（`display_order` 2）・12（同 1）は出ない**
-- **一覧（login の `information_list`・`POST /information/list`）の全体の並び**（16 件。`display_order` 降順 → `start_at` 降順 → `id` 降順）: 重要 1（100）→ ガチャ 1（50・2025-01-01）→ ガチャ 2（50・2024-06-01）→ 重要 2（50・2020-01-01）→ イベント 01（12）→ イベント 02（11）→ メンテナンス（10・2025-06-01）→ イベント 03（10）→ イベント 04〜09（9〜4）→ 不具合（3・id が大きい）→ イベント 10（3）。カテゴリをまたぐ同点（ガチャ 1・2 と重要 2 が 50、メンテナンスとイベント 03 が 10、不具合とイベント 10 が 3）を含む。テストが同じ順を固定している（`RecordingInformationTest`）
+- **一覧（login の `information_list`・`POST /information/list`）の全体の並び**（14 件。`display_order` 降順 → `start_at` 降順 → `id` 降順）: 重要 1（100）→ 重要 2（50）→ イベント 01（12）→ イベント 02（11）→ メンテナンス（10・2025-06-01）→ イベント 03（10）→ イベント 04〜09（9〜4）→ 不具合（3・id が大きい）→ イベント 10（3）。カテゴリをまたぐ同点（メンテナンスとイベント 03 が 10、不具合とイベント 10 が 3）を含む。テストが同じ順を固定している（`RecordingInformationTest`）
 - 冪等のマーカー: `title` が `[REC]` で始まる行を、`title` をキーに `updateOrInsert`
 - 運営の行が既にあると、それも一覧に出る（`[REC]` の付かない行は消さない・変えない）。撮影前に `sys_information` に他の公開中の行が無いことを確かめる
 - 本番では動かない（環境ガード。`local`・`testing` 以外は例外）。録画用の行（`[REC]`）を本番に入れない
 
 ### 運営がお知らせを手で登録するとき（SQL の例。運用の資料）
 
-`category` の有効な値は `important`・`event`・`gacha`・`maintenance`・`bug`（綴りの誤りの行は一覧に**出ない**。エラーにもならない）。**日時は UTC で入れる**（日本時間で入れると 9 時間ずれる）。`end_at` が NULL は無期限、`end_at` ちょうどの時刻から非公開。一度払い出した `id` は再利用しない（端末の既読の鍵）。取り下げるときは行を消さず `end_at` を過去にする。
+`category` の有効な値は `important`・`event`・`maintenance`・`bug`（綴りの誤り。過去に廃止した `gacha` も同じで出ないの行は一覧に**出ない**。エラーにもならない）。**日時は UTC で入れる**（日本時間で入れると 9 時間ずれる）。`end_at` が NULL は無期限、`end_at` ちょうどの時刻から非公開。一度払い出した `id` は再利用しない（端末の既読の鍵）。取り下げるときは行を消さず `end_at` を過去にする。
 
 ```sql
 INSERT INTO sys_information (title, category, url, display_order, start_at, end_at)
@@ -251,7 +249,7 @@ VALUES ('メンテナンスのお知らせ', 'maintenance', 'https://cdn.example
 | `sys_maintenance` | `title` が `[REC]` で始まる |
 | `sys_deploy` / `sys_deploy_master` / `sys_deploy_asset` | 目印は付けず、`deploy_key = 7777777777`（build の行に `[REC]` は付かない）で引く。`sys_deploy_master_table` はその master を指す行。成果物は `7777777777_*` のディレクトリ |
 | `mst_message` / `mst_message__l10n` / `mst_mailbox` / `mst_mailbox_content` / `trx_mailbox` | `id`（`trx_mailbox` は `mst_mailbox_id`、`mst_mailbox_content` は `mst_mailbox_id`、`mst_message__l10n` は `mst_message_id`）が `rec_mail_` で始まる。`trx_mailbox` は `RECORDING_PLAYER_MY_ID` で指した 1 人のシャードにだけ入り、Reset は全シャードから消す |
-| `sys_information` | `title` が `[REC]` で始まる（`RecordingInformationSeeder` の 20 行と `RecordingInformationAddSeeder` の 1 行。`sys_maintenance` の `[REC]` とは別のテーブル）。Reset は `title LIKE '[REC]%'` で消す |
+| `sys_information` | `title` が `[REC]` で始まる（`RecordingInformationSeeder` の 18 行と `RecordingInformationAddSeeder` の 1 行。`sys_maintenance` の `[REC]` とは別のテーブル）。Reset は `title LIKE '[REC]%'` で消す |
 | `mst_login_bonus` | 目印なし。`daily_login` の有効フラグだけを切り替える（行は消さない） |
 | `trx_login_bonus` / `trx_vip_login_bonus` / `sys_player` | 目印なし。`RecordingLoginBonusProgressSeeder` が、`RECORDING_PLAYER_MY_ID` で指した 1 人の行だけを書き換える（消さない・他のプレイヤーは触らない） |
 

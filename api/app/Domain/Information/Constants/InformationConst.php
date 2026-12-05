@@ -9,6 +9,6 @@ namespace App\Domain\Information\Constants;
  */
 class InformationConst
 {
-    /** 1 カテゴリあたりの一覧の最大件数（全体は カテゴリ数 × この値 = 最大 50 件） */
+    /** 1 カテゴリあたりの一覧の最大件数（全体は カテゴリ数 × この値 = 最大 40 件） */
     public const LIST_LIMIT_PER_CATEGORY = 10;
 }

@@ -64,7 +64,7 @@ class InformationListEndpointTest extends TestCase
     #[Test]
     public function カテゴリごとに上位10件だけ出て_他のカテゴリに影響しない(): void
     {
-        // 5 カテゴリすべてに公開中を 12 件ずつ入れる。display_order は 12〜1（01 が最も高い）
+        // 4 カテゴリすべてに公開中を 12 件ずつ入れる。display_order は 12〜1（01 が最も高い）
         foreach (InformationCategory::cases() as $category) {
             for ($i = 1; $i <= 12; $i++) {
                 $this->insertInformation(sprintf('%s %02d', $category->value, $i), $category, 13 - $i);
@@ -76,7 +76,7 @@ class InformationListEndpointTest extends TestCase
 
         $list = $this->listInformation();
 
-        $this->assertCount(50, $list);
+        $this->assertCount(40, $list);
         foreach (InformationCategory::cases() as $category) {
             $inCategory = array_values(array_filter($list, fn (array $row) => $row['category'] === $category->value));
             $this->assertCount(10, $inCategory, $category->value.' は最大 10 件');
@@ -104,10 +104,10 @@ class InformationListEndpointTest extends TestCase
     public function 並びはdisplay_order降順_start_at降順_id降順で_カテゴリをまたいで並べ直す(): void
     {
         $a = $this->insertInformation('A order10 古い', InformationCategory::EVENT, 10, '2026-01-01 00:00:00');
-        $b = $this->insertInformation('B order10 新しい', InformationCategory::GACHA, 10, '2026-06-01 00:00:00');
+        $b = $this->insertInformation('B order10 新しい', InformationCategory::MAINTENANCE, 10, '2026-06-01 00:00:00');
         $c = $this->insertInformation('C order10 同時刻 id小', InformationCategory::BUG, 10, '2026-03-01 00:00:00');
         $d = $this->insertInformation('D order10 同時刻 id大', InformationCategory::BUG, 10, '2026-03-01 00:00:00');
-        $this->insertInformation('E order99', InformationCategory::MAINTENANCE, 99);
+        $this->insertInformation('E order99', InformationCategory::IMPORTANT, 99);
         $this->insertInformation('F order-1 負の値', InformationCategory::IMPORTANT, -1);
         $this->assertLessThan($d, $c);
         $this->assertGreaterThan($a, $b);
@@ -124,6 +124,17 @@ class InformationListEndpointTest extends TestCase
         $this->insertInformation('綴りの誤り', 'importnat');
         $this->insertInformation('正しい', InformationCategory::IMPORTANT);
 
+        $this->assertSame(['正しい'], $this->titles($this->listInformation()));
+    }
+
+    #[Test]
+    public function 廃止したgachaカテゴリで入った過去の行は出ない(): void
+    {
+        // 廃止前に gacha で登録された行が DB に残っていても、enum にないので一覧に出ない（エラーにもならない）
+        $this->insertInformation('過去のガチャ', 'gacha', 999);
+        $this->insertInformation('正しい', InformationCategory::EVENT);
+
+        $this->assertNull(InformationCategory::tryFrom('gacha'));
         $this->assertSame(['正しい'], $this->titles($this->listInformation()));
     }
 
