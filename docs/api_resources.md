@@ -44,7 +44,7 @@
 認証後の API は参照専用でも POST にする。GET は認証不要の公開エンドポイントだけ（`.claude/api.md`「ルーティング」）。
 
 プレイヤーの7テーブルの現在値は、`auth/login` だけが返す。`player/me` は `my_id` と `name` のみ。
-`login_bonus/list`（POST。DB へ書かず `updated_resources` を返さない。カレンダーの状態だけ返す）、`mailbox/list`、`mission/list`、`trade/list`、`album/list`、`friend/list`、`guild/*`、`chat/*`、`notification/list`、`reward_track/summary` などの一覧系は、7テーブルを返さない。
+`login_bonus/list`（POST。DB へ書かず `updated_resources` を返さない。カレンダーの状態だけ返す）、`information/list`（POST。運営のお知らせの一覧 `information_list` だけを返す。冪等キーは付けない。`auth/login` の応答にも同じ `information_list` が載るが、7 テーブルの契約には含まれない。設計は `docs/design/information/api.md`）、`mailbox/list`、`mission/list`、`trade/list`、`album/list`、`friend/list`、`guild/*`、`chat/*`、`notification/list`、`reward_track/summary` などの一覧系は、7テーブルを返さない。
 
 ## 新しい書き込み API を作るとき
 

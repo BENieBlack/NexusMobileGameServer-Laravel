@@ -9,6 +9,7 @@ use App\Models\Shard\TrxItem;
 use App\Models\Shard\TrxStamina;
 use App\Models\Shard\TrxUnit;
 use App\Models\Shard\TrxWallet;
+use App\Models\Sys\SysInformation;
 use App\Models\Sys\SysPlayer;
 use Nexus\Core\Resource\DataTransferObjects\Resource;
 
@@ -31,6 +32,7 @@ class HomeResponse extends _BaseResponse
      * @param  array<int, \Nexus\Core\Resource\DataTransferObjects\Resource>  $loginBonusContents  ログインボーナス内容
      * @param  string|null  $normalBonusId  通常ログインボーナスの ID（マスターが無ければ null。段ごと null になる）
      * @param  string|null  $vipBonusId  今のレベルの VIP ログインボーナスの ID（無ければ null）
+     * @param  array<int, SysInformation>  $informationList  公開中のお知らせ（表示順。読み取りに失敗したときは空）
      */
     public function __construct(
         public readonly SysPlayer $sysPlayer,
@@ -51,6 +53,7 @@ class HomeResponse extends _BaseResponse
         public readonly bool $isVipGrantedToday,
         public readonly bool $isVipGrantedNow,
         public readonly bool $canVipReReceive,
+        public readonly array $informationList,
     ) {}
 
     /**
@@ -91,6 +94,11 @@ class HomeResponse extends _BaseResponse
             // カレンダー用の 2 キー。常に出し、マスターが無い段は null。整形は 3 つの API で共通の部品が行う
             'login_bonus_calendar' => $this->normalStage(),
             'vip_login_bonus_calendar' => $this->vipStage(),
+            // 運営のお知らせ（7 テーブルの updated_resources の対象ではない）。0 件は []。形は POST /information/list と同じ
+            'information_list' => array_values(array_map(
+                fn (SysInformation $information) => $information->toResponseArray(),
+                $this->informationList
+            )),
         ];
     }
 

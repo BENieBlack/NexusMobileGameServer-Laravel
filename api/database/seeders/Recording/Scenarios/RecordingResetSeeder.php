@@ -20,7 +20,9 @@ use Nexus\Core\Utilities\ClockUtility;
  * 5. 録画用のメール（接頭辞 `rec_mail_`。RecordingMailboxSeeder）を削除する。mst（mst_message・mst_message__l10n・
  *    mst_mailbox・mst_mailbox_content。`mst` 接続の既定 DB）と、全シャードの trx_mailbox の両方。受け取りで付与されたもの
  *    （trx_wallet など）は戻らない
- * 6. メンテナンス・デプロイのキャッシュを消す（即時に反映するため）
+ * 6. 録画用のお知らせ（sys_information。title が `[REC]` で始まる。RecordingInformationSeeder・RecordingInformationAddSeeder）を削除する。
+ *    お知らせは一覧の読み取りにキャッシュを通さないので、消した直後に反映される
+ * 7. メンテナンス・デプロイのキャッシュを消す（即時に反映するため）
  *
  * 使うケース（client_design.md 7節）: 「規約なし」を撮り直す前（1・2）、撮影の終わり。
  *
@@ -44,6 +46,10 @@ class RecordingResetSeeder extends RecordingScenarioSeeder
 
         $sys->table('sys_maintenance')
             ->where('title', 'like', self::MAINTENANCE_TITLE_PREFIX.'%')
+            ->delete();
+
+        $sys->table('sys_information')
+            ->where('title', 'like', self::INFORMATION_TITLE_PREFIX.'%')
             ->delete();
 
         $deletedDeployIds = $this->deleteRecordingDeploys();

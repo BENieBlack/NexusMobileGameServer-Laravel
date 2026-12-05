@@ -31,6 +31,9 @@ abstract class RecordingScenarioSeeder extends Seeder
     /** 動画用のメンテナンス（sys_maintenance）は title がこの接頭辞で始まる */
     public const MAINTENANCE_TITLE_PREFIX = '[REC]';
 
+    /** 動画用のお知らせ（sys_information）は title がこの接頭辞で始まる */
+    public const INFORMATION_TITLE_PREFIX = '[REC]';
+
     /** 動画用に有効・無効を切り替える通常ログインボーナスの ID（mst_login_bonus.id） */
     public const DAILY_LOGIN_BONUS_ID = 'daily_login';
 
