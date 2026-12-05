@@ -14,7 +14,7 @@
 | 追加するテーブル | `sys_information`（sys DB・接続 `sys`）1 つだけ。mst・trx・log のテーブルは足さない |
 | 名前 | `sys_information`（N1 の仮名のまま確定）。`sys_agreement` は流用しない（列の意味が違う。overview 4.1 節） |
 | カラム | `id`・`title`・`category`・`url`・`display_order`・`start_at`・`end_at`（null = 無期限）・`created_at`・`updated_at`（2 節） |
-| category | 列は `varchar(32)`・NOT NULL。値は PHP の enum `App\Domain\Information\Constants\InformationCategory`（`important` / `event` / `gacha` / `maintenance` / `bug`）。**DB の ENUM 型は使わない**（sys の規約。3 節） |
+| category | 列は `varchar(32)`・NOT NULL。値は PHP の enum `App\Domain\Information\Constants\InformationCategory`（`important` / `event` / `maintenance` / `bug`）。**DB の ENUM 型は使わない**（sys の規約。3 節） |
 | 索引 | `idx_category_display_order (category, display_order, start_at)`（カテゴリごとに並べて上位 10 件を取る形に合わせる。2.2 節） |
 | 公開判定 | `start_at <= 現在 AND (end_at IS NULL OR end_at > 現在)`。現在は リクエスト時刻 `ApiSession::getNow()` を `Y-m-d H:i:s` にした文字列（UTC。サーバーの CLAUDE.md の規約）。DB の日時は UTC で入れる（4 節） |
 | 上限 | カテゴリごとに 10 件。**定数**（N13 の既定案どおり。`InformationConst::LIST_LIMIT_PER_CATEGORY`）。取り方は「カテゴリごとのクエリ」（5 節） |
@@ -46,7 +46,7 @@
 | --- | --- | --- | --- | --- |
 | id | bigint unsigned（AUTO_INCREMENT） | 不可 | - | 主キー。API の `sys_information_id`。端末の既読の鍵になる（クライアントが ID を保存する）ので、**一度払い出した ID は再利用しない**（行を消して同じ ID を入れ直さない） |
 | title | varchar(255) | 不可 | - | 一覧に出すタイトル。日本語のみ（言語ごとの出し分けは対象外） |
-| category | varchar(32) | 不可 | - | カテゴリ（`important`・`event`・`gacha`・`maintenance`・`bug`）。コメントに値を列挙する |
+| category | varchar(32) | 不可 | - | カテゴリ（`important`・`event`・`maintenance`・`bug`）。コメントに値を列挙する |
 | url | varchar(500) | 不可 | - | 本文（HTML）の場所。`/` で始まる相対パス（例 `/information/2026-12-05-maintenance.html`）か、絶対 URL（`http://`・`https://`）。長さは `sys_agreement.url` と同じ |
 | display_order | bigint | 不可 | 0 | 表示順。**大きいほど先**（降順。Q6）。0 は既定。負の値も許す（符号付き） |
 | start_at | datetime | 不可 | - | 公開開始（この日時以降に公開）。UTC |
@@ -90,7 +90,7 @@ erDiagram
     sys_information {
         bigint_unsigned id PK "AUTO_INCREMENT。API の sys_information_id。端末の既読の鍵"
         varchar_255 title "一覧のタイトル"
-        varchar_32 category "important/event/gacha/maintenance/bug。ENUM 型ではない"
+        varchar_32 category "important/event/maintenance/bug。ENUM 型ではない"
         varchar_500 url "本文の場所。相対パス or 絶対 URL"
         bigint display_order "大きいほど先。既定 0"
         datetime start_at "公開開始（UTC）"
@@ -116,11 +116,11 @@ erDiagram
 
 `docker-compose.yml` の DB コンテナは `image: mysql:26.7`（sys は `db-system`。読んだ）。**ウィンドウ関数（`ROW_NUMBER() OVER (PARTITION BY …)`）は MySQL 8.0 以降の機能**だが、実際に使っている MySQL のバージョンは `docker-compose.yml` のタグ以上のことを確かめていない（**未確認**。S3 で `SELECT VERSION()` を確かめる）。TiDB モード（`DB_IS_TIDB=true`。`.claude/database.md` 1 節）では trx/log の主キーだけが変わり、sys は同じ（読んだ）が、本番の TiDB のバージョンは設計に書かれていない。
 
-**ウィンドウ関数は使わない**。理由: 5 カテゴリ × 10 件と件数が少なく、不要なため（Eloquent の `limit` で書けて、`NoFullTableSelectOnSysTest` にも触れない）。バージョンの未確認は理由にしない。
+**ウィンドウ関数は使わない**。理由: 4 カテゴリ × 10 件と件数が少なく、不要なため（Eloquent の `limit` で書けて、`NoFullTableSelectOnSysTest` にも触れない）。バージョンの未確認は理由にしない。
 
 ### 5.2 方式: カテゴリごとのクエリ（採用）
 
-`InformationCategory::cases()` の 5 つそれぞれについて、次の形で 1 クエリずつ読む（計 5 クエリ。**1 回の login / list で 5 回の SELECT**）。
+`InformationCategory::cases()` の 4 つそれぞれについて、次の形で 1 クエリずつ読む（計 4 クエリ。**1 回の login / list で 4 回の SELECT**）。
 
 ```sql
 SELECT * FROM sys_information
@@ -141,20 +141,20 @@ SELECT * FROM sys_information
 | 方式 | 採らない理由 |
 | --- | --- |
 | 公開中の全行を 1 回で読み、PHP でカテゴリごとの上位 10 件を取る | 公開中が数百行になりうる行を毎回読む。sys の全件取得を避ける規約の趣旨（`selectWithoutCache()` に条件と件数の上限を付ける）に合わない |
-| ウィンドウ関数（`ROW_NUMBER() OVER (PARTITION BY category …)`）で 1 クエリ | 5 カテゴリ × 10 件では不要（効果が小さい） |
-| `UNION ALL`（5 つの SELECT を 1 往復にまとめる） | 件数が少ないので往復を減らす効果が小さく、組み立てが複雑になる。性能が問題になったら検討（実測はしていない） |
+| ウィンドウ関数（`ROW_NUMBER() OVER (PARTITION BY category …)`）で 1 クエリ | 4 カテゴリ × 10 件では不要（効果が小さい） |
+| `UNION ALL`（4 つの SELECT を 1 往復にまとめる） | 件数が少ないので往復を減らす効果が小さく、組み立てが複雑になる。性能が問題になったら検討（実測はしていない） |
 
 ### 5.4 全体の並び
 
-5 つのクエリの結果（最大 50 件）を 1 つに集め、**PHP で全体を `display_order` 降順 → `start_at` 降順 → `id` 降順に並べ直して返す**（仮置き。api.md 4 節）。クライアントはサーバーの順のまま出し、カテゴリで絞るときもその順を保つ（カテゴリ内の並びは Q6 と一致する）。
+4 つのクエリの結果（最大 40 件）を 1 つに集め、**PHP で全体を `display_order` 降順 → `start_at` 降順 → `id` 降順に並べ直して返す**（仮置き。api.md 4 節）。クライアントはサーバーの順のまま出し、カテゴリで絞るときもその順を保つ（カテゴリ内の並びは Q6 と一致する）。
 
 ## 6. キャッシュ（N8）
 
 - **通さない**。`SysInformationRepository` は `selectWithoutCache()`（`_BaseSysRepository` が提供。`Model::on($this->connection)` のクエリを返し、Redis もメモリのキャッシュも使わない。読んだ）で読み、`queryOrMemory()` は使わない。規約の `SysAgreementRepository::selectRequiredPublishedUntil` が「キャッシュを通さない」で作られているのと同じ（読んだ）。理由: 公開期間・公開終了の変更をすぐ反映する（N8）。
 - 例外的に Redis キャッシュを使う sys の Repository もある（`SysMaintenanceRepository::selectCurrentMaintenance`。キャッシュキーと TTL を持つ）が、お知らせは同じにしない（読んだ）。
-- **login のたびに読む負荷**: 事実の範囲で、1 回の login（と 1 回の `POST /information/list`）につき、`sys_information` への SELECT が 5 回増える（5.2 節）。どれも `category` で絞って `LIMIT 10` で、行数は小さい想定（2.2 節）。プレイヤーごとの読み書きは無く、全員共通の読み取りだけ。**login 全体の負荷への影響は測っていない**（未確認。気になるなら S3 の後に login の所要時間を `scripts`・`.claude/skills/api-latency` で測る。ここでは測らない）。
+- **login のたびに読む負荷**: 事実の範囲で、1 回の login（と 1 回の `POST /information/list`）につき、`sys_information` への SELECT が 4 回増える（5.2 節）。どれも `category` で絞って `LIMIT 10` で、行数は小さい想定（2.2 節）。プレイヤーごとの読み書きは無く、全員共通の読み取りだけ。**login 全体の負荷への影響は測っていない**（未確認。気になるなら S3 の後に login の所要時間を `scripts`・`.claude/skills/api-latency` で測る。ここでは測らない）。
 - **お知らせの読み取りが失敗しても login は成功する**（決定。人 2026-12-05。api.md 2.2 節 N12）。`HomeUseCase` が例外を捕まえてログに出し、`information_list` を `[]` で返す。`sys_information` のテーブル未作成・列の不整合などでも login は止まらない（代償: 障害に気づきにくい。ログ・監視の前提。api.md 2.2 節）。
-- 上の負荷が問題になったら、キャッシュを足す（TTL 付き。公開期間の反映が TTL 分遅れる）か、5 クエリを 1 クエリにまとめる。今は足さない（仮置き）。
+- 上の負荷が問題になったら、キャッシュを足す（TTL 付き。公開期間の反映が TTL 分遅れる）か、4 クエリを 1 クエリにまとめる。今は足さない（仮置き）。
 
 ## 7. シャード方針・排他
 
@@ -172,11 +172,11 @@ SELECT * FROM sys_information
 | --- | --- | --- |
 | `important` | `IMPORTANT` | 重要 |
 | `event` | `EVENT` | イベント |
-| `gacha` | `GACHA` | ガチャ |
 | `maintenance` | `MAINTENANCE` | メンテナンス |
 | `bug` | `BUG` | 不具合 |
 
-- 値の決め方（仮置き。Q3 は「内部の値と表示ラベルは S2 で決める」）: DB に入る文字列は**スネークケースの英語**（`.claude/database.md` 5 節「値のケースと ENUM」）。「不具合」は `bug`（`trouble`・`issue` などの案から、短く、運営の「不具合のお詫び」に近い語を選んだ）。enum の case の並び（`important`・`event`・`gacha`・`maintenance`・`bug`）は要件の並びと同じで、5.2 節のクエリの順になる（応答の最終的な並びには影響しない。5.4 節）。
+- 値の決め方（仮置き。Q3 は「内部の値と表示ラベルは S2 で決める」）: DB に入る文字列は**スネークケースの英語**（`.claude/database.md` 5 節「値のケースと ENUM」）。「不具合」は `bug`（`trouble`・`issue` などの案から、短く、運営の「不具合のお詫び」に近い語を選んだ）。enum の case の並び（`important`・`event`・`maintenance`・`bug`）は要件の並びと同じで、5.2 節のクエリの順になる（応答の最終的な並びには影響しない。5.4 節）。
+- 廃止したカテゴリ: `gacha` は廃止した（人の指示、2026-12-05）。過去に `gacha` で入った行が DB に残っていても、enum にない値なので一覧に出ない（2.1 節。エラーにもならない）。`category` 列のコメントの文言は、既に流したマイグレーションと合わせるためには直さず、新しいマイグレーションも足さない（スキーマは変わらない）が、ファイルのコメントだけは現在の 4 つに直してある
 - 未知のコード（将来サーバーが足したカテゴリを古いクライアントが受け取る）は、クライアントが汎用ラベルにして落ちない（overview 2 節）。サーバーはカテゴリを足したときに、クライアントを先に直す必要は無い。
 
 ## 9. マイグレーション方針（N2）
@@ -215,14 +215,13 @@ SELECT * FROM sys_information
 | --- | --- | --- | --- |
 | 公開中・`important` | 2 | `start_at` = 2020-01-01、`end_at` = NULL（無期限の 1 件を含む）。`display_order` は 100・50 | 出る |
 | 公開前 | 1 | `important`。`start_at` = 2099-01-01 | 出ない |
-| 公開終了 | 1 | `gacha`。`start_at` = 2020-01-01、`end_at` = 2020-01-02 | 出ない |
+| 公開終了 | 1 | `maintenance`。`start_at` = 2020-01-01、`end_at` = 2020-01-02 | 出ない |
 | **上限超過** | 12 | `event`。公開中（`end_at` = NULL）。`display_order` を 12・11・…・1 に振る（1 が最も低い）。タイトルに通し番号（`[REC] イベント 01`〜`12`） | 上位 10 件（`display_order` 12〜3）だけ出る。11 件目・12 件目（`display_order` 2・1）は出ない（行は残る） |
-| 公開中・`gacha` | 2 | `end_at` は遠い未来（2099-01-01）。うち 1 件は `display_order` が同じで `start_at` が異なる（同点の並びの確認） | 出る |
-| 公開中・`maintenance` | 1 | `end_at` = NULL | 出る |
+| 公開中・`maintenance` | 1 | `end_at` = NULL。`display_order` は 10 で、`event` の 03 と同点（`start_at` が新しい方が先） | 出る |
 | 公開中・`bug` | 1 | `end_at` = NULL | 出る |
 
-- 合計 20 行（出る行: important 2 + event 10 + gacha 2 + maintenance 1 + bug 1 = **16 件**）。5 カテゴリすべてが出る。「0 件のカテゴリ」は作らない（全体 0 件の空表示は、`seed-recording-reset` の後で撮る）。
-- 全体の並び（5.4 節）の確認のため、`display_order` はカテゴリをまたいで重なる値を含める（例: `important` 100・`event` 12〜3・`gacha` 50 と 50 …）。S3 で、期待する全体の順を表にしてテストに書く。
+- 合計 18 行（出る行: important 2 + event 10 + maintenance 1 + bug 1 = **14 件**）。4 カテゴリすべてが出る。「0 件のカテゴリ」は作らない（全体 0 件の空表示は、`seed-recording-reset` の後で撮る）。
+- 全体の並び（5.4 節）の確認のため、`display_order` はカテゴリをまたいで重なる値を含める（例: `important` 100・50、`event` 12〜3、`maintenance` 10 が `event` 03 と同点、`bug` 3 が `event` 10 と同点）。S3 で、期待する全体の順を表にしてテストに書く。
 - `url`: 本文は 3 種類の HTML を共用する（行ごとにファイルを作らない）。すべて**相対パス**。うち **1 行（`maintenance`）だけ絶対 URL** にして、クライアントの URL の解決（絶対 URL はそのまま）を動画で確かめられるようにする。ただし開発環境から外部に届かないので、その行は取得に失敗する（F8 のエラーの確認に使える）。
 - 本文の置き場所: `api/public/information/`（git 管理）。ファイル名は `rec-sample-*.html`（規約の `rec-sample-*.html` と同じ接頭辞。英数字・`.`・`-` だけ。例: `rec-sample-information-1.html`〜`-3.html`）。
 - 本文のサンプル HTML: 許可タグ（`h1`〜`h3`・`p`・`ul`・`ol`・`li`・`strong`・`em`・`a`・`br`・`hr`。`docs/terms_html.md`）だけで書き、冒頭に「これは開発・動作確認用のサンプルです」と明記する。3 種類の内容: ① 見出し・段落・リスト・太字（標準）、② 長めの本文（スクロールの確認。段落を十数個）、③ リンク（`a`）と `hr`・`br` を含む。`<meta charset="utf-8">` は必須（規約と同じ）。

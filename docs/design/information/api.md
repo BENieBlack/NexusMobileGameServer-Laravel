@@ -14,7 +14,7 @@
 | 新しい API | `POST /api/information/list`（Post 項目なし）。認証必須。応答は `information_list` |
 | login の応答 | 既存の応答に **トップレベルのキー `information_list` を 1 つ足す**（`vip_login_bonus_calendar` の次）。項目は `POST /information/list` と同じ。0 件は `[]`。入力は足さない |
 | 項目（1 件） | `sys_information_id`・`title`・`category`・`url`・`display_order`・`start_at`・`end_at`（null = 無期限）。**本文は含めない**（3 節） |
-| 件数・並び | カテゴリごとに 10 件まで（最大 50 件）。応答全体は `display_order` 降順 → `start_at` 降順 → `id` 降順（4 節。仮置き） |
+| 件数・並び | カテゴリごとに 10 件まで（最大 40 件）。応答全体は `display_order` 降順 → `start_at` 降順 → `id` 降順（4 節。仮置き） |
 | 冪等 | `list` に冪等キーは付けない（**付けてはいけない**。2 節）。login は既存どおり（クライアントは毎回付ける。応答ごと 24 時間保存される） |
 | 排他 | `player.lock` を通る（読み取りでも。直列化・409 の可能性。2 節） |
 | 業務エラー | **無し**（0 件は空の配列。`GameErrorCode` を足さない）。共通エラー（401・409・503）のみ |
@@ -73,14 +73,14 @@
 | --- | --- | --- | --- |
 | sys_information_id | int | 不可 | `sys_information.id`。端末の既読の鍵。`ResponseKeyNamingTest` の規約（ID のキーはテーブル名まで特定する。`sys_agreement_id` と同じ） |
 | title | string | 不可 | 一覧のタイトル（日本語のみ） |
-| category | string | 不可 | `important` / `event` / `gacha` / `maintenance` / `bug`。ラベルは返さない（クライアントが固定文字で出す。db.md 8 節の対応表）。未知の値をクライアントは汎用ラベルにする |
+| category | string | 不可 | `important` / `event` / `maintenance` / `bug`。ラベルは返さない（クライアントが固定文字で出す。db.md 8 節の対応表）。未知の値をクライアントは汎用ラベルにする |
 | url | string | 不可 | 本文の場所。`/` で始まる相対パス、または `http://`・`https://` の絶対 URL。クライアントが解決して認証なしで GET する（F3） |
 | display_order | int | 不可 | 表示順の値（大きいほど先）。クライアントは並べ替えには使わない（サーバーの順のまま。値は参考） |
 | start_at | string | 不可 | 公開開始（`Y-m-d H:i:s`・UTC）。画面の「公開日」に使う |
 | end_at | string | **可** | 公開終了（`Y-m-d H:i:s`・UTC）。null = 無期限 |
 
 - **本文は含めない**（F2）。`created_at`・`updated_at` も返さない。
-- `category` の enum にない値の行は、そもそも一覧に出ない（db.md 2.1 節）ので、応答の `category` は常に 5 つのどれか。
+- `category` の enum にない値の行は、そもそも一覧に出ない（db.md 2.1 節）ので、応答の `category` は常に 4 つのどれか。
 - 項目名は `start_at` / `end_at`（db.md 2.1 節の判断。overview N10 が「`published_at` に揃える方向」とした点との差。**決定（人 2026-12-05。台帳の確認事項 N10「start_at・end_at」）**。全体設計 N10 の「`published_at` に揃える方向」は、この決定で読み替える）。
 - 配列のキーは `_list` で終える（`ResponseKeyNamingTest`。`information_list`）。
 
@@ -95,7 +95,7 @@
 ### 4.2 処理
 
 1. 現在時刻（リクエスト時刻）を決める
-2. カテゴリごとに公開中の上位 10 件を読む（5 クエリ。db.md 5 節）
+2. カテゴリごとに公開中の上位 10 件を読む（4 クエリ。db.md 5 節）
 3. 全件（最大 50）を集め、PHP で `display_order` 降順 → `start_at` 降順 → `id` 降順に並べる
 4. `information_list` として返す
 
@@ -107,7 +107,7 @@
 
 | 項目 | 型 | null | 説明 |
 | --- | --- | --- | --- |
-| information_list | array of object | 不可（0 件は `[]`） | 3 節の項目。最大 50 件。0 件は**空の配列** `[]`（PHP の空配列。mailbox の `unread_counts` のような「0 件のときだけ `[]` になるオブジェクト」ではなく、常に配列なので形は変わらない） |
+| information_list | array of object | 不可（0 件は `[]`） | 3 節の項目。最大 40 件。0 件は**空の配列** `[]`（PHP の空配列。mailbox の `unread_counts` のような「0 件のときだけ `[]` になるオブジェクト」ではなく、常に配列なので形は変わらない） |
 
 応答の例（2 件）:
 
@@ -136,7 +136,7 @@
 }
 ```
 
-**応答サイズ**（login の応答に載る分も同じ。N12）: 最大 50 件。1 件は通常 200〜400 バイト程度（タイトルが短く URL が相対パスのとき）。日本語は Laravel の既定の `response()->json()` で `\uXXXX`（1 文字 6 バイト）にエスケープされる（`JSON_UNESCAPED_UNICODE` を付けない既定。`_BaseController::execute` が `response()->json($response->toArray())` を使うこと、から。読んだ。エスケープされる挙動は**実行して確かめていない**）。タイトルが最大の 255 文字・URL が最大の 500 文字でも、1 件は約 2 KB で、最大 50 件でも約 100 KB が上限。通常は約 10〜20 KB。**いずれも概算で、実測は未確認**（S3 で、録画用シーダーの 16 件の login 応答の大きさを測る）。login の応答は、冪等ミドルウェアが gzip で保存する（2.2 節）。
+**応答サイズ**（login の応答に載る分も同じ。N12）: 最大 40 件。1 件は通常 200〜400 バイト程度（タイトルが短く URL が相対パスのとき）。日本語は Laravel の既定の `response()->json()` で `\uXXXX`（1 文字 6 バイト）にエスケープされる（`JSON_UNESCAPED_UNICODE` を付けない既定。`_BaseController::execute` が `response()->json($response->toArray())` を使うこと、から。読んだ。エスケープされる挙動は**実行して確かめていない**）。タイトルが最大の 255 文字・URL が最大の 500 文字でも、1 件は約 2 KB で、最大 40 件でも約 80 KB が上限。通常は約 10〜20 KB。**いずれも概算で、実測は未確認**（S3 で、録画用シーダーの 14 件の login 応答の大きさを測る）。login の応答は、冪等ミドルウェアが gzip で保存する（2.2 節）。
 
 ### 4.4 エラー
 
@@ -175,7 +175,7 @@
 | `POST /information/list` との共通化 | 一覧の取得は `InformationListService::findPublishedList()` に 1 つにまとめ、`HomeUseCase`（Contract 経由）と `information` の `ListUseCase` の両方から呼ぶ。2 つの応答で項目・並び・上限が食い違わない |
 | `#[DoesNotReturnUpdatedResources]` | `HomeUseCase` は既に付いている。**`information` の `ListUseCase` には付けない**（mailbox の `ListUseCase` にそろえる）。この属性が要るのは「trx を更新するのに `updated_resources` を返さない」UseCase だけで、読み取りだけの UseCase は付けなくても例外にならない（`api/app/Domain/DoesNotReturnUpdatedResources.php` のコメント、`docs/api_resources.md`「新しい書き込み API を作るとき」。`api/app/Domain/Mailbox/UseCases/ListUseCase.php` に付いていないことを読んだ） |
 | 冪等・排他 | login の既存のまま（2.2 節 N12）。お知らせの読み取りが失敗して `[]` で返した応答も 2xx なので保存される（2.3 節） |
-| 応答サイズ | 4.3 節。login の他のキーに比べ小さい（所持品の全量を返す応答に最大 50 件が増える） |
+| 応答サイズ | 4.3 節。login の他のキーに比べ小さい（所持品の全量を返す応答に最大 40 件が増える） |
 
 ### 5.3 既存の記述・クライアントへの影響（N12。S4・後続に回す）
 
@@ -204,7 +204,7 @@
 
 **DB・Repository**
 - 公開中の判定: `start_at` ちょうど（公開）／`start_at` の 1 秒前（非公開）／`end_at` ちょうど（非公開）／`end_at` の 1 秒前（公開）／`end_at` が NULL（公開・無期限）。
-- カテゴリごとの上限: 1 カテゴリに公開中が 12 件あるとき、返るのは `display_order` 降順の上位 10 件で、11・12 件目は出ない。**他のカテゴリの件数に影響しない**（5 カテゴリそれぞれ最大 10 件）。
+- カテゴリごとの上限: 1 カテゴリに公開中が 12 件あるとき、返るのは `display_order` 降順の上位 10 件で、11・12 件目は出ない。**他のカテゴリの件数に影響しない**（4 カテゴリそれぞれ最大 10 件）。
 - 並び: `display_order` が同じなら `start_at` の新しい順、それも同じなら `id` の大きい順。全体の並び（カテゴリをまたぐ）が 4.2 節のとおり。
 - enum にない `category` の行は出ない（エラーにならない）。
 - 0 件のとき `information_list` が `[]`（`null`・オブジェクトではない）。
@@ -223,7 +223,7 @@
 - **お知らせの読み取りが例外のとき login が成功し、`information_list` が `[]`**（N12）: `InformationListInterface` を、例外を投げる実装に差し替える。確かめること: 200・他のキー（`sys_player`・`login_bonus_list` など）が通常どおり・ログインボーナスが配布され `last_login_at` が更新される（トランザクションが巻き戻らない）・`Log::error` が呼ばれる（文脈に `sys_player_id`・`error`）。あわせて、**`sys_information` を読めない実際の DB の例外**（テーブルを一時的に無い状態にする、など）でも login が成功することを確かめる（2.3 節の未確認の②）。`POST /information/list` は同じ例外で 500 になる。
 
 **録画用シーダー**
-- `RecordingInformationSeeder`: 20 行（db.md 10.1 節）が入り、流し直しても行数・`id` が変わらない。公開中は 16 件で、上限超過の 2 件・公開前・公開終了が出ない。`url` が `^/information/…\.html$`（または絶対 URL の 1 行）で、相対のものは `public_path()` に実在する。`RecordingResetSeeder` で `[REC]` の行が消える。本番環境（`production`）では動かない（例外）。
+- `RecordingInformationSeeder`: 18 行（db.md 10.1 節）が入り、流し直しても行数・`id` が変わらない。公開中は 14 件で、上限超過の 2 件・公開前・公開終了が出ない。`url` が `^/information/…\.html$`（または絶対 URL の 1 行）で、相対のものは `public_path()` に実在する。`RecordingResetSeeder` で `[REC]` の行が消える。本番環境（`production`）では動かない（例外）。
 
 **本文の HTML（`api/public/information/`）**
 - 規約の検査（`RecordingTermsHtmlTest` の許可タグ・属性の検査）と同じ内容を、`api/public/information/*.html` に向けて足す（同じテストを広げるか別に作るかは S3 で決める。overview 7 節）。許可タグ以外（`script`・`style`・`img`・`table`・`div`）を含まない。`<meta charset="utf-8">` がある。ファイル名が英数字・`.`・`-` だけ。

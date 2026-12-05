@@ -48,30 +48,30 @@ class RecordingInformationTest extends RecordingTestCase
     }
 
     #[Test]
-    public function 二回流しても20行のままでidは変わらない(): void
+    public function 二回流しても18行のままでidは変わらない(): void
     {
         $this->runSeeder(RecordingInformationSeeder::class);
         $first = DB::connection('sys')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
         $this->runSeeder(RecordingInformationSeeder::class);
         $second = DB::connection('sys')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
 
-        $this->assertCount(20, $first);
+        $this->assertCount(18, $first);
         $this->assertSame($first, $second);
-        $this->assertSame(20, $this->countMarked());
+        $this->assertSame(18, $this->countMarked());
     }
 
     #[Test]
-    public function 一覧に出るのは16件で_上限超過の2件と公開前と公開終了は出ない(): void
+    public function 一覧に出るのは14件で_上限超過の2件と公開前と公開終了は出ない(): void
     {
         $this->runSeeder(RecordingInformationSeeder::class);
 
         $titles = $this->publishedTitles();
 
-        $this->assertCount(16, $titles);
+        $this->assertCount(14, $titles);
         $this->assertNotContains('[REC] イベント 11', $titles);
         $this->assertNotContains('[REC] イベント 12', $titles);
         $this->assertNotContains('[REC] 重要なお知らせ（公開前）', $titles);
-        $this->assertNotContains('[REC] ガチャのお知らせ（公開終了）', $titles);
+        $this->assertNotContains('[REC] メンテナンスのお知らせ（公開終了）', $titles);
         // event は 01〜10 の 10 件、他のカテゴリは全部出る
         $events = array_filter($titles, fn (string $t) => str_starts_with($t, '[REC] イベント'));
         $this->assertCount(10, $events);
@@ -84,8 +84,6 @@ class RecordingInformationTest extends RecordingTestCase
 
         $this->assertSame([
             '[REC] 重要なお知らせ 1（長い本文）',
-            '[REC] ガチャのお知らせ 1',
-            '[REC] ガチャのお知らせ 2',
             '[REC] 重要なお知らせ 2',
             '[REC] イベント 01',
             '[REC] イベント 02',
@@ -110,7 +108,7 @@ class RecordingInformationTest extends RecordingTestCase
         $rows = DB::connection('sys')->table('sys_information')->where('title', 'like', '[REC]%')->get();
 
         $this->assertEqualsCanonicalizing(
-            ['important', 'event', 'gacha', 'maintenance', 'bug'],
+            ['important', 'event', 'maintenance', 'bug'],
             $rows->pluck('category')->unique()->values()->all(),
         );
         $this->assertTrue($rows->contains(fn ($r) => $r->category === 'important' && $r->end_at === null));
@@ -170,9 +168,9 @@ class RecordingInformationTest extends RecordingTestCase
         $id = DB::connection('sys')->table('sys_information')->where('title', RecordingInformationAddSeeder::TITLE)->value('id');
         $this->runSeeder(RecordingInformationAddSeeder::class);
 
-        $this->assertSame(21, $this->countMarked());
+        $this->assertSame(19, $this->countMarked());
         $this->assertSame($id, DB::connection('sys')->table('sys_information')->where('title', RecordingInformationAddSeeder::TITLE)->value('id'));
-        // 先頭に出る（display_order 200）。他の 16 件は変わらない
+        // 先頭に出る（display_order 200）。他の 14 件は変わらない
         $after = $this->publishedTitles();
         $this->assertSame(RecordingInformationAddSeeder::TITLE, $after[0]);
         $this->assertSame($before, array_slice($after, 1));
