@@ -50,12 +50,7 @@ class RecordingResetSeeder extends RecordingScenarioSeeder
             ->where('title', 'like', self::MAINTENANCE_TITLE_PREFIX.'%')
             ->delete();
 
-        $sys->table('sys_information')
-            ->where(function ($query): void {
-                $query->where('title', 'like', self::INFORMATION_TITLE_PREFIX.'%')
-                    ->orWhere('title', 'like', self::INFORMATION_SAMPLE_TITLE_PREFIX.'%');
-            })
-            ->delete();
+        $this->deleteRecordingInformation();
 
         $deletedDeployIds = $this->deleteRecordingDeploys();
 
@@ -73,41 +68,6 @@ class RecordingResetSeeder extends RecordingScenarioSeeder
         $this->clearApiCaches($deletedDeployIds);
 
         $this->report('動画用のデータを削除し、daily_login を有効に戻しました。');
-    }
-
-    /**
-     * 録画用のメール（接頭辞 rec_mail_）を mst と全シャードの trx から消す。
-     * LIKE の `_` は 1 文字のワイルドカードなので、エスケープして接頭辞どおりに一致させる。
-     */
-    private function deleteRecordingMailboxes(): void
-    {
-        $like = str_replace('_', '\\_', RecordingMailboxSeeder::ID_PREFIX).'%';
-
-        _BaseMst::allowWrites(function () use ($like): void {
-            $mst = DB::connection('mst');
-            $mst->table('mst_mailbox_content')->where('mst_mailbox_id', 'like', $like)->delete();
-            $mst->table('mst_mailbox')->where('id', 'like', $like)->delete();
-            $mst->table('mst_message__l10n')->where('mst_message_id', 'like', $like)->delete();
-            $mst->table('mst_message')->where('id', 'like', $like)->delete();
-        });
-
-        $nodeNos = DB::connection('sys')->table('sys_sharding_node')->pluck('node_no')->all();
-        foreach ($nodeNos as $nodeNo) {
-            DB::connection('trx'.$nodeNo)->table('trx_mailbox')->where('mst_mailbox_id', 'like', $like)->delete();
-        }
-    }
-
-    /**
-     * 録画用の通知（title が `[REC]` で始まる）を全シャードの trx_notification から消す。
-     */
-    private function deleteRecordingNotifications(): void
-    {
-        $nodeNos = DB::connection('sys')->table('sys_sharding_node')->pluck('node_no')->all();
-        foreach ($nodeNos as $nodeNo) {
-            DB::connection('trx'.$nodeNo)->table('trx_notification')
-                ->where('title', 'like', RecordingNotificationSeeder::TITLE_PREFIX.'%')
-                ->delete();
-        }
     }
 
     /**

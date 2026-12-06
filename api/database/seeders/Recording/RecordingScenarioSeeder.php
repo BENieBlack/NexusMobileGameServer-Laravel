@@ -4,8 +4,12 @@ namespace Database\Seeders\Recording;
 
 use App\Repositories\Sys\SysDeployRepository;
 use Database\Seeders\Recording\Scenarios\RecordingDeploySeeder;
+use Database\Seeders\Recording\Scenarios\RecordingMailboxSeeder;
+use Database\Seeders\Recording\Scenarios\RecordingNotificationSeeder;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Nexus\Core\Models\Mst\_BaseMst;
 use NexusMaintenance\Services\MaintenanceService;
 
 /**
@@ -104,6 +108,58 @@ abstract class RecordingScenarioSeeder extends Seeder
         $redis->forget('sys:sys_deploy:deploy_key:'.RecordingDeploySeeder::DEPLOY_KEY);
         foreach ($deployIds as $deployId) {
             $redis->forget('sys:sys_deploy:id:'.$deployId);
+        }
+    }
+
+    /**
+     * 録画用のお知らせ（sys_information。title が `[REC]` または `[SAMPLE]` で始まる）を消す。
+     * RecordingResetSeeder と RecordingInformationResetSeeder が共有する。
+     * お知らせは一覧の読み取りにキャッシュを通さないので、消した直後に反映される。
+     */
+    protected function deleteRecordingInformation(): void
+    {
+        DB::connection('sys')->table('sys_information')
+            ->where(function ($query): void {
+                $query->where('title', 'like', self::INFORMATION_TITLE_PREFIX.'%')
+                    ->orWhere('title', 'like', self::INFORMATION_SAMPLE_TITLE_PREFIX.'%');
+            })
+            ->delete();
+    }
+
+    /**
+     * 録画用のメール（接頭辞 rec_mail_）を mst と全シャードの trx から消す。
+     * RecordingResetSeeder と RecordingMailboxResetSeeder が共有する。
+     * LIKE の `_` は 1 文字のワイルドカードなので、エスケープして接頭辞どおりに一致させる。
+     */
+    protected function deleteRecordingMailboxes(): void
+    {
+        $like = str_replace('_', '\\_', RecordingMailboxSeeder::ID_PREFIX).'%';
+
+        _BaseMst::allowWrites(function () use ($like): void {
+            $mst = DB::connection('mst');
+            $mst->table('mst_mailbox_content')->where('mst_mailbox_id', 'like', $like)->delete();
+            $mst->table('mst_mailbox')->where('id', 'like', $like)->delete();
+            $mst->table('mst_message__l10n')->where('mst_message_id', 'like', $like)->delete();
+            $mst->table('mst_message')->where('id', 'like', $like)->delete();
+        });
+
+        $nodeNos = DB::connection('sys')->table('sys_sharding_node')->pluck('node_no')->all();
+        foreach ($nodeNos as $nodeNo) {
+            DB::connection('trx'.$nodeNo)->table('trx_mailbox')->where('mst_mailbox_id', 'like', $like)->delete();
+        }
+    }
+
+    /**
+     * 録画用の通知（title が `[REC]` で始まる）を全シャードの trx_notification から消す。
+     * RecordingResetSeeder と RecordingNotificationResetSeeder が共有する。
+     */
+    protected function deleteRecordingNotifications(): void
+    {
+        $nodeNos = DB::connection('sys')->table('sys_sharding_node')->pluck('node_no')->all();
+        foreach ($nodeNos as $nodeNo) {
+            DB::connection('trx'.$nodeNo)->table('trx_notification')
+                ->where('title', 'like', RecordingNotificationSeeder::TITLE_PREFIX.'%')
+                ->delete();
         }
     }
 
