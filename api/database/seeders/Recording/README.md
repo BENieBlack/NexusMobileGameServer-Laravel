@@ -305,5 +305,6 @@ VALUES ('メンテナンスのお知らせ', 'maintenance', 'https://cdn.example
 - マスター（`mst_*`）への書き込みは `_BaseMst::allowWrites()` の中だけで行う
 - キャッシュ: 503 のミドルウェアは `MaintenanceService` のキャッシュ（既定 60 秒）、version API は Redis のキャッシュ（メンテナンス・切り替え予定〔schedule キー〕とも 3600 秒）を先に見る。`RecordingMaintenanceOnSeeder` / `RecordingMaintenanceOffSeeder` / `RecordingResetSeeder` / `RecordingDeploySeeder` は末尾でこれらを消すので、流した直後に反映される（ケース 8 は On → 撮影 → Off → 再試行で撮れる）。それ以外の手段（SQL など）で DB を直接変えたときは、TTL を待つか `make seed-recording-clear-cache` で消す
 - 回復手段（レート制限）: sign_up は IP あたり 10 回/時間・device あたり 3 回/時間で、成否にかかわらず数える。撮影で使い切ったら `make seed-recording-clear-cache`（`cache:clear`）でカウンターごと消せる。**キャッシュを全部消すので local 限定**
+- 注意（429 の待ちを短くする）: 撮影・前後比較のときは、`.env`（git 管理外）に `THROTTLE_SIGNUP_RATE_LIMIT_WINDOW`・`THROTTLE_AUTH_RATE_LIMIT_WINDOW`（秒。例 60）を足すと、429 の「あと約 N 秒後に」の N と待ちが短くなる。反映（`make down` → `make up`）・カウンターの消去・撮影後に外す手順・偽の 429（`--e2e-fail-login=429`）が無関係なことは、Nexus の `docs/workflow/recording.md`（2 節「録画」）にある。**本番・共有環境には入れない**
 - 注意（規約）: 動画用ではない必須規約が既にあると、それも pending に出る。ケース 1・2 の撮影前に `seed-recording-reset` を流し、他の規約が無いことを確かめる
 - 注意（任意規約）: pending は必須規約だけを返すので、`rec-optional` は規約画面に出ない（任意の扱いの確認用の行）
