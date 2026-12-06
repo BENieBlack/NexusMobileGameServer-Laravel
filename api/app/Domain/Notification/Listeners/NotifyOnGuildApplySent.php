@@ -29,7 +29,6 @@ class NotifyOnGuildApplySent
                 payload: [
                     'sys_guild_apply_id' => $event->sysGuildApplyId,
                     'sys_guild_id' => $event->sysGuildId,
-                    'applicant_sys_player_id' => $event->applicantSysPlayerId,
                 ],
             ));
         }

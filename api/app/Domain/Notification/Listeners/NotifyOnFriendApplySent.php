@@ -27,7 +27,6 @@ class NotifyOnFriendApplySent
             body: 'フレンド申請が届きました。申請一覧から承認できます。',
             payload: [
                 'sys_friend_apply_id' => $event->sysFriendApplyId,
-                'sender_sys_player_id' => $event->senderSysPlayerId,
             ],
         ));
     }

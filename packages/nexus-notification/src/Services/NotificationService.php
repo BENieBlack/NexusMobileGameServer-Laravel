@@ -86,11 +86,16 @@ class NotificationService
      *
      * @param  int  $playerId  プレイヤーID
      * @param  bool  $onlyUnread  未読のみ取得するか
+     * @param  int|null  $limit  新しい順の最大件数（null は全件）
      * @return array<Notification>
      */
-    public function findByPlayer(int $playerId, bool $onlyUnread = false): array
+    public function findByPlayer(int $playerId, bool $onlyUnread = false, ?int $limit = null): array
     {
-        return $this->repository->selectByPlayerId($playerId, $onlyUnread);
+        if ($limit === null) {
+            return $this->repository->selectByPlayerId($playerId, $onlyUnread);
+        }
+
+        return $this->repository->selectByPlayerId($playerId, $onlyUnread, $limit);
     }
 
     /**

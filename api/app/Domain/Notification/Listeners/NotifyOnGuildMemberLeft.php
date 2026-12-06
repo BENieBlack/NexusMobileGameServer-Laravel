@@ -25,9 +25,6 @@ class NotifyOnGuildMemberLeft
             type: NotificationType::GUILD_MEMBER_LEFT,
             title: 'メンバーが脱退しました',
             body: 'メンバーがギルドから脱退しました。',
-            payload: [
-                'sys_player_id' => $event->sysPlayerId,
-            ],
         ));
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Domain\Notification\UseCases;
 
 use App\Domain\_BaseUseCase;
+use App\Domain\Notification\Constants\NotificationConst;
 use App\Domain\Notification\Responses\ListResponse;
 use NexusNotification\Services\NotificationService;
 
@@ -20,7 +21,7 @@ class ListUseCase extends _BaseUseCase
     public function handle(int $sysPlayerId, bool $onlyUnread = false): ListResponse
     {
         return new ListResponse(
-            notifications: $this->notificationService->findByPlayer($sysPlayerId, $onlyUnread),
+            notifications: $this->notificationService->findByPlayer($sysPlayerId, $onlyUnread, NotificationConst::LIST_LIMIT),
             unreadCount: $this->notificationService->countUnread($sysPlayerId),
         );
     }

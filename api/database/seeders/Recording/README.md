@@ -49,12 +49,14 @@ Docker を使わない直接の形は `php artisan db:seed --class='Database\See
 | `RecordingLoginBonusDisabledSeeder` | `daily_login` を無効にする（ログインボーナスなしの画面用） | ログインボーナスなし | 入らない |
 | `RecordingLoginBonusProgressSeeder` | **既存の 1 人のプレイヤー**のログインボーナスの受け取り状況（`trx_login_bonus`・`trx_vip_login_bonus`・`sys_player` の `last_login_at`・`vip_point`）を、番号で選んだシナリオ（1〜8・F2・G）の状態にする。`RECORDING_PLAYER_MY_ID` が無いと何もしない。下の「ログインボーナスのカレンダー」を参照 | ログインボーナスのカレンダー表示（login-bonus-calendar） | 入らない |
 | `RecordingMailboxSeeder` | メールボックス（mailbox）の確認用のメール 9 通。mst（`mst_message`・`mst_message__l10n`・`mst_mailbox`・`mst_mailbox_content`。id は接頭辞 `rec_mail_`）と、**`RECORDING_PLAYER_MY_ID` で指した既存の 1 人**の受信箱（`trx_mailbox`）。種類: 未読・既読・受け取り済み・ロック済み・期限が近い（5 分後）・期限切れ（`is_delete = 0`）・論理削除済み・無期限＋添付なし・`content_quantity` が 1 以外。詳細は下の「メールボックス」 | メールボックス（mailbox。設計 `docs/design/mailbox/db.md` 7 節） | 入らない |
+| `RecordingNotificationSeeder` | 通知（notification）の確認用の通知 6 件（`trx_notification`。`title` が `[REC]` で始まる）。**`RECORDING_PLAYER_MY_ID` で指した既存の 1 人**のシャードに入る。未読 3・既読 3（個人宛の 5 種を 1 件ずつ＋長い本文 1 件〔既読〕）。`unread_count` は 3。詳細は下の「通知」 | 通知（notification。設計 `docs/design/notification/db.md` 8 節） | 入らない |
+| `RecordingNotificationManySeeder` | 通知の 100 件の上限の確認用に、未読の通知 105 件（`[REC] 大量の通知 001`〜`105`）。受け手は `RecordingNotificationSeeder` と同じ。`unread_count` は 105、一覧は新しい 100 件 | 通知の上限（同上） | 入らない |
 | `RecordingInformationSeeder` | お知らせ（information）の確認用の行 18 行（`sys_information`。`title` が `[REC]` で始まる）。一覧（`POST /information/list`・login の `information_list`）に出るのは 14 件。公開中・公開前・公開終了・無期限・上限超過（event 12 件）・絶対 URL 1 行を含む。プレイヤーに依存しない（全員共通）。詳細は下の「お知らせ」 | お知らせ（information。設計 `docs/design/information/db.md` 10 節） | 入らない |
 | `RecordingInformationAddSeeder` | 「今」公開される 1 行（`[REC] ログイン後に公開するお知らせ`。important・`display_order` 200）を足す。ログイン後に公開されたお知らせが、一覧を開き直すまで反映されないことの確認用（クライアントのケース G）。`RecordingInformationSeeder` の後に、login の後で流す | お知らせのケース G | 入らない |
 | `RecordingInformationSampleSeeder` | 見た目の確認用に、カテゴリごと 1 件の実際の告知に近いサンプル 4 行（`[SAMPLE]` 始まり。難易度調整・クリスマスイベント・不具合・メンテナンス。本文は `api/public/information/sample-information-*.html`）。`RecordingResetSeeder` が消す | お知らせの見た目の確認 | 入らない |
 | `RecordingMaintenanceOnSeeder` | メンテナンスを有効にする（API が 503 になる） | 8 | 入らない |
 | `RecordingMaintenanceOffSeeder` | 動画用のメンテナンスを解除する | 8（解除して再試行） | 入らない |
-| `RecordingResetSeeder` | マーカー付きの行（録画用のメール `rec_mail_` の mst・全シャードの trx、録画用のお知らせ `[REC]` の `sys_information` を含む）と、録画用のデプロイ（`deploy_key = 7777777777` の行と成果物 `7777777777_*`。版の DB は残す）を削除し、メンテナンスを解除し、`daily_login` を有効に戻す | 規約なしに戻す・撮影の終わり | 入らない |
+| `RecordingResetSeeder` | マーカー付きの行（録画用のメール `rec_mail_` の mst・全シャードの trx、録画用のお知らせ `[REC]` の `sys_information`、録画用の通知 `[REC]` の全シャードの `trx_notification` を含む）と、録画用のデプロイ（`deploy_key = 7777777777` の行と成果物 `7777777777_*`。版の DB は残す）を削除し、メンテナンスを解除し、`daily_login` を有効に戻す | 規約なしに戻す・撮影の終わり | 入らない |
 
 ### 既定に入れない理由
 
@@ -74,6 +76,7 @@ API を止める（メンテナンス）、画面を変える（ログインボ�
 | 12, 13 | 規約が 1 件ある | `make seed-recording` |
 | 15 | 規約が 1 件ある | `make seed-recording` |
 | メールボックス（mailbox。専用の番号は無い） | 受信箱に 9 通（未読・既読・受け取り済み・ロック・期限間近・期限切れ・削除済み・無期限・数量≠1） | `make seed-recording-one SEEDER=RecordingMailboxSeeder RECORDING_PLAYER_MY_ID=<my_id>`（下の「メールボックス」） |
+| 通知（notification。専用の番号は無い） | 通知 6 件（未読 3・既読 3・長い本文 1 件を含む）。上限の確認は 105 件 | `make seed-recording-one SEEDER=RecordingNotificationSeeder RECORDING_PLAYER_MY_ID=<my_id>`（上限の確認は `RecordingNotificationManySeeder`。下の「通知」） |
 | お知らせ（information。ケース A〜H はクライアント設計 `docs/design/information/client_design.md` 7-3 節） | 18 行（一覧に出るのは 14 件） | `make seed-recording-one SEEDER=RecordingInformationSeeder`（下の「お知らせ」）。ケース G は続けて `RecordingInformationAddSeeder` |
 | 規約が複数件（7-2 の表に専用の番号は無い。規約画面の複数件表示の確認用） | 必須規約が 3 件（`rec-required`・`rec-required-2`・`rec-required-3`） | `make seed-recording` → `make seed-recording-one SEEDER=RecordingAgreementMultiSeeder`。1 件に戻すときは `seed-recording-reset` の後に `make seed-recording` |
 | ログインボーナスなし | `daily_login` が無効 | `RecordingLoginBonusDisabledSeeder` |
@@ -158,6 +161,25 @@ home-player-info の動画（スタミナ最大値と回復間隔のマスター
   - **基底 DB に入れた行は、build した版の DB には入らない**。tool の `MasterVersionDatabase::createFromBase` が基底から複製するのは表定義だけで、行は `loadFolded` が build の折り畳み結果（シートの採用行）から入れる。
   - したがって API から見えるのは、**いまの版が基底 DB のときだけ**（いまの開発 DB は、最新の版が基底 DB を指す）。いまの版が別の DB（build した録画用の版など）のときは、その版の mst DB へ別途入れる必要がある（このシーダーはやらない）。
 - カテゴリは system・reward・friend、優先度は normal・important・urgent の 3 種。送信者は system。`custom_params` を使うテンプレートは入れない
+
+## 通知（`RecordingNotificationSeeder`・`RecordingNotificationManySeeder`）
+
+通知を作る処理は、フレンド・ギルドの操作の裏で動くジョブしか無く、確認・撮影用に 1 人へまとめて入れるにはこのシーダーが要る。設計は `docs/design/notification/db.md` 8 節。`RecordingMailboxSeeder` と同じく、**既存の 1 人のプレイヤーの trx に行を足す**。ホームの未読バッジなどに影響するので、既定のシナリオには入れない。
+
+1. クライアントを `--e2e-reset` で 1 回起動してプレイヤーを作り、`my_id` を控える
+2. 流す（何度流しても同じ。既読の状態と日時を初期値に戻す）:
+   ```
+   make seed-recording-one SEEDER=RecordingNotificationSeeder RECORDING_PLAYER_MY_ID=<my_id>
+   # 100 件の上限の確認（未読 105 件。先に seed-recording-reset で通知を空にしてから）
+   make seed-recording-one SEEDER=RecordingNotificationManySeeder RECORDING_PLAYER_MY_ID=<my_id>
+   ```
+3. 撮り終えたら `make seed-recording-reset`（`[REC]` で始まる `trx_notification` を全シャードから消す）。0 件の空表示は、reset の後（または別のプレイヤー）で撮る
+
+`RECORDING_PLAYER_MY_ID` が無い・該当プレイヤーがいないときは、何も書かず警告を出す。
+
+- `RecordingNotificationSeeder`（古い順に入れる。一覧は新しい順）: 却下（既読）・承認（既読）・加入申請の長い本文（既読。改行・折り返し）・フレンド承認（未読）・加入申請（未読）・フレンド申請（未読）。`payload` は許可リストの形（`sys_friend_apply_id`、`sys_guild_apply_id`・`sys_guild_id`。値は実在しない ID）。未知の種別の行は入れない（`list` が 500 になるため）
+- `RecordingNotificationManySeeder`: `friend_apply_received` の未読 105 件。一覧に出るのは新しい 100 件（`006`〜`105`。`001`〜`005` は出ない）
+- 冪等のマーカー: `trx_notification.id` は AUTO_INCREMENT なので、`(sys_player_id, title)` で `updateOrInsert` する。目印は `title` が `[REC]` で始まること
 
 ## お知らせ（`RecordingInformationSeeder`）
 
@@ -250,6 +272,7 @@ VALUES ('メンテナンスのお知らせ', 'maintenance', 'https://cdn.example
 | `sys_maintenance` | `title` が `[REC]` で始まる |
 | `sys_deploy` / `sys_deploy_master` / `sys_deploy_asset` | 目印は付けず、`deploy_key = 7777777777`（build の行に `[REC]` は付かない）で引く。`sys_deploy_master_table` はその master を指す行。成果物は `7777777777_*` のディレクトリ |
 | `mst_message` / `mst_message__l10n` / `mst_mailbox` / `mst_mailbox_content` / `trx_mailbox` | `id`（`trx_mailbox` は `mst_mailbox_id`、`mst_mailbox_content` は `mst_mailbox_id`、`mst_message__l10n` は `mst_message_id`）が `rec_mail_` で始まる。`trx_mailbox` は `RECORDING_PLAYER_MY_ID` で指した 1 人のシャードにだけ入り、Reset は全シャードから消す |
+| `trx_notification` | `title` が `[REC]` で始まる（`RecordingNotificationSeeder` の 6 件と `RecordingNotificationManySeeder` の 105 件）。`RECORDING_PLAYER_MY_ID` で指した 1 人のシャードにだけ入り、Reset は全シャードから `title LIKE '[REC]%'` で消す |
 | `sys_information` | `title` が `[REC]` で始まる（`RecordingInformationSeeder` の 18 行と `RecordingInformationAddSeeder` の 1 行。`sys_maintenance` の `[REC]` とは別のテーブル）。Reset は `title LIKE '[REC]%'` で消す |
 | `mst_login_bonus` | 目印なし。`daily_login` の有効フラグだけを切り替える（行は消さない） |
 | `trx_login_bonus` / `trx_vip_login_bonus` / `sys_player` | 目印なし。`RecordingLoginBonusProgressSeeder` が、`RECORDING_PLAYER_MY_ID` で指した 1 人の行だけを書き換える（消さない・他のプレイヤーは触らない） |

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Notification\Jobs;
 
+use App\Domain\Notification\Support\NotificationPayload;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use NexusNotification\Constants\NotificationType;
@@ -40,7 +41,7 @@ class SendNotificationJob implements ShouldQueue
             type: $this->type,
             title: $this->title,
             body: $this->body,
-            payload: $this->payload,
+            payload: NotificationPayload::filter($this->type, $this->payload),
         );
     }
 }

@@ -17,9 +17,10 @@ interface NotificationRepositoryInterface
      *
      * @param  int  $playerId  プレイヤーID
      * @param  bool  $onlyUnread  未読のみ取得するか
+     * @param  int|null  $limit  新しい順の最大件数（null は全件）
      * @return array<Notification>
      */
-    public function selectByPlayerId(int $playerId, bool $onlyUnread = false): array;
+    public function selectByPlayerId(int $playerId, bool $onlyUnread = false, ?int $limit = null): array;
 
     /**
      * IDで通知を取得

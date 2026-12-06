@@ -3,6 +3,7 @@
 namespace App\Domain\Notification\Responses;
 
 use App\Domain\_BaseResponse;
+use App\Domain\Notification\Support\NotificationPayload;
 use NexusNotification\DataTransferObjects\Notification;
 
 /**
@@ -32,7 +33,7 @@ class ListResponse extends _BaseResponse
                     'type' => $notification->getType()->value,
                     'title' => $notification->getTitle(),
                     'body' => $notification->getBody(),
-                    'payload' => $notification->getPayload(),
+                    'payload' => $this->payload($notification),
                     'is_read' => $notification->isRead(),
                     'read_at' => $notification->getReadAt(),
                     'created_at' => $notification->getCreatedAt(),
@@ -41,5 +42,17 @@ class ListResponse extends _BaseResponse
             ),
             'unread_count' => $this->unreadCount,
         ];
+    }
+
+    /**
+     * 許可リストのキーだけを残す。空は {} になるよう stdClass で返す
+     *
+     * @return array<string, mixed>|\stdClass
+     */
+    private function payload(Notification $notification): array|\stdClass
+    {
+        $payload = NotificationPayload::filter($notification->getType(), $notification->getPayload());
+
+        return $payload === [] ? new \stdClass : $payload;
     }
 }
