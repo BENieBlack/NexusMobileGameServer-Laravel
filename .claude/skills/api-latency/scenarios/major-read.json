@@ -1,0 +1,21 @@
+{
+  "name": "major-read",
+  "description": "主要な読み取り系 API（繰り返しても変わらないもの。新規プレイヤーで before なしに成功する）",
+  "apis": [
+    {"name": "auth/login", "method": "POST", "path": "/api/auth/login", "auth": true, "idempotent": true},
+    {"name": "player/me", "method": "POST", "path": "/api/player/me", "auth": true, "idempotent": true},
+    {"name": "friend/list", "method": "POST", "path": "/api/friend/list", "auth": true, "idempotent": true},
+    {"name": "album/list", "method": "POST", "path": "/api/album/list", "auth": true, "idempotent": true},
+    {"name": "mailbox/list", "method": "POST", "path": "/api/mailbox/list", "auth": true, "idempotent": true},
+    {"name": "information/list", "method": "POST", "path": "/api/information/list", "auth": true, "idempotent": true},
+    {"name": "notification/list", "method": "POST", "path": "/api/notification/list", "auth": true, "idempotent": true},
+    {"name": "notification/list (only_unread)", "method": "POST", "path": "/api/notification/list", "body": {"only_unread": true}, "auth": true, "idempotent": true},
+    {"name": "login_bonus/list", "method": "POST", "path": "/api/login_bonus/list", "auth": true, "idempotent": true},
+    {"name": "mission/list", "method": "POST", "path": "/api/mission/list", "auth": true, "idempotent": true},
+    {"name": "trade/list", "method": "POST", "path": "/api/trade/list", "auth": true, "idempotent": true},
+    {"name": "friend/apply/list", "method": "POST", "path": "/api/friend/apply/list", "auth": true, "idempotent": true},
+    {"name": "agreement/pending", "method": "POST", "path": "/api/agreement/pending", "auth": true, "idempotent": true},
+    {"name": "account/external/list", "method": "POST", "path": "/api/account/external/list", "auth": true, "idempotent": true},
+    {"name": "auth/version", "method": "POST", "path": "/api/auth/version", "auth": true, "idempotent": true}
+  ]
+}
