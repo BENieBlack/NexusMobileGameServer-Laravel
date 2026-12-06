@@ -37,9 +37,6 @@ class NotifyOnGuildApplyAccepted
             type: NotificationType::GUILD_MEMBER_JOINED,
             title: '新しいメンバーが加入しました',
             body: '新しいメンバーがギルドに加入しました。',
-            payload: [
-                'sys_player_id' => $event->applicantSysPlayerId,
-            ],
         ));
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Notification;
 
+use App\Domain\Notification\Constants\NotificationConst;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\RefreshMultipleDatabases;
@@ -83,6 +84,133 @@ class NotificationEndpointTest extends TestCase
 
         $response->assertOk();
         $this->assertSame(['sys_friend_apply_id' => 9], $response->json('notification_list.0.payload'));
+    }
+
+    #[Test]
+    public function 一覧は新しい順に最大100件で_未読数は全体を返す(): void
+    {
+        // 古い 30 件は既読、新しい 120 件は未読（合計 150 件）
+        $this->bulkInsert(30, isRead: true);
+        $this->bulkInsert(120, isRead: false, startNumber: 31);
+
+        $response = $this->postJson('/api/notification/list', [], $this->authHeaders($this->token));
+
+        $response->assertOk();
+        $list = $response->json('notification_list');
+        $this->assertCount(NotificationConst::LIST_LIMIT, $list);
+        $this->assertSame(120, $response->json('unread_count'));
+        // 新しい順（最新は 150 件目、最後は 51 件目）
+        $this->assertSame('通知150', $list[0]['title']);
+        $this->assertSame('通知51', $list[99]['title']);
+        $ids = array_column($list, 'trx_notification_id');
+        $sorted = $ids;
+        rsort($sorted);
+        $this->assertSame($sorted, $ids);
+    }
+
+    #[Test]
+    public function 未読だけの絞り込みは未読を絞ってから100件にする(): void
+    {
+        $this->bulkInsert(120, isRead: false);
+
+        $response = $this->postJson('/api/notification/list', ['only_unread' => true], $this->authHeaders($this->token));
+
+        $response->assertOk();
+        $list = $response->json('notification_list');
+        $this->assertCount(100, $list);
+        $this->assertSame('通知120', $list[0]['title']);
+        $this->assertSame(120, $response->json('unread_count'));
+    }
+
+    #[Test]
+    public function 最新の100件がすべて既読でも古い未読が未読の絞り込みに出る(): void
+    {
+        $this->bulkInsert(5, isRead: false);
+        $this->bulkInsert(100, isRead: true, startNumber: 6);
+
+        $response = $this->postJson('/api/notification/list', ['only_unread' => true], $this->authHeaders($this->token));
+
+        $response->assertOk();
+        $this->assertCount(5, $response->json('notification_list'));
+        $this->assertSame(5, $response->json('unread_count'));
+    }
+
+    #[Test]
+    public function 保存済みのpayloadの内部_i_dは返さない(): void
+    {
+        $this->makeNotification('friend_apply_received', 'フレンド申請', payload: [
+            'sys_friend_apply_id' => 9,
+            'sender_sys_player_id' => 12345,
+        ]);
+        $this->makeNotification('guild_apply_received', 'ギルド申請', payload: [
+            'sys_guild_apply_id' => 7,
+            'sys_guild_id' => 3,
+            'applicant_sys_player_id' => 12345,
+            'sys_player_id' => 12345,
+        ]);
+
+        $response = $this->postJson('/api/notification/list', [], $this->authHeaders($this->token));
+
+        $response->assertOk();
+        // JSON 列はキーの順が保証されないので、順を問わず比べる
+        $this->assertEquals(['sys_guild_apply_id' => 7, 'sys_guild_id' => 3], $response->json('notification_list.0.payload'));
+        $this->assertSame(['sys_friend_apply_id' => 9], $response->json('notification_list.1.payload'));
+        $this->assertStringNotContainsString('sys_player_id', $response->getContent());
+    }
+
+    #[Test]
+    public function 空のpayloadは空のオブジェクトで返す(): void
+    {
+        $this->makeNotification('friend_apply_received', 'payloadなし');
+        // 許可リストに無い種別は、キーがあっても空になる
+        $this->makeNotification('mailbox_received', '許可リストに無い種別', payload: ['sys_player_id' => 1]);
+
+        $response = $this->postJson('/api/notification/list', [], $this->authHeaders($this->token));
+
+        $response->assertOk();
+        $this->assertStringContainsString('"payload":{}', $response->getContent());
+        $this->assertStringNotContainsString('"payload":[]', $response->getContent());
+    }
+
+    #[Test]
+    public function すべて既読は一覧に出ていない未読も既読にする(): void
+    {
+        $this->bulkInsert(105, isRead: false);
+
+        $response = $this->postJson('/api/notification/read_all', [], $this->authHeaders($this->token));
+
+        $response->assertOk();
+        $this->assertSame(0, $response->json('unread_count'));
+        $this->assertSame(0, DB::connection($this->connection)->table('trx_notification')
+            ->where('sys_player_id', $this->sysPlayerId)->where('is_read', false)->count());
+    }
+
+    #[Test]
+    public function 同じ冪等キーのすべて既読の再送は保存済みの応答を返す(): void
+    {
+        $this->makeNotification('friend_apply_received', 'フレンド申請');
+        $headers = $this->authHeaders($this->token) + ['X-Unique-Request-Identifier' => 'notification-read-all-'.uniqid()];
+
+        $first = $this->postJson('/api/notification/read_all', [], $headers);
+        $second = $this->postJson('/api/notification/read_all', [], $headers);
+
+        $first->assertOk()->assertHeader('X-Idempotency-Cache', 'MISS');
+        $second->assertOk()->assertHeader('X-Idempotency-Cache', 'HIT');
+        $this->assertSame($first->json(), $second->json());
+    }
+
+    #[Test]
+    public function 同じ冪等キーの既読の再送は保存済みの応答を返す(): void
+    {
+        $id = $this->makeNotification('friend_apply_received', 'フレンド申請');
+        $headers = $this->authHeaders($this->token) + ['X-Unique-Request-Identifier' => 'notification-read-'.uniqid()];
+
+        $first = $this->postJson('/api/notification/read', ['trx_notification_id' => $id], $headers);
+        $second = $this->postJson('/api/notification/read', ['trx_notification_id' => $id], $headers);
+
+        $first->assertOk()->assertHeader('X-Idempotency-Cache', 'MISS');
+        $second->assertOk()->assertHeader('X-Idempotency-Cache', 'HIT');
+        $this->assertSame(0, $second->json('unread_count'));
     }
 
     #[Test]
@@ -188,6 +316,31 @@ class NotificationEndpointTest extends TestCase
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+    }
+
+    /**
+     * 「通知{番号}」という題名の通知を番号の昇順（古い順）に入れる
+     */
+    private function bulkInsert(int $count, bool $isRead, int $startNumber = 1): void
+    {
+        $now = now()->format('Y-m-d H:i:s');
+        $rows = [];
+        for ($i = 0; $i < $count; $i++) {
+            $rows[] = [
+                'sys_player_id' => $this->sysPlayerId,
+                'type' => 'friend_apply_received',
+                'title' => '通知'.($startNumber + $i),
+                'body' => '本文',
+                'payload' => null,
+                'is_read' => $isRead,
+                'read_at' => $isRead ? $now : null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+        }
+        foreach (array_chunk($rows, 50) as $chunk) {
+            DB::connection($this->connection)->table('trx_notification')->insert($chunk);
+        }
     }
 
     private function findNotification(int $id): object

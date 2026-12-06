@@ -221,6 +221,17 @@ class NotificationServiceTest extends TestCase
     }
 
     #[Test]
+    public function 件数の上限を指定して通知一覧を取得できる(): void
+    {
+        $notifications = [$this->makeNotification()];
+        $this->repository->shouldReceive('selectByPlayerId')->with(1, false, 100)->andReturn($notifications);
+
+        $service = new NotificationService($this->repository, null, $this->events, $this->players);
+
+        $this->assertSame($notifications, $service->findByPlayer(1, false, 100));
+    }
+
+    #[Test]
     public function 自分の通知は既読にできる(): void
     {
         $this->repository->shouldReceive('selectById')->with(5)->andReturn($this->makeNotification(id: 5, playerId: 1));

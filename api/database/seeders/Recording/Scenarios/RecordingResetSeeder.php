@@ -22,7 +22,9 @@ use Nexus\Core\Utilities\ClockUtility;
  *    （trx_wallet など）は戻らない
  * 6. 録画用のお知らせ（sys_information。title が `[REC]` で始まる。RecordingInformationSeeder・RecordingInformationAddSeeder）を削除する。
  *    お知らせは一覧の読み取りにキャッシュを通さないので、消した直後に反映される
- * 7. メンテナンス・デプロイのキャッシュを消す（即時に反映するため）
+ * 7. 録画用の通知（trx_notification。title が `[REC]` で始まる。RecordingNotificationSeeder・RecordingNotificationManySeeder）を
+ *    全シャードから削除する
+ * 8. メンテナンス・デプロイのキャッシュを消す（即時に反映するため）
  *
  * 使うケース（client_design.md 7節）: 「規約なし」を撮り直す前（1・2）、撮影の終わり。
  *
@@ -66,6 +68,8 @@ class RecordingResetSeeder extends RecordingScenarioSeeder
 
         $this->deleteRecordingMailboxes();
 
+        $this->deleteRecordingNotifications();
+
         $this->clearApiCaches($deletedDeployIds);
 
         $this->report('動画用のデータを削除し、daily_login を有効に戻しました。');
@@ -90,6 +94,19 @@ class RecordingResetSeeder extends RecordingScenarioSeeder
         $nodeNos = DB::connection('sys')->table('sys_sharding_node')->pluck('node_no')->all();
         foreach ($nodeNos as $nodeNo) {
             DB::connection('trx'.$nodeNo)->table('trx_mailbox')->where('mst_mailbox_id', 'like', $like)->delete();
+        }
+    }
+
+    /**
+     * 録画用の通知（title が `[REC]` で始まる）を全シャードの trx_notification から消す。
+     */
+    private function deleteRecordingNotifications(): void
+    {
+        $nodeNos = DB::connection('sys')->table('sys_sharding_node')->pluck('node_no')->all();
+        foreach ($nodeNos as $nodeNo) {
+            DB::connection('trx'.$nodeNo)->table('trx_notification')
+                ->where('title', 'like', RecordingNotificationSeeder::TITLE_PREFIX.'%')
+                ->delete();
         }
     }
 

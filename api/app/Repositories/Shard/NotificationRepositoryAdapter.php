@@ -33,7 +33,7 @@ class NotificationRepositoryAdapter implements NotificationRepositoryInterface
     /**
      * {@inheritDoc}
      */
-    public function selectByPlayerId(int $playerId, bool $onlyUnread = false): array
+    public function selectByPlayerId(int $playerId, bool $onlyUnread = false, ?int $limit = null): array
     {
         $query = DB::connection($this->connectionFor($playerId))
             ->table(self::TABLE)
@@ -43,8 +43,13 @@ class NotificationRepositoryAdapter implements NotificationRepositoryInterface
             $query->where('is_read', false);
         }
 
-        return $query->orderByDesc('id')
-            ->get()
+        $query->orderByDesc('id');
+
+        if ($limit !== null) {
+            $query->limit($limit);
+        }
+
+        return $query->get()
             ->map(fn ($row) => NotificationAdapter::toDto((array) $row))
             ->all();
     }

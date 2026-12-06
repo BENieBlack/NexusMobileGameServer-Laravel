@@ -27,7 +27,6 @@ class NotifyOnFriendApplyAccepted
             body: 'フレンド申請が承認されました。',
             payload: [
                 'sys_friend_apply_id' => $event->sysFriendApplyId,
-                'receiver_sys_player_id' => $event->receiverSysPlayerId,
             ],
         ));
     }

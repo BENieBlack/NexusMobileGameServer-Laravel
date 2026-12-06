@@ -6,6 +6,7 @@ use App\Domain\Notification\Jobs\SendGuildNotificationJob;
 use App\Domain\Notification\Jobs\SendNotificationJob;
 use App\Models\Sys\SysFriendApply;
 use App\Models\Sys\SysPlayer;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use NexusNotification\Constants\NotificationType;
 use NexusNotification\Events\GuildNotificationBroadcast;
@@ -40,7 +41,12 @@ class NotificationDeliveryTest extends TestCase
         $notification = $this->singleNotification($receiver['token']);
         $this->assertSame(NotificationType::FRIEND_APPLY_RECEIVED->value, $notification['type']);
         $this->assertSame($apply->id, $notification['payload']['sys_friend_apply_id']);
-        $this->assertSame($sender['player']->id, $notification['payload']['sender_sys_player_id']);
+        // 内部のプレイヤー ID は保存されず、返らない
+        $this->assertSame(['sys_friend_apply_id' => $apply->id], $notification['payload']);
+        $this->assertSame(
+            ['sys_friend_apply_id' => $apply->id],
+            $this->storedPayload($receiver['player']->id),
+        );
 
         // 送り手には届かない
         $this->assertSame([], $this->notificationList($sender['token']));
@@ -69,7 +75,8 @@ class NotificationDeliveryTest extends TestCase
 
         $notification = $this->singleNotification($sender['token']);
         $this->assertSame(NotificationType::FRIEND_APPLY_ACCEPTED->value, $notification['type']);
-        $this->assertSame($apply->id, $notification['payload']['sys_friend_apply_id']);
+        $this->assertSame(['sys_friend_apply_id' => $apply->id], $notification['payload']);
+        $this->assertSame(['sys_friend_apply_id' => $apply->id], $this->storedPayload($sender['player']->id));
     }
 
     #[Test]
@@ -109,7 +116,12 @@ class NotificationDeliveryTest extends TestCase
         $received = $this->singleNotification($master['token']);
         $this->assertSame(NotificationType::GUILD_APPLY_RECEIVED->value, $received['type']);
         $this->assertSame($sysGuildApplyId, $received['payload']['sys_guild_apply_id']);
-        $this->assertSame($applicant['player']->id, $received['payload']['applicant_sys_player_id']);
+        // JSON 列はキーの順が保証されないので、順を問わず比べる
+        $this->assertEquals(
+            ['sys_guild_apply_id' => $sysGuildApplyId, 'sys_guild_id' => $sysGuildId],
+            $received['payload'],
+        );
+        $this->assertEquals($received['payload'], $this->storedPayload($master['player']->id));
 
         $this->withHeaders($this->authHeaders($master['token']))
             ->postJson('/api/guild/apply/accept', ['sys_guild_apply_id' => $sysGuildApplyId])
@@ -124,6 +136,7 @@ class NotificationDeliveryTest extends TestCase
             GuildNotificationBroadcast::class,
             fn (GuildNotificationBroadcast $event) => $event->guildId === $sysGuildId
                 && $event->notification->getType() === NotificationType::GUILD_MEMBER_JOINED
+                && $event->notification->getPayload() === []
         );
 
         $this->withHeaders($this->authHeaders($applicant['token']))
@@ -134,6 +147,7 @@ class NotificationDeliveryTest extends TestCase
             GuildNotificationBroadcast::class,
             fn (GuildNotificationBroadcast $event) => $event->guildId === $sysGuildId
                 && $event->notification->getType() === NotificationType::GUILD_MEMBER_LEFT
+                && $event->notification->getPayload() === []
         );
     }
 
@@ -167,6 +181,52 @@ class NotificationDeliveryTest extends TestCase
         // 送り手のトランザクションがロールバックされたら通知を送らないため
         $this->assertTrue((new SendNotificationJob(1, NotificationType::FRIEND_APPLY_RECEIVED, 't', 'b'))->afterCommit);
         $this->assertTrue((new SendGuildNotificationJob(1, NotificationType::GUILD_MEMBER_LEFT, 't', 'b'))->afterCommit);
+    }
+
+    #[Test]
+    public function test_job_drops_internal_ids_queued_by_old_code(): void
+    {
+        Event::fake([NotificationCreated::class, GuildNotificationBroadcast::class]);
+        ['player' => $receiver] = $this->signUpPlayer();
+
+        // 旧コードがキューに積んだジョブ（内部のプレイヤー ID 入り）を新コードで実行する
+        app()->call([new SendNotificationJob(
+            $receiver->id,
+            NotificationType::FRIEND_APPLY_RECEIVED,
+            't',
+            'b',
+            ['sys_friend_apply_id' => 5, 'sender_sys_player_id' => 99],
+        ), 'handle']);
+        app()->call([new SendGuildNotificationJob(
+            1,
+            NotificationType::GUILD_MEMBER_LEFT,
+            't',
+            'b',
+            ['sys_player_id' => 99],
+        ), 'handle']);
+
+        $this->assertSame(['sys_friend_apply_id' => 5], $this->storedPayload($receiver->id));
+        Event::assertDispatched(
+            NotificationCreated::class,
+            fn (NotificationCreated $event) => $event->notification->getPayload() === ['sys_friend_apply_id' => 5]
+        );
+        Event::assertDispatched(
+            GuildNotificationBroadcast::class,
+            fn (GuildNotificationBroadcast $event) => $event->notification->getPayload() === []
+        );
+    }
+
+    /**
+     * 受け手の最新の通知について、DB に保存された payload（JSON）を読む
+     *
+     * @return array<string, mixed>
+     */
+    private function storedPayload(int $sysPlayerId): array
+    {
+        $json = DB::connection($this->playerConnection($sysPlayerId))->table('trx_notification')
+            ->where('sys_player_id', $sysPlayerId)->orderByDesc('id')->value('payload');
+
+        return json_decode((string) $json, true);
     }
 
     /**
