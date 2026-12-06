@@ -18,7 +18,7 @@ return new class extends Migration
         Schema::create('sys_information', function (Blueprint $table) {
             $table->id()->comment('お知らせID（API の sys_information_id。端末の既読の鍵なので、払い出した ID は再利用しない）');
             $table->string('title', 255)->comment('一覧に出すタイトル（日本語のみ）');
-            $table->string('category', 32)->comment('カテゴリ（important / event / gacha / maintenance / bug）。ENUM 型は使わない');
+            $table->string('category', 32)->comment('カテゴリ（important / event / maintenance / bug）。ENUM 型は使わない');
             $table->string('url', 500)->comment('本文（HTML）の場所。/ で始まる相対パス、または http(s):// の絶対 URL');
             $table->bigInteger('display_order')->default(0)->comment('表示順（大きいほど先。負の値も可）');
             $table->dateTime('start_at')->comment('公開開始（この日時以降に公開。UTC）');

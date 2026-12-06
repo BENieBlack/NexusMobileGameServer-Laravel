@@ -33,7 +33,7 @@ sequenceDiagram
     H->>H: validation()（sys_player の存在確認。既存。トランザクションの外）
     Note over H,DB: お知らせの読み取りは executeWithTransaction の外（N12。api.md 2.3 節）
     H->>I: findPublishedList(now)（Contract: InformationListInterface）
-    loop カテゴリ 5 つ（important・event・gacha・maintenance・bug）
+    loop カテゴリ 4 つ（important・event・maintenance・bug）
         I->>R: selectPublishedByCategory(now, category, 10)
         R->>DB: SELECT ... WHERE category=? AND start_at<=now AND (end_at IS NULL OR end_at>now) ORDER BY display_order DESC, start_at DESC, id DESC LIMIT 10
         DB-->>R: 0〜10 行
@@ -49,7 +49,7 @@ sequenceDiagram
     MW-->>C: 200（既存のキー＋information_list）
 ```
 
-- お知らせの 5 回の SELECT は、**トランザクションの外**（`executeWithTransaction` の前。`validation()` の `sys_player` の読み取りと同じ位置づけ。api.md 2.3 節）。トランザクションの境界は既存のまま（`HomeUseCase` の `executeWithTransaction`）。お知らせのための書き込み・ログ・`updated_resources` は無い。
+- お知らせの 4 回の SELECT は、**トランザクションの外**（`executeWithTransaction` の前。`validation()` の `sys_player` の読み取りと同じ位置づけ。api.md 2.3 節）。トランザクションの境界は既存のまま（`HomeUseCase` の `executeWithTransaction`）。お知らせのための書き込み・ログ・`updated_resources` は無い。
 - **お知らせの SELECT が例外になったとき（決定。人 2026-12-05。N12）**: `HomeUseCase` が例外を捕まえ、`Log::error` を出して `information_list` を `[]` にし、**login は成功する**（ログインボーナスの配布・`last_login_at` の更新は通常どおり）。トランザクションは読み取りの失敗の影響を受けない（外で読むため）。
 
 ```mermaid
@@ -92,7 +92,7 @@ sequenceDiagram
     MW->>U: InformationController::list → ListUseCase::handle()
     Note over U: トランザクションなし（読み取りのみ）
     U->>I: findPublishedList(now)
-    loop カテゴリ 5 つ
+    loop カテゴリ 4 つ
         I->>R: selectPublishedByCategory(now, category, 10)
         R->>DB: SELECT ... LIMIT 10（1 節と同じ）
         DB-->>R: 0〜10 行
@@ -144,7 +144,7 @@ sequenceDiagram
 | 同じキーの login の再送（保存済み） | `idempotency` | 保存済みの 200（`information_list` は最初の応答のまま。最大 24 時間） | 実行されない（応答を返すだけ） |
 | `sys_information` の読み取りの例外（テーブル未作成・列の不整合・DB 不達など） | `InformationListService` / Repository | login: **200（`information_list: []`。例外は `HomeUseCase` が捕まえ、`Log::error`）**。list: 500（`_BaseController::handleException`） | login: トランザクションの外で読むので、巻き戻らず login は成功する（1 節）。list: そのまま失敗 |
 | 公開中が 0 件 | - | 200・`information_list: []` | 正常。エラーにしない |
-| enum にない `category` の行が DB にある | - | 200（その行は出ない） | 5 つのクエリのどれにも当たらない（db.md 2.1 節）。エラーにしない |
+| enum にない `category` の行が DB にある | - | 200（その行は出ない） | 4 つのクエリのどれにも当たらない（db.md 2.1 節）。エラーにしない |
 | 上限（10 件）を超えた古いお知らせ | - | 200（出ない） | 行・本文は残る。エラーにしない |
 
 業務エラー（HTTP 299）は無い（api.md 4.4 節）。

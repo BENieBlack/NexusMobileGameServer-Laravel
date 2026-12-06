@@ -10,7 +10,7 @@ use Nexus\Core\Utilities\ClockUtility;
  * RecordingInformationAddSeeder
  *
  * 目的: ログイン後に公開されたお知らせは、一覧を開き直すまで反映されない、ことの確認用に、
- * 「今」公開される 1 行を足す（クライアントのケース G）。RecordingInformationSeeder の 20 行には含まれない。
+ * 「今」公開される 1 行を足す（クライアントのケース G）。RecordingInformationSeeder の 18 行には含まれない。
  *
  * 手順: RecordingInformationSeeder → クライアントで login → このシーダーを流す → クライアントで一覧を開き直す。
  * 一覧を開き直す（POST /information/list）と、この行が先頭（display_order 200）に出る。
