@@ -1,6 +1,6 @@
 # 通知（notification）シーケンス設計（S2）
 
-機能 `notification` のサーバーの通信シーケンス。対象は (1) 通知の作成と配信、(2) 一覧、(3) 1 件の既読、(4) すべて既読、(5) 異常系、(6) トランザクション境界・冪等・排他。**「現行」と「変更後」を分けて書く**（変更後は C1・C2。仮置きを含む）。
+機能 `notification` のサーバーの通信シーケンス。対象は (1) 通知の作成と配信、(2) 一覧、(3) 1 件の既読、(4) すべて既読、(5) 異常系、(6) トランザクション境界・冪等・排他。**「現行」と「変更後」を分けて書く**（変更後は C1・C2。人が既定案を採用して決めたもの）。
 
 - 要件: `Nexus/docs/requirements/notification.md`（**仕様の正本**）、全体設計: `Nexus/docs/design/notification/overview.md`
 - DB: [db.md](db.md)、API: [api.md](api.md)（項目・エラー・変更の根拠。実行結果は api.md 3 節）
@@ -51,7 +51,7 @@ sequenceDiagram
 - 受け手は送り手と別のシャードにいることがある。送り手のトランザクションには含められないので、コミット後のジョブで書く（読んだ。`SendNotificationJob` のコメント）。
 - `notify` は INSERT のあと `ReverbNotificationDispatcher::dispatch()` を呼ぶが、中身は空（ブロードキャストは後段の `NotificationCreated`。読んだ）。
 - ワーカーが止まっていると通知は作られず、トーストも出ない（要件）。
-- ギルド全員宛（`guild_member_joined` / `guild_member_left`）は `SendGuildNotificationJob` → `notifyGuild` → `presence-guild.<guild_id>` へブロードキャストするだけで、**保存しない**。変更後は、ここでも許可リストを通し、payload から内部のプレイヤー ID を落とす（空になる。api.md 11 節 #1 は人に確認）。
+- ギルド全員宛（`guild_member_joined` / `guild_member_left`）は `SendGuildNotificationJob` → `notifyGuild` → `presence-guild.<guild_id>` へブロードキャストするだけで、**保存しない**。変更後は、ここでも許可リストを通し、payload から内部のプレイヤー ID を落とす（空になる。決定（人。既定案を採用）。api.md 11 節 #1）。
 - 注意（未確認）: `notify` は INSERT のあとに my_id の取得とイベント発行をする。その途中で例外が出るとジョブが再試行され、通知が重複しうる。コードのコメントは my_id が引けない場合に限り例外を避けている。再試行の設定・実際の重複は確かめていない（この機能では変えない）。
 
 ## 2. 一覧 `list`
@@ -190,7 +190,7 @@ sequenceDiagram
 | `read` が他人・存在しない ID | 200・何も変わらない | エラーにしない |
 | ロック基盤の不達 | 503（50300） | 共通 |
 | メンテナンス中 | 503 | 共通 |
-| 保存済みの種別が `NotificationType` に無い | `list` が 500（全体が失敗） | 現行では起きない。変更しない（api.md 9 節・11 節 #3） |
+| 保存済みの種別が `NotificationType` に無い | `list` が 500（全体が失敗） | 現行では起きない。変更しない（api.md 9 節・11 節 #3。決定（人）） |
 | 通知のジョブが失敗 | キューの再試行（設定は未確認） | 保存を正とする。トーストが出なくても一覧で見られる |
 | Reverb が止まっている | トーストが出ない。保存は済む | 一覧は影響を受けない。接続側の挙動は実行で確かめる（S5） |
 
@@ -200,7 +200,7 @@ sequenceDiagram
 | --- | --- | --- | --- |
 | 通知の作成（ジョブ） | 送り手のコミット後。ジョブの INSERT は単独（UoW を通さない） | 無い（再試行で重複しうる。1 節の注意） | 無い（`player.lock` の外。受け手のロックを取らない） |
 | `list` | なし | キーを付けない（付けると古い応答が 24 時間返る） | `player.lock`（直列。行ロックなし） |
-| `read` | `executeWithTransaction`（既読化と未読数の取得が同じ） | 自然に冪等（`is_read = 0` の行だけ更新）。キーを付ける（仮置き） | `player.lock` |
+| `read` | `executeWithTransaction`（既読化と未読数の取得が同じ） | 自然に冪等（`is_read = 0` の行だけ更新）。キーを付ける（決定（人。既定案を採用）） | `player.lock` |
 | `read_all` | 同上 | 同上 | 同上 |
 
 - `read`・`read_all` は書き込みのあとの `COUNT` を同じトランザクションで読むので、応答の `unread_count` は自分の書き込み後の値。
