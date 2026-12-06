@@ -141,6 +141,7 @@ seed-recording: up ## 動画撮影用の既定シード（規約・ログイン�
 	$(DOCKER_COMPOSE) exec -T api-php php artisan db:seed --class='Database\Seeders\Recording\RecordingSeeder' --force
 
 # SEEDER にはシナリオのクラス名だけを書く（例: make seed-recording-one SEEDER=RecordingMaintenanceOnSeeder）
+# 種別ごとのリセットは SEEDER=Recording*ResetSeeder（RecordingNotificationResetSeeder・RecordingMailboxResetSeeder・RecordingInformationResetSeeder。RECORDING_PLAYER_MY_ID は不要）。全部まとめては seed-recording-reset
 # RECORDING_PLAYER_MY_ID は RecordingLoginBonusProgressSeeder・RecordingMailboxSeeder・RecordingNotificationSeeder・RecordingNotificationManySeeder、RECORDING_LOGIN_BONUS_SCENARIO は RecordingLoginBonusProgressSeeder 用（README 参照。他のシナリオは読まない）
 seed-recording-one: up ## 動画撮影用のシナリオを1つ流す（SEEDER=クラス名）。前提: make seed 済み
 	@test -n "$(SEEDER)" || { echo "SEEDER=<クラス名> を指定してください（一覧: api/database/seeders/Recording/README.md）"; exit 1; }
