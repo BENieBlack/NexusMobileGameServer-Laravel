@@ -6,6 +6,7 @@ use App\Domain\Information\Contracts\InformationListInterface;
 use Database\Seeders\Recording\RecordingScenarioSeeder;
 use Database\Seeders\Recording\RecordingSeeder;
 use Database\Seeders\Recording\Scenarios\RecordingInformationAddSeeder;
+use Database\Seeders\Recording\Scenarios\RecordingInformationSampleSeeder;
 use Database\Seeders\Recording\Scenarios\RecordingInformationSeeder;
 use Database\Seeders\Recording\Scenarios\RecordingResetSeeder;
 use Illuminate\Support\Facades\DB;
@@ -206,5 +207,27 @@ class RecordingInformationTest extends RecordingTestCase
     public function マーカーの定数は録画用の接頭辞(): void
     {
         $this->assertSame('[REC]', RecordingScenarioSeeder::INFORMATION_TITLE_PREFIX);
+    }
+
+    #[Test]
+    public function サンプルは4カテゴリが1件ずつ公開され_二回流しても4行でリセットで消える(): void
+    {
+        $this->runSeeder(RecordingInformationSampleSeeder::class);
+        $first = DB::connection('sys')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
+        $this->runSeeder(RecordingInformationSampleSeeder::class);
+        $second = DB::connection('sys')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
+
+        $this->assertCount(4, $first);
+        $this->assertSame($first, $second);
+        $categories = DB::connection('sys')->table('sys_information')->pluck('category')->sort()->values()->all();
+        $this->assertSame(['bug', 'event', 'important', 'maintenance'], $categories);
+        foreach (RecordingInformationSampleSeeder::rows() as $row) {
+            $this->assertFileExists(public_path($row['url']));
+        }
+
+        $this->assertNotContains(RecordingInformationSampleSeeder::class, RecordingSeeder::defaultScenarios());
+
+        $this->runSeeder(RecordingResetSeeder::class);
+        $this->assertSame(0, DB::connection('sys')->table('sys_information')->count());
     }
 }

@@ -49,7 +49,10 @@ class RecordingResetSeeder extends RecordingScenarioSeeder
             ->delete();
 
         $sys->table('sys_information')
-            ->where('title', 'like', self::INFORMATION_TITLE_PREFIX.'%')
+            ->where(function ($query): void {
+                $query->where('title', 'like', self::INFORMATION_TITLE_PREFIX.'%')
+                    ->orWhere('title', 'like', self::INFORMATION_SAMPLE_TITLE_PREFIX.'%');
+            })
             ->delete();
 
         $deletedDeployIds = $this->deleteRecordingDeploys();
