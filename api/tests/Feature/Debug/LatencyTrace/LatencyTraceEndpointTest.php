@@ -98,7 +98,8 @@ class LatencyTraceEndpointTest extends TestCase
 
         $trace = $this->fetch($traceId);
 
-        $this->assertSame(1, $trace['schema']);
+        // ヘッダー有りは区間のハンドラが入るので schema 2（設計 6.1）
+        $this->assertSame(2, $trace['schema']);
         $this->assertFalse($trace['truncated']);
         $this->assertSame(['boot', 'routing', 'response', 'terminate'], array_column($trace['sections'], 'kind'));
         $kinds = array_unique(array_column($trace['calls'], 'kind'));

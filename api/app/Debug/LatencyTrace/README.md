@@ -86,7 +86,7 @@
 
 ## JSON スキーマ（schema 2。spans の追加）
 
-サンプル: [sample-trace-spans.json](sample-trace-spans.json)。schema 1 にキーを足すだけで、既存のキーの名前・意味・単位は変えない。サーバーが schema 2 で保存するのは PR 4 以降（それまでは schema 1 のまま）。正本は [設計 6.1](../../../../docs/design/api-trace/design.md)。スキル側の読み込み（`tracelib/model.py`）は schema 1 と 2 の両方を読み、未知の新しい値は `spans` を無視して警告にする。
+サンプル: [sample-trace-spans.json](sample-trace-spans.json)。schema 1 にキーを足すだけで、既存のキーの名前・意味・単位は変えない。サーバーが schema 2 で保存するのは、`X-Latency-Trace: 1` のリクエストで区間のハンドラ（`Nexus\Core\Tracing\SpanProbe`）が入っているとき（local / testing のヘッダー有りは常に schema 2。`spans` が空でも 2）。ヘッダー無し・本番は schema 1 のまま。正本は [設計 6.1](../../../../docs/design/api-trace/design.md)。スキル側の読み込み（`tracelib/model.py`）は schema 1 と 2 の両方を読み、未知の新しい値は `spans` を無視して警告にする。
 
 | キー | 型 | 内容 |
 | --- | --- | --- |
@@ -96,5 +96,9 @@
 | `calls[].span` | int / null | その呼び出しの時点で開いていた最も内側の区間の `id`。無ければ null |
 
 `spans[]` の `kind` は `middleware`（PR 4b まで出ない）/ `controller` / `usecase` / `transaction` / `repository` / `custom`。`label` は FQCN（先頭の `App\` は外す）＋任意で `::メソッド名`、または `(anonymous)` / `{closure}` / `…`。区間にファイル・行・`caller`・値は持たせない。
+
+区間の記録（`SpanProbe`）: `_BaseController::execute()` の `controller`（ラベル `Http\Controllers\…Controller::execute`）、クロージャが `_BaseUseCase` を捕まえているときだけ `usecase`（`…UseCase::handle`）、`UseCaseTrait::executeWithTransaction()` の `transaction`、`_BaseMstRepository`・`_BaseSysRepository` の `queryOrMemory()`（メモリに無くて読むとき）の `repository`。UseCase が取れない書き方は `controller` だけになる。0.05 ms 未満で子も呼び出しも持たない区間は捨てる（`id` は欠番になる）。区間の上限は 2000 件で、超えた分は記録せず `spans_truncated: true`。ヘッダー有りのリクエストの終わりに閉じていない区間（`exit`・致命的エラー）は、その時刻で閉じて trace の `truncated: true` にする。
+
+256 KB を超えるときは、0.05 ms 未満の葉の区間 → 呼び出しを後ろから → 区間を後ろから葉だけ、の順に落とし、`truncated: true`（区間を落としたら `spans_truncated: true` も）にする。葉の区間を落とすとき、その区間を `span` に持つ呼び出しの `span` は親の `id`（親が無ければ null）に付け替える。最後は最上位の区間だけが残り、それでも超えるときは `spans: []` で保存する。
 
 読む側は、`spans` に 1 つでも不正（親が無い・循環・負の時間・`id` の順など）があれば `spans` を全部捨てて警告にする。親子の木が欠けると入れ子と self の計算が誤るため、部分的には残さない。

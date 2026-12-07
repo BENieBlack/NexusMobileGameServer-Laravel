@@ -7,6 +7,7 @@ namespace App\Debug\LatencyTrace;
 use Closure;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
+use Nexus\Core\Tracing\SpanProbe;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -24,6 +25,9 @@ final class RecordTraceMiddleware
      */
     public function handle(Request $request, Closure $next): Response
     {
+        // 前のリクエストのハンドラを残さない（常駐プロセス対策）。ヘッダー有りのときは begin() が差し直す
+        SpanProbe::reset();
+
         if ($request->headers->get(TraceRecorder::REQUEST_HEADER) === '1') {
             // 記録の失敗でリクエストを 500 にしない
             try {

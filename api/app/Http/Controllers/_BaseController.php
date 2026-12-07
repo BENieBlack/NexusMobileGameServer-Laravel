@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domain\_BaseResponse;
+use App\Domain\_BaseUseCase;
 use App\Exceptions\ClientImplementationError;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
@@ -10,6 +11,7 @@ use App\Exceptions\InfraErrorCode;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use LogicException;
+use Nexus\Core\Tracing\SpanProbe;
 use Nexus\Core\ValueObjects\ErrorResponse;
 use NexusSecurity\Services\SlackErrorNotifier;
 use Throwable;
@@ -28,9 +30,18 @@ abstract class _BaseController
      */
     protected function execute(callable $useCase): JsonResponse
     {
+        // 区間の計測（開発用。無効なときは null のまま何もしない）
+        $leaveController = SpanProbe::enter('controller', static::class, 'execute');
+
         try {
-            /** @var mixed $response */
-            $response = $useCase();
+            $leaveUseCase = SpanProbe::isEnabled() ? $this->enterUseCaseSpan($useCase) : null;
+
+            try {
+                /** @var mixed $response */
+                $response = $useCase();
+            } finally {
+                SpanProbe::leave($leaveUseCase);
+            }
 
             if (! $response instanceof _BaseResponse) {
                 throw new LogicException(sprintf(
@@ -44,7 +55,34 @@ abstract class _BaseController
 
         } catch (Throwable $e) {
             return $this->handleException($e);
+        } finally {
+            SpanProbe::leave($leaveController);
         }
+    }
+
+    /**
+     * クロージャが捕まえている UseCase があるときだけ、その `クラス名::handle` の区間を始める。
+     * 取れない書き方（`$this->xxxUseCase` を経由するもの等）は UseCase の区間を作らない。
+     *
+     * @return (\Closure(): void)|null
+     */
+    private function enterUseCaseSpan(callable $useCase): ?\Closure
+    {
+        if (! $useCase instanceof \Closure) {
+            return null;
+        }
+
+        try {
+            foreach ((new \ReflectionFunction($useCase))->getClosureUsedVariables() as $variable) {
+                if ($variable instanceof _BaseUseCase) {
+                    return SpanProbe::enter('usecase', $variable::class, 'handle');
+                }
+            }
+        } catch (Throwable) {
+            // 区間が取れないだけ。リクエストは壊さない
+        }
+
+        return null;
     }
 
     /**

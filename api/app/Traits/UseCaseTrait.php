@@ -8,6 +8,7 @@ use Exception;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use Nexus\Core\Pitr\Logger\ShardMapper;
+use Nexus\Core\Tracing\SpanProbe;
 use Nexus\Core\UnitOfWork\Contracts\QueryManagerInterface;
 use ReflectionClass;
 use Throwable;
@@ -30,6 +31,23 @@ trait UseCaseTrait
      * @throws Exception|Throwable トランザクション実行中にエラーが発生した場合
      */
     public function executeWithTransaction(callable $callback): mixed
+    {
+        // 区間の計測（開発用。無効なときは null のまま何もしない）
+        $leave = SpanProbe::enter('transaction', static::class, 'executeWithTransaction');
+
+        try {
+            return $this->runTransaction($callback);
+        } finally {
+            SpanProbe::leave($leave);
+        }
+    }
+
+    /**
+     * executeWithTransaction() の本体（区間で包むために分けている）
+     *
+     * @throws Exception|Throwable
+     */
+    private function runTransaction(callable $callback): mixed
     {
         // 使用する接続を収集（sys + trx + log）
         $connections = $this->resolveActiveConnections();
