@@ -9,8 +9,8 @@ use Nexus\Core\Pitr\DataTransferObjects\ChangeLog;
 /**
  * TrxChangeLogger
  *
- * TrxDBの変更履歴をLogDBに記録する
- * トランザクション内で実行され、TrxDBとLogDBの整合性を保証
+ * シャード DB の変更履歴をLogDBに記録する
+ * トランザクション内で実行され、シャード DB とLogDBの整合性を保証
  */
 class TrxChangeLogger
 {
@@ -29,15 +29,15 @@ class TrxChangeLogger
         // シャード毎にグループ化
         $groupedByLog = [];
         foreach ($changeLogDtos as $dto) {
-            $trxConn = $dto->getShardConnection();
+            $shardConn = $dto->getShardConnection();
 
             try {
                 // 現在はtrxとlogが同じシャードDBに同居しているため同じ接続名が返るが、
                 // 対応表はShardMapperに一本化しておく（不正な接続名はここで弾く）
-                $logConn = ShardMapper::resolveLogConnection($trxConn);
+                $logConn = ShardMapper::resolveLogConnection($shardConn);
             } catch (\InvalidArgumentException $e) {
                 \Log::error('Invalid shard connection in PITR log', [
-                    'trx_connection' => $trxConn,
+                    'shard_connection' => $shardConn,
                     'error' => $e->getMessage(),
                 ]);
 

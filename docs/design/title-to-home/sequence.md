@@ -3,7 +3,7 @@
 既に実装済みの機能のシーケンス。実装が正。各図の注記に、トランザクション境界・書くテーブル・読むテーブルを書く。項目の詳細は [api.md](api.md)、テーブルは [db.md](db.md)。
 
 共通の前提:
-- `executeWithTransaction` は sys と全 trx シャードで同時にトランザクションを開始し、末尾でまとめてコミットする（途中で例外ならすべてロールバック）。
+- `executeWithTransaction` は sys と全シャードで同時にトランザクションを開始し、末尾でまとめてコミットする（途中で例外ならすべてロールバック）。
 - 冪等・ロック・nonce・レート制限のカウンタは Redis（Cache）。DB テーブルではない。
 - `CheckMasterHash` は全 API の応答後処理。`X-Master-Hash` があり、応答が HTTP 200 で、ハッシュが不一致のときだけ `X-Master-Update-Required: true` を付ける（図では省略）。
 
@@ -15,7 +15,7 @@ sequenceDiagram
     participant C as クライアント
     participant S as サーバー
     participant SYS as sys DB
-    participant TRX as trx シャード
+    participant TRX as シャード
     participant R as Redis
 
     C->>S: GET /auth/version（deploy_version 任意）
@@ -77,7 +77,7 @@ sequenceDiagram
     participant C as クライアント
     participant S as サーバー
     participant SYS as sys DB
-    participant TRX as trx シャード
+    participant TRX as シャード
     participant R as Redis
 
     C->>S: GET /auth/version

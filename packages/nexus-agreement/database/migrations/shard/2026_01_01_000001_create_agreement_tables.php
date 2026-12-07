@@ -10,7 +10,7 @@ return new class extends Migration
     /**
      * Run the migrations.
      *
-     * プレイヤーの利用規約同意記録テーブル（trxDB）
+     * プレイヤーの利用規約同意記録テーブル（シャード DB）
      * insert only — 同意記録は不変の監査ログとして扱う
      */
     public function up(): void

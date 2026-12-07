@@ -13,7 +13,7 @@
 | 認証 | `sys_player` | sys | プレイヤー本体（採番元） |
 | 認証 | `sys_player_device` | sys | 端末（`device_id` = `uuid`） |
 | 認証 | `sys_player_token` | sys | リフレッシュトークン（SHA-256 ハッシュ） |
-| シャード | `sys_sharding` / `sys_sharding_node` / `sys_sharding_node_player` | sys | プレイヤーの trx シャード割当 |
+| シャード | `sys_sharding` / `sys_sharding_node` / `sys_sharding_node_player` | sys | プレイヤーのシャード割当 |
 | 規約 | `sys_agreement` | sys | 規約の版（全プレイヤー共通） |
 | 規約 | `trx_agreement` | trx（プレイヤーのシャード） | 同意記録 |
 | ログインボーナス | `mst_login_bonus` / `mst_login_bonus_content` | mst | 通常・カムバックの設定と報酬 |

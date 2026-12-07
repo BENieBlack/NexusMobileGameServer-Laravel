@@ -221,9 +221,9 @@ class ShardingConnectionResolver implements ConnectionResolverInterface {
 return [
     // データベース接続名のマッピング
     'connections' => [
-        'master' => env('DB_CONNECTION_MST', 'master'),
-        'system' => env('DB_CONNECTION_SYS', 'system'),
-        'shard' => env('DB_CONNECTION_TRX', 'shard1'),  // デフォルト接続名
+        'master' => env('DB_CONNECTION_MASTER', 'master'),
+        'system' => env('DB_CONNECTION_SYSTEM', 'system'),
+        'shard' => env('DB_CONNECTION_SHARD', 'shard1'),  // デフォルト接続名
         'log' => env('DB_CONNECTION_LOG', 'log'),
     ],
     

@@ -39,24 +39,24 @@ class ShardMigrateCommand extends Command
      */
     public function handle(): int
     {
-        $trxConnections = ShardMapper::allTrxConnections();
+        $shardConnections = ShardMapper::allShardConnections();
 
         // パスはpackages/を走査して集める（パッケージを増やしても直さなくてよい）
         $trxMigrationPaths = ShardMigrationPaths::find();
 
-        $shardCount = count($trxConnections);
-        $shardList = implode(', ', $trxConnections);
+        $shardCount = count($shardConnections);
+        $shardList = implode(', ', $shardConnections);
 
         $this->info("Running shard migrations on all {$shardCount} shards...");
         $this->info("Target shards: {$shardList}");
         $this->info('Migration paths: '.implode(', ', $trxMigrationPaths));
         $this->newLine();
 
-        foreach ($trxConnections as $trxConnection) {
-            $this->info("📦 Migrating shard: {$trxConnection}");
+        foreach ($shardConnections as $shardConnection) {
+            $this->info("📦 Migrating shard: {$shardConnection}");
 
             $options = [
-                '--database' => $trxConnection,
+                '--database' => $shardConnection,
                 '--path' => $trxMigrationPaths,
             ];
 
@@ -80,12 +80,12 @@ class ShardMigrateCommand extends Command
             $exitCode = Artisan::call($migrateCommand, $options, $this->getOutput());
 
             if ($exitCode !== 0) {
-                $this->error("❌ Migration failed for {$trxConnection}");
+                $this->error("❌ Migration failed for {$shardConnection}");
 
                 return self::FAILURE;
             }
 
-            $this->info("✅ Migration completed for {$trxConnection}");
+            $this->info("✅ Migration completed for {$shardConnection}");
             $this->newLine();
         }
 

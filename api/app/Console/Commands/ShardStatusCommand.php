@@ -38,7 +38,7 @@ class ShardStatusCommand extends Command
         }
 
         // すべてのシャードのステータスを表示
-        $shardConnections = ShardMapper::allTrxConnections();
+        $shardConnections = ShardMapper::allShardConnections();
 
         $this->info('Checking migration status for '.count($shardConnections).' shard(s)');
         $this->newLine();

@@ -288,7 +288,7 @@ class SysShardingNode extends _BaseSys
     /**
      * ノード番号から接続名を取得
      */
-    public function getTrxConnectionName(): string
+    public function getShardConnectionName(): string
     {
         return "shard{$this->node_no}";
     }
@@ -300,7 +300,7 @@ class SysShardingNode extends _BaseSys
      */
     public function getConnectionConfig(): ?array
     {
-        return config("database.connections.{$this->getTrxConnectionName()}");
+        return config("database.connections.{$this->getShardConnectionName()}");
     }
 
     /**

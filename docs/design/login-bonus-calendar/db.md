@@ -17,7 +17,7 @@
 | mst の string id 規約 | 新しい mst テーブルを作らないので `MstRequiresStringIdTest` / `MstNoAutoIncrementIdTest` に新しく触れない。ただし `mst_login_bonus_content`・`mst_vip_login_bonus_content` は既に解消待ち（`PENDING_VIOLATIONS`）で、**この機能はその一覧を増やしも減らしもしない**（3 節に、並びの固定がその解消に影響する点を書く） |
 | `mst_item` のアイコン | **サーバー側に要るものは無い**（4 節） |
 | Repository | 並びを固定する変更（3 節）。全日の報酬の読み取りは U-S2-8 で不要になり追加しない。DB へは書かない |
-| シャード・マイグレーション方針 | mst の列追加だけで trx・log は変えない。新しい読み取りは既存の trx シャード（`ApiSession` が解決）を使う |
+| シャード・マイグレーション方針 | mst の列追加だけで trx・log は変えない。新しい読み取りは既存のシャード（`ApiSession` が解決）を使う |
 | ER 図 | 5 節（既存テーブルの関係だけ。変更なし） |
 | 録画用シード | 6 節（`Recording/` に足す。マイグレーションではない） |
 

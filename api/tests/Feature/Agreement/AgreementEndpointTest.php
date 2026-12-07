@@ -12,7 +12,7 @@ use Tests\TestCase;
  * Agreementエンドポイントのテスト
  *
  * 利用規約の未同意一覧取得・同意記録のエンドポイントを固定する。
- * 規約はsysDBで管理し、同意記録はプレイヤーのシャード（trxDB）に入る。
+ * 規約はsysDBで管理し、同意記録はプレイヤーのシャード（シャード DB）に入る。
  */
 class AgreementEndpointTest extends TestCase
 {

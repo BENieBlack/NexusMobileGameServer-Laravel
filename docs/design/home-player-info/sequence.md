@@ -19,13 +19,13 @@ sequenceDiagram
     participant CFG as 回復間隔の読み出し口（アダプタ・MstConfigService）
     participant R as Redis（mst キャッシュ）
     participant MST as mst DB
-    participant TRX as trx シャード
+    participant TRX as シャード
 
     C->>S: POST /auth/login（Bearer, 冪等キー）
     Note over S: ミドルウェア: maintenance → auth.token → idempotency → player.lock
     S->>S: プレイヤーの存在確認（トランザクションの外）
     rect rgb(235, 245, 255)
-    Note over S,TRX: executeWithTransaction 開始（sys・全 trx シャード・log をまとめて開始）
+    Note over S,TRX: executeWithTransaction 開始（sys・全シャード・log をまとめて開始）
     S->>S: ログインボーナス判定・付与、last_login_at 更新（title-to-home）
     S->>TRX: 読む: trx_unit / item / wallet / diamond（全行）/ equipment
     S->>S: trx_diamond は全行のうち platform が ApiSession::getPlatform()（X-Platform）の 1 行を選ぶ（無ければ null。D5。api.md 11.2）
@@ -61,7 +61,7 @@ sequenceDiagram
 | --- | --- |
 | トランザクションの外 | プレイヤーの存在確認、MstConfig・`mst_player_level` の読み出し（mst は読み取りで、トランザクションに入らない。キャッシュ越し） |
 | トランザクションの中 | ログインボーナスの付与、`last_login_at` の更新、trx の読み取り、スタミナの回復計算（保存しない）、応答の組み立て |
-| コミット | 末尾で 1 回（sys・全 trx シャード・log）。スタミナ回復は保存しないので、本機能で login の書き込みは増えない |
+| コミット | 末尾で 1 回（sys・全シャード・log）。スタミナ回復は保存しないので、本機能で login の書き込みは増えない |
 
 ## 2. 異常系: MstConfig に値が無い（P5）
 
@@ -143,7 +143,7 @@ sequenceDiagram
     participant G as 初期データの付与（新しい Service。名前は S3）
     participant RES as CurrencyGranter（nexus-wallet）/ DiamondService / ItemService / StaminaService（直接呼び）
     participant SYS as sys DB
-    participant TRX as trx シャード（割り当て先）
+    participant TRX as シャード（割り当て先）
     participant R as Redis
 
     C->>S: POST /auth/sign_up（X-Platform, 署名ヘッダー, device_id, device_info）
@@ -154,7 +154,7 @@ sequenceDiagram
     end
     S->>R: 署名検証（nonce 重複）・レート制限（IP 10/h, device 3/h）
     rect rgb(235, 245, 255)
-    Note over S,TRX: executeWithTransaction 開始（sys・全 trx シャード・log を開始）
+    Note over S,TRX: executeWithTransaction 開始（sys・全シャード・log を開始）
     S->>SYS: 読む: sys_player_device（device_id）
     alt 既に登録済みの端末
         S-->>C: 299 / 10004（書き込みなしでロールバック。初期データは付与されない）
@@ -170,7 +170,7 @@ sequenceDiagram
     G->>RES: パッケージ版 ItemService::addItem（free_diamond, free 50）→ trx_item（is_wallet の振り分けを通さない。Q17。mst_item に free_diamond の行が要る）
     G->>RES: MstPlayerLevelRepository::findMaxStaminaForLevel(1)（null なら例外で sign_up を失敗させる）→ StaminaService::initializeStamina → trx_stamina（type = normal, current = max, multiplier 1.00, last_recovery_at = 作成時刻）
     S->>S: flushQueue（QueryManager->flush() でキュー全体を実行。assign は sys へ即時 INSERT 済み。trx の INSERT・付与の失敗の例外はここで出る）
-    Note over S,TRX: 末尾で flush → sys → trx シャード → log の順にコミット
+    Note over S,TRX: 末尾で flush → sys → シャード → log の順にコミット
     end
     S-->>C: 200 sys_player + sys_player_device + sys_player_token + token（初期データは応答に含まない）
     C->>S: POST /auth/login（X-Platform を付ける）

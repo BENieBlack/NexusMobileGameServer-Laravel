@@ -145,7 +145,7 @@ class TrxPlayerSeeder extends Seeder
 {
     protected function getConnections(): array
     {
-        return ShardMapper::allTrxConnections();
+        return ShardMapper::allShardConnections();
     }
 
     public function run(): void

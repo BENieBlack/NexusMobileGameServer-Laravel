@@ -67,7 +67,7 @@ class UuidMigrationTest extends TestCase
             $this->runMigration(self::LOG_MIGRATION, 'shard1', 'up');
 
             $this->assertSame('varchar(36)', $this->columnType('shard1', 'log_change_trx_unit', 'id'));
-            // TrxDBのidを控えている列。BIGINTのままだとUUIDが壊れる
+            // シャード DB のidを控えている列。BIGINTのままだとUUIDが壊れる
             $this->assertSame('varchar(36)', $this->columnType('shard1', 'log_change_trx_unit', 'trx_unit_id'));
         } finally {
             $this->runMigration(self::LOG_MIGRATION, 'shard1', 'down');
@@ -91,7 +91,7 @@ class UuidMigrationTest extends TestCase
 
             $this->assertSame([], $remaining, 'BIGINTのまま残った参照列がある');
 
-            // 代表例として、TrxDBのメールIDを控える列を確認する
+            // 代表例として、シャード DB のメールIDを控える列を確認する
             $this->assertSame('varchar(36)', $this->columnType('shard1', 'log_change_trx_mailbox', 'trx_mailbox_id'));
             $this->assertSame('varchar(36)', $this->columnType('shard1', 'log_change_trx_unit', 'trx_unit_id'));
         } finally {

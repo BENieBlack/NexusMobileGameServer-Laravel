@@ -86,7 +86,7 @@ class RecordingNotificationSeeder extends RecordingScenarioSeeder
             return;
         }
 
-        $connection = $this->trxConnection($playerId);
+        $connection = $this->shardConnection($playerId);
         $now = ClockUtility::now();
         $nowString = $now->format('Y-m-d H:i:s');
         $count = count(self::NOTIFICATIONS);
@@ -140,8 +140,8 @@ class RecordingNotificationSeeder extends RecordingScenarioSeeder
         $this->command?->warn('[REC] '.$message);
     }
 
-    /** プレイヤーの割り当て先の trx シャードの接続名 */
-    protected function trxConnection(int $playerId): string
+    /** プレイヤーの割り当て先のシャードの接続名 */
+    protected function shardConnection(int $playerId): string
     {
         $nodeNo = DB::connection('system')->table('sys_sharding_node_player as p')
             ->join('sys_sharding_node as n', 'n.id', '=', 'p.sys_sharding_node_id')

@@ -26,7 +26,7 @@ return new class extends Migration
         // ShardMigrateCommandが--databaseオプションで接続を指定するため
 
         // ========================================
-        // log_change: TrxDB統合変更ログ (PITR用)
+        // log_change: シャード DB 統合変更ログ (PITR用)
         // ========================================
         Schema::create('log_change_trx', function (Blueprint $table) {
             $table->uuid('id')->primary()->comment('ログID (UUID)');

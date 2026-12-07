@@ -25,14 +25,14 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Active TrxDB Connections
+    | Active シャード DB Connections
     |--------------------------------------------------------------------------
     |
-    | PITRで使用するTrxDB接続のリスト
+    | PITRで使用するシャード DB 接続のリスト
     | カンマ区切りで指定（例: shard1,shard2）
     |
     */
-    'active_shard_connections' => explode(',', env('PITR_ACTIVE_TRX_CONNECTIONS', 'shard1')),
+    'active_shard_connections' => explode(',', env('PITR_ACTIVE_SHARD_CONNECTIONS', 'shard1')),
 
     /*
     |--------------------------------------------------------------------------

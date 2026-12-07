@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Schema;
  * trx_reward_track_milestone - プレイヤーの受け取り済みマイルストーン
  *
  * 注意: このマイグレーションは `php artisan shard:migrate` で実行してください。
- * ShardMigrateCommand が全TrxDBシャード（shard1, shard2, ...）に対して実行します。
+ * ShardMigrateCommand が全シャード（shard1, shard2, ...）に対して実行します。
  * 接続はここで指定せず、実行側が --database で切り替えます。
  */
 return new class extends Migration
