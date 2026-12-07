@@ -4,13 +4,16 @@
 gaps.compute が出す呼び出しごとの実効 ms（4.4 の規則 2。重なりを除いた値）を使い、
   self      ＝ 区間の ms − 直接の子の区間の ms の合計
   php_self  ＝ self − その区間を span に持つ呼び出しの実効 ms の合計（負なら 0）
-を各区間に求める。PHP 全体の分母などは仮置き（設計 Q15・Q16。実機で見て調整する）。
+を各区間に求める。transaction 区間では、php_self のうち tx の印で分けられる BEGIN フェーズ・COMMIT フェーズ
+（begin_ms・commit_ms。接続の確立・BEGIN/COMMIT の往復で、PHP のロジックではない）を別枠にし、php_self はそれを除いた値にする
+（設計 4.5.4）。PHP 全体の分母などは仮置き（設計 Q15・Q16。実機で見て調整する）。
 """
 from . import gaps as gapslib, model
 
 MAX_DEPTH = 6  # これより深い区間は親（深さ 6）の行にまとめる（設計 7.1）
 NOTABLE_MS = 1.0  # 「要注意」の目印: php_self がこの ms 以上（仮置き。Q16）
 NOTABLE_RATIO = 0.05  # かつ PHP 全体のこの割合以上（仮置き。Q16）
+TX_END_SLACK_MS = 0.3  # transaction 区間の終点より後ろに、この ms までの tx の印は区間内とみなす（仮置き。時計のずれを直す前の記録で、最後の COMMIT の印が終点より後に来る）
 SLOW_TOP_N = 10  # 「遅い区間」表の件数
 TOP_ROWS = model.TOP_N  # タイムラインの行数の上限（区間・呼び出しの合計。残す行の親は上限を超えても残す）
 
@@ -48,12 +51,51 @@ def _subtract(a0, a1, union):
     return pieces
 
 
+def _tx_phases(trace, info, r0, r1):
+    """transaction 区間ごとの BEGIN・COMMIT フェーズの ms（PHP だけの時間）。{区間の id: (begin_ms, commit_ms)}。
+    tx の印を、それを含む最も深い transaction 区間に割り当て、次を満たす区間だけ別枠にする（満たさなければ別枠なし＝従来どおり）:
+    begin と commit が 1 つ以上あり、rollback が無く、すべての begin の印がすべての commit の印より前にある。
+    フェーズは「最初の印〜最後の印」で（印が BEGIN/COMMIT の完了後に発火するなら、最初の接続の往復は含まれず下限。発火順は未確認）、区間の中の呼び出し・子の区間の時間を除く（接続ごとの内訳は印に接続名が無いので出さない）。"""
+    txs = [s for s in info.values() if s["kind"] == "transaction"]
+    marks = {s["id"]: [] for s in txs}
+    for t in trace.get("tx") or []:
+        # 2 段で探す: まず許容なしで印を含む最も深い区間。無いときだけ終点の許容つき。
+        # 許容を最初から使うと、内側が終わった直後の外側の commit の印や、終点の直後に始まる隣の区間の印を取り違える
+        owner = None
+        for slack in (0.0, TX_END_SLACK_MS):
+            for s in txs:
+                if s["start_ms"] <= t["at_ms"] <= s["end_ms"] + slack and (owner is None or s["depth"] > owner["depth"]):
+                    owner = s
+            if owner is not None:
+                break
+        if owner is not None:
+            marks[owner["id"]].append(t)
+    out = {}
+    for s in txs:
+        ev = [m["event"] for m in marks[s["id"]]]
+        if "begin" not in ev or "commit" not in ev or "rollback" in ev:
+            continue
+        if max(i for i, e in enumerate(ev) if e == "begin") > min(i for i, e in enumerate(ev) if e == "commit"):
+            continue
+        cover = [(trace["calls"][i]["start_ms"], trace["calls"][i]["start_ms"] + trace["calls"][i]["ms"]) for i in s["calls"]]
+        cover += [(info[k]["start_ms"], info[k]["end_ms"]) for k in s["children"]]
+        union = _merge_union(cover)
+        lo, hi = max(s["start_ms"], r0), min(s["end_ms"], r1)
+        phase = []
+        for name in ("begin", "commit"):
+            at = [m["at_ms"] for m in marks[s["id"]] if m["event"] == name]
+            a, b = max(min(at), lo), min(max(at), hi)
+            phase.append(sum(y - x for x, y in _subtract(a, b, union)) if b > a else 0.0)
+        out[s["id"]] = (phase[0], phase[1])
+    return out
+
+
 def compute(trace, gp=None):
     """区間の計算。available=False（schema 1・spans が空・response 区間が無い）なら他の値は空で、呼び出し側は従来の画像を描く。"""
     gp = gp if gp is not None else gapslib.compute(trace)
     spans = trace.get("spans") or []
     empty = {"available": False, "spans": [], "php_total": 0.0, "outside_ms": 0.0, "sum_php_self": 0.0,
-             "inside_calls_ms": 0.0, "response_ms": 0.0, "outside_gp": gp}
+             "inside_calls_ms": 0.0, "response_ms": 0.0, "sum_tx_phase_ms": 0.0, "outside_gp": gp}
     if trace.get("schema") != model.SCHEMA_SPANS or not spans or not gp["available"]:
         return empty
     eff = gp["call_eff"]
@@ -81,6 +123,15 @@ def compute(trace, gp=None):
         # 負は丸め誤差の分（4.5.4）。span 付きの呼び出しが区間の [start, end] をはみ出す場合（時計の対の取り方による ±0.01 ms 程度）の
         # 区間の外の時間への影響も、同じく丸め誤差とみなして扱わない
         s["php_self"] = max(s["self_ms"] - s["eff_ms"], 0.0)
+        s["begin_ms"] = s["commit_ms"] = 0.0
+    # transaction 区間の BEGIN・COMMIT フェーズを php_self から別枠へ移す（php_self の合計を超えない）。
+    # 別枠の合計を恒等式の項に足す: Σ php_self ＋ Σ（BEGIN＋COMMIT）＋ 区間の外 ＝ PHP 全体
+    for sid, (b, c) in _tx_phases(trace, info, r0, r1).items():
+        s = info[sid]
+        b = min(b, s["php_self"])
+        c = min(c, s["php_self"] - b)
+        s["begin_ms"], s["commit_ms"] = b, c
+        s["php_self"] -= b + c
 
     all_eff = sum(eff)
     php_total = max((r1 - r0) - all_eff, 0.0)
@@ -95,6 +146,7 @@ def compute(trace, gp=None):
     return {
         "available": True, "spans": [info[sp["id"]] for sp in spans], "info": info, "unspanned": unspanned,
         "php_total": php_total, "outside_ms": outside, "sum_php_self": sum(s["php_self"] for s in info.values()),
+        "sum_tx_phase_ms": sum(s["begin_ms"] + s["commit_ms"] for s in info.values()),
         "inside_calls_ms": all_eff, "response_ms": r1 - r0,
         "boot_ms": _sec(trace, "boot"), "routing_ms": gp["routing_ms"], "terminate_ms": gp["terminate_ms"],
         "outside_gp": outside_gp(gp, top_union, php_total, outside),
@@ -137,6 +189,7 @@ def _rows_from(sv, fold):
     def new_row(s, parent_row):
         r = {"kind": "span", "ids": [s["id"]], "members": [s], "depth": s["depth"], "label": s["label"],
              "ms": s["ms"], "self_ms": s["self_ms"], "php_self": s["php_self"], "calls": list(s["calls"]),
+             "begin_ms": s["begin_ms"], "commit_ms": s["commit_ms"],
              "count": 1, "folded": 0, "parent_row": parent_row, "start_ms": s["start_ms"], "end_ms": s["end_ms"],
              "has_children": bool(s["children"])}
         rows.append(r)
@@ -160,6 +213,8 @@ def _rows_from(sv, fold):
                 r = rows[parent_row]  # 深さ 6 の行へまとめる（ms は親が含むので足さない）
                 r["self_ms"] += s["self_ms"]
                 r["php_self"] += s["php_self"]
+                r["begin_ms"] += s["begin_ms"]
+                r["commit_ms"] += s["commit_ms"]
                 r["calls"] += s["calls"]
                 r["folded"] += 1
                 stack.append([s["children"], 0, parent_row, None])
@@ -171,6 +226,8 @@ def _rows_from(sv, fold):
                 prev["ms"] += s["ms"]
                 prev["self_ms"] += s["self_ms"]
                 prev["php_self"] += s["php_self"]
+                prev["begin_ms"] += s["begin_ms"]
+                prev["commit_ms"] += s["commit_ms"]
                 prev["calls"] += s["calls"]
                 prev["end_ms"] = max(prev["end_ms"], s["end_ms"])
                 row_of[sid] = row_of[prev["ids"][0]]
@@ -184,9 +241,11 @@ def _rows_from(sv, fold):
 
 
 def slow_rows(sv, n=SLOW_TOP_N):
-    """「遅い区間」表: php_self の降順の上位 n 件（0 のものは出さない）。同値は開始順。ratio・notable は束ねた合計で付ける。"""
-    rows = [r for r in _rows_from(sv, False) if r["php_self"] > 0]
-    rows.sort(key=lambda r: -r["php_self"])  # 安定ソート＝同値は開始順
+    """「遅い区間」表: php_self の降順の上位 n 件（php_self も BEGIN/COMMIT の別枠も 0 のものは出さない）。
+    順位・目印は BEGIN/COMMIT を除いた php_self で決める（PHP のロジックと誤読させない）。php_self が 0 で別枠だけのものは最後に並べる。
+    同値は開始順。ratio・notable は束ねた合計で付ける。"""
+    rows = [r for r in _rows_from(sv, False) if r["php_self"] > 0 or r["begin_ms"] + r["commit_ms"] > 0]
+    rows.sort(key=lambda r: (-r["php_self"], -(r["begin_ms"] + r["commit_ms"])))  # 安定ソート＝同値は開始順
     out = rows[:n]
     for r in out:
         r["ratio"] = r["php_self"] / sv["php_total"] if sv["php_total"] > 0 else None

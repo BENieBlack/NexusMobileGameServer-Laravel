@@ -10,11 +10,17 @@ use App\Debug\LatencyTrace\SpanRecorder;
 use App\Debug\LatencyTrace\SqlNormalizer;
 use App\Debug\LatencyTrace\TraceRecorder;
 use App\Debug\LatencyTrace\TraceStore;
+use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Contracts\Redis\Factory as RedisFactory;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Redis\Connections\Connection;
+use Illuminate\Redis\Events\CommandExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Redis;
+use Illuminate\Support\Str;
 use Nexus\Core\Tracing\SpanProbe;
 use PHPUnit\Framework\Attributes\Test;
+use Ramsey\Uuid\Uuid;
 use Tests\TestCase;
 
 /**
@@ -31,6 +37,7 @@ class TraceRecorderSpansTest extends TestCase
     protected function tearDown(): void
     {
         SpanProbe::reset();
+        Str::createUuidsNormally();
 
         parent::tearDown();
     }
@@ -173,13 +180,99 @@ class TraceRecorderSpansTest extends TestCase
         }
     }
 
+    #[Test]
+    public function begin_は_microtime_と_hrtime_を連続して取り_間で_uuid_生成などをしない(): void
+    {
+        // 間に別の処理が入ると、区間の時刻が calls（microtime 起点）より早くずれる（設計 4.5.2）
+        $log = [];
+        Str::createUuidsUsing(function () use (&$log) {
+            $log[] = 'uuid';
+
+            return Uuid::uuid4();
+        });
+        $recorder = new TraceRecorder(
+            $this->app,
+            new KeyNormalizer,
+            new SqlNormalizer,
+            new CallerResolver,
+            new TraceStore($this->app->make(RedisFactory::class)),
+            function () use (&$log): float {
+                $log[] = 'clock';
+
+                return $this->now;
+            },
+            function () use (&$log): int {
+                $log[] = 'hrtime';
+
+                return $this->hr;
+            },
+        );
+
+        $recorder->begin();
+
+        $this->assertSame(['clock', 'hrtime'], array_slice($log, 0, 2));
+        $this->assertTrue($recorder->isActive());
+    }
+
+    #[Test]
+    public function 区間と_tx_の印の包含(): void
+    {
+        // 包含の性質を見るだけのテスト。時計のずれの回帰を守るのは、上の「begin は microtime と hrtime を連続して取る」
+        $recorder = $this->recorder(offsetMs: 0.0);
+
+        $leave = SpanProbe::enter('transaction', 'App\\T', 'run');
+        $this->advance(1.0);
+        $recorder->recordTransaction('begin');
+        $this->advance(1.0);
+        $recorder->recordQuery($this->queryEvent(0.5));
+        $this->advance(0.5);
+        $recorder->recordTransaction('commit');
+        SpanProbe::leave($leave);
+
+        $trace = $recorder->toArray($this->now, 1);
+        $span = $trace['spans'][0];
+        $end = $span['start_ms'] + $span['ms'];
+
+        $this->assertLessThanOrEqual($trace['calls'][0]['start_ms'], $span['start_ms']);
+        foreach ($trace['tx'] as $mark) {
+            $this->assertGreaterThanOrEqual($span['start_ms'], $mark['at_ms']);
+            $this->assertLessThanOrEqual($end + 0.01, $mark['at_ms']);
+        }
+    }
+
+    #[Test]
+    public function 呼び出しの_end_時刻は_backtrace_を取る前に取る_sql_redis_cache(): void
+    {
+        // 時計を呼んだのが addCall（backtrace の後）ではなく、recordXxx 自身（または recordCache）であること。
+        // 深さを決め打ちせず、スタックの関数名の列から nowMs の呼び出し元を取る
+        $callers = [];
+        $recorder = $this->recorder(clockHook: function () use (&$callers): void {
+            $names = array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 12), 'function');
+            $at = array_search('nowMs', $names, true);
+            $callers[] = $at === false ? '?' : ($names[$at + 1] ?? '?');
+        });
+        $callers = [];
+        /** @var Connection $connection */
+        $connection = Redis::connection('cache');
+
+        $recorder->recordQuery($this->queryEvent(1.0));
+        $recorder->recordRedisCommand(new CommandExecuted('get', ['k'], 1.0, $connection));
+        $recorder->recordCacheHit(new CacheHit('redis', 'k', 'v')); // get（対応する Redis コマンド無し）
+        $recorder->recordRedisCommand(new CommandExecuted('mget', [['a', 'b']], 1.0, $connection));
+        $recorder->recordCacheHit(new CacheHit('redis', 'a', 'v')); // many（mget の 1 つ目）
+        $recorder->recordCacheHit(new CacheHit('redis', 'b', 'v')); // many（2 つ目。吸収済みの複数キー）
+
+        // recordCacheHit は recordCache を呼ぶ。recordCache の中で、キーの正規化・探索・backtrace の前に取る
+        $this->assertSame(['recordQuery', 'recordRedisCommand', 'recordCache', 'recordRedisCommand', 'recordCache', 'recordCache'], $callers);
+    }
+
     private function advance(float $ms): void
     {
         $this->now += $ms / 1000;
         $this->hr += (int) round($ms * 1_000_000);
     }
 
-    private function recorder(bool $spans = true, float $offsetMs = 0.0): TraceRecorder
+    private function recorder(bool $spans = true, float $offsetMs = 0.0, ?\Closure $clockHook = null): TraceRecorder
     {
         $recorder = new TraceRecorder(
             $this->app,
@@ -187,7 +280,13 @@ class TraceRecorderSpansTest extends TestCase
             new SqlNormalizer,
             new CallerResolver,
             new TraceStore($this->app->make(RedisFactory::class)),
-            fn (): float => $this->now,
+            function () use ($clockHook): float {
+                if ($clockHook !== null) {
+                    $clockHook();
+                }
+
+                return $this->now;
+            },
             fn (): int => $this->hr,
         );
         $this->now = self::ORIGIN;
