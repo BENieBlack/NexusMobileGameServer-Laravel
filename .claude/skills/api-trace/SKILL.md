@@ -56,7 +56,9 @@ description: ローカルの api（Docker の http://localhost:8090）の API 1 
 | 同じ形の SQL が `×N` で多数（N+1 の兆候） | 呼び出し元（ファイル:行 ← 階層）を示し、まとめて取る案（`whereIn`・eager load）を提案する。勝手に直さない |
 | マスターのキャッシュが「外れ」 | ウォームアップ後でも外れるなら要調査（キー・TTL・版の切り替え）。`--cold` の 1 回目の外れは正常 |
 | 1 本の SQL・Redis が長い | その呼び出し元を示す。EXPLAIN は別途（このスキルでは見ない） |
-| SQL・Redis が少ないのに全体が長い | 「PHP の中」「boot 後のその他」が大きい。boot まで・ルート決定の区間も見る |
+| SQL・Redis が少ないのに全体が長い | 「処理（PHP＋未計測）」「boot 後のその他」が大きい。「処理（呼び出しの間）」の行・呼び出し元別の合計で、どのクラスの時間かを見る（推定。帰属先は次の呼び出しの呼び出し元）。boot まで・ルート決定の区間も見る |
+| 「応答作成」が大きい | 最後の呼び出しの後（Response の組み立て・JSON 化・ミドルウェアの戻り）。誰かの時間にはしていない |
+| 「呼び出しが打ち切られたため…」の警告 | 最後の呼び出しの後は求められない。対象を絞って流し直す |
 | 後処理（terminate）が長い | 応答の送信後なのでクライアントには見えない。必要なら別途報告する |
 | 記録が上限（truncated） | 後ろの呼び出しが無い。対象を絞って流し直す |
 | 「X-Latency-Trace-Id が付きません」 | `APP_ENV` が local / testing でない、または api が最新でない。環境を確かめる |
@@ -68,7 +70,7 @@ description: ローカルの api（Docker の http://localhost:8090）の API 1 
 - **個人情報・秘密を出さない**: 記録は SQL のバインド値・Redis の値・トークン・ヘッダー・本文を持たない（サーバー側でそもそも取り込まず、SQL のリテラルは `?`、キーは許可リストで正規化。クライアントも未知のキーと絶対パスを落とし、label の SQL リテラル・UUID・IP・メール様・長い英数字列を再度 `?` / `{id}` / `{ip}` に置き換える。二重防御で、本来の防御はサーバー側）。それでも画像・PR 本文に値・トークン・端末 ID・IP・絶対パスが出ていたら貼らずに直す。`CLIENT_SECRET` は .env か環境変数から読むだけで、出力しない。
 - 取得ルート（`POST /api/debug/latency-trace/get`）は認証なし・docker は全インターフェースに公開（8090）。UUID を知らないと引けず、値を持たない設計なので許容している（設計 5 節）。
 - 画像の ms はトレース時（記録のぶん遅い）。api-latency の統計と比べない。
-- ミドルウェア・UseCase 単位の区間は取らない（呼び出し元のファイル名で見分ける）。SQL の行数は出せない。
+- ミドルウェア・UseCase 単位の区間は取らない（呼び出し元のファイル名で見分ける。呼び出しの間の時間は次の呼び出しの呼び出し元へ寄せた推定）。SQL の行数は出せない。
 - 接続切れ・取得失敗が起きたら、そこまでの API の結果を残して中断し、終了コード 1 で報告する。
 - テスト（ネットワーク不要）: `python3 -I -m unittest discover -s .claude/skills/api-trace/scripts/tests`
 - api-latency から import して使う公開名: `lib/`（client・svg・images・prbody・auth・safety・scenario）、`measure.sign_up`（api-latency の実行スクリプトからの再利用）、`attach_to_pr` の `push_images`・`run`・`backup_path`・`PermissionDenied`・`SWITCH_MESSAGE`。api-latency を動かす・消すと壊れる。同じプロセスで標準ライブラリの `trace` を import しない（api-latency の scripts を `sys.path` に足すため。入口は `trace.py` を直接実行する）。自作は `tracelib/`（`lib` と同名にしない）。入口は標準ライブラリの `trace` と紛れないよう薄くしてある。
