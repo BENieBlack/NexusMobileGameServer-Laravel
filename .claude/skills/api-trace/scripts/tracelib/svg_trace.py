@@ -31,8 +31,58 @@ NOTE = ("後処理（terminating）は応答の送信後に走るので、クラ
         "ms は記録（トレース）時の値で、記録のぶん遅くなります。api-latency の統計とは比べないでください。")
 NOTE_GAP = ("「処理（呼び出しの間）」は PHP と未計測（BEGIN/COMMIT・遅延接続・記録のオーバーヘッドなど）の合計で、"
             "帰属先は次の呼び出しの呼び出し元からの推定です。")
+NOTE_TX_PHASE = ("transaction 区間の BEGIN / COMMIT は、tx の印（最初〜最後の begin／commit）で分けた別枠で、接続の確立・BEGIN/COMMIT の往復を含み、"
+                 "PHP のロジックではありません。php_self・順位・目印からは除いています。",
+                 "別枠は下限です（最初の接続の BEGIN・最初の COMMIT の往復は含まれない可能性があります）。",
+                 "ガントの濃い帯は別枠を含みます（表の php_self は別枠を除いた値）。")
 NOTE_SPAN = ("区間（紫）の濃い帯は「その区間の PHP の自分の時間（php_self）」、薄い帯は子の区間・呼び出しの時間。",
              "「要注意」は php_self が 1 ms 以上かつ PHP 全体の 5% 以上の目印で、判定ではありません（閾値は仮置き）。")
+
+
+TX_LABEL_CHAR_PX = 5.0  # 10px の半角 1 文字の幅（実機の描画は約 4.5 px。少し多めに見積もる）
+TX_LABEL_GAP_PX = 4.0  # ラベルどうしの最小の間隔
+
+
+def _tx_label_width(text):
+    return _units(text) * TX_LABEL_CHAR_PX
+
+
+def tx_labels(marks, to_x):
+    """トランザクションの印のラベル [(x, text)]。線は印ごとに引くので、ここはラベルだけ。
+    同じ種類の印が近接してラベルが重なるときは 1 つにまとめる（`tx begin ×7`。x は先頭の印）。
+    種類が違う印のラベルが重なるときは、後のラベルを省略する（線は残る）。ただし rollback は優先し、重なる前のラベルを外して残す。
+    右端ではみ出すラベルは、右端（W - 20）に収まるよう左へ寄せる。戻り値は [(x, text)]（x は文字の左端）。
+    まとめると ×N で幅が増えるので、重ならなくなるまで繰り返す。"""
+    clusters = []  # [event, x（先頭の印）, 件数]
+    for t in marks:
+        clusters.append([t["event"], to_x(t["at_ms"]), 1])
+
+    def text(c):
+        return "tx %s" % c[0] + (" ×%d" % c[2] if c[2] > 1 else "")
+
+    changed = True
+    while changed:
+        changed = False
+        merged = []
+        for c in clusters:
+            prev = merged[-1] if merged else None
+            if prev is not None and prev[0] == c[0] and c[1] < prev[1] + _tx_label_width(text(prev)) + TX_LABEL_GAP_PX:
+                prev[2] += c[2]
+                changed = True
+            else:
+                merged.append(list(c))
+        clusters = merged
+    out = []  # [(x, text, event)]
+    for c in clusters:
+        w = _tx_label_width(text(c))
+        x = min(c[1] + 3, W - 20 - w)
+        # 重なる前のラベルは、新しいのが rollback で前が rollback でないときだけ外す。外せなければ新しいほうを省く
+        while out and x < out[-1][0] + _tx_label_width(out[-1][1]) + TX_LABEL_GAP_PX and c[0] == "rollback" and out[-1][2] != "rollback":
+            out.pop()
+        if out and x < out[-1][0] + _tx_label_width(out[-1][1]) + TX_LABEL_GAP_PX:
+            continue
+        out.append((x, text(c), c[0]))
+    return [(x, t) for x, t, _ in out]
 
 
 def _units(s):
@@ -124,14 +174,19 @@ def _slow_table(body, y, sv):
     body.append(svglib.text(20, y, "遅い区間（PHP の自分の時間の降順。上位 %d 件）" % spanslib.SLOW_TOP_N, 14, weight="bold"))
     y += 8
     body.append(_rect(20, y, W - 40, 22, "#eef1f4"))
-    for x, label, anchor in ((26, "区間（ラベル）", "start"), (620, "php_self ms", "end"), (780, "self ms（IO 込み）", "end"),
-                             (860, "比率", "end"), (890, "目印", "start")):
+    rows = spanslib.slow_rows(sv)
+    # BEGIN / COMMIT の列は、別枠がある行が 1 件でもあるときだけ（無いときは旧幅のラベルのまま）
+    has_phase = any(r["begin_ms"] + r["commit_ms"] > 0 for r in rows)
+    cols = [(26, "区間（ラベル）", "start")] + ([(440, "BEGIN/COMMIT", "start")] if has_phase else []) + [
+        (620, "php_self ms", "end"), (780, "self ms（IO 込み）", "end"), (860, "比率", "end"), (890, "目印", "start")]
+    for x, label, anchor in cols:
         body.append(svglib.text(x, y + 15, label, 11, anchor, "#444", "bold"))
     y += 22
-    rows = spanslib.slow_rows(sv)
     for r in rows:
         label = r["label"] + (" ×%d" % r["count"] if r["count"] > 1 else "")
-        body.append(svglib.text(26, y + 14, fit(label, 90), 11))
+        body.append(svglib.text(26, y + 14, fit(label, 70 if has_phase else 90), 11))
+        if r["begin_ms"] + r["commit_ms"] > 0:  # transaction 区間の BEGIN・COMMIT フェーズ（PHP のロジックではないので php_self と別に出す）
+            body.append(svglib.text(440, y + 14, "%s / %s" % (_f(r["begin_ms"]), _f(r["commit_ms"])), 11, fill="#7b4fa0"))
         body.append(svglib.text(620, y + 14, _f(r["php_self"]), 11, "end"))
         body.append(svglib.text(780, y + 14, _f(r["self_ms"]), 11, "end"))
         body.append(svglib.text(860, y + 14, "%.0f%%" % (100.0 * r["ratio"]) if r["ratio"] is not None else "-", 11, "end"))
@@ -144,6 +199,12 @@ def _slow_table(body, y, sv):
         y += 22
     body.append(svglib.text(20, y + 14, "比率は php_self ÷ PHP 全体（response 区間 − 呼び出しの実効 ms。boot・routing・terminate は含まない）。目印は判定ではありません。",
                             10, fill="#777"))
+    if sv["sum_tx_phase_ms"] > 0:
+        y += 14
+        for note in NOTE_TX_PHASE:
+            body.append(svglib.text(20, y + 14, note, 10, fill="#777"))
+            y += 14
+        y -= 14
     return y + 28
 
 
@@ -255,8 +316,9 @@ def trace_svg(doc, latency=None):
         body.append(_card(20 + i * (cw + 10), y, cw, *c))
     y += 70 + 16
     if spanned:
-        body.append(svglib.text(20, y, "PHP 全体 %s ms（response %s − 呼び出しの実効 %s）＝ 区間の PHP の自分の時間 %s ＋ 区間の外 %s ms（代表の 1 回）"
-                                % (_f(sv["php_total"]), _f(sv["response_ms"]), _f(sv["inside_calls_ms"]), _f(sv["sum_php_self"]), _f(sv["outside_ms"])),
+        body.append(svglib.text(20, y, "PHP 全体 %s ms（response %s − 呼び出しの実効 %s）＝ 区間の PHP の自分の時間 %s%s ＋ 区間の外 %s ms（代表の 1 回）"
+                                % (_f(sv["php_total"]), _f(sv["response_ms"]), _f(sv["inside_calls_ms"]), _f(sv["sum_php_self"]),
+                                   " ＋ BEGIN/COMMIT 別枠 %s" % _f(sv["sum_tx_phase_ms"]) if sv["sum_tx_phase_ms"] > 0 else "", _f(sv["outside_ms"])),
                                 11, fill="#555"))
         y += 14
         body.append(svglib.text(20, y, "PHP 全体に含めない: boot まで %s ms ／ ルート決定 %s ms ／ 後処理 %s ms" % (
@@ -335,7 +397,11 @@ def trace_svg(doc, latency=None):
     for t in rep["tx"]:
         xx = gx_t(t["at_ms"])
         body.append(_line(xx, gtop + 18, xx, gbottom, "#7b4fa0", 1.5, "4 3"))
-        body.append(svglib.text(xx + 3, gbottom - 3, "tx %s" % t["event"], 10, fill="#7b4fa0"))
+        if not spanned:  # schema 1 の画像は変えない（印ごとに線→ラベルの順。近接しても従来どおり）
+            body.append(svglib.text(xx + 3, gbottom - 3, "tx %s" % t["event"], 10, fill="#7b4fa0"))
+    if spanned:  # schema 2: 線は全部残し、ラベルは近接する同じ種類をまとめる（重ならないように。tx_labels）
+        for lx_, label in tx_labels(rep["tx"], gx_t):
+            body.append(svglib.text(lx_, gbottom - 3, label, 10, fill="#7b4fa0"))
     # 凡例
     lgx = W - 20
     for kind in (("gap", "master_cache", "redis", "sql", "span") if spanned else ("gap", "master_cache", "redis", "sql")):

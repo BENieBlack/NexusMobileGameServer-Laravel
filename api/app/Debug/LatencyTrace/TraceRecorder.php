@@ -160,14 +160,16 @@ final class TraceRecorder
 
     private function start(): void
     {
+        // 区間の時計の対（microtime と hrtime）は連続して取る。間に別の処理（uuid 生成・activate など）を挟むと、
+        // その時間ぶん区間の時刻が calls（microtime 起点）より早くずれる（設計 4.5.2）
         $now = ($this->clock)();
+        $beginHrtime = ($this->hrtime)();
         $laravelStart = defined('LARAVEL_START') ? (float) constant('LARAVEL_START') : null;
         $requestTime = isset($_SERVER['REQUEST_TIME_FLOAT']) && is_float($_SERVER['REQUEST_TIME_FLOAT']) ? $_SERVER['REQUEST_TIME_FLOAT'] : null;
 
         $origin = self::resolveOrigin($laravelStart, $requestTime, $now);
         $this->activate($origin);
-        // 区間の時計の対（microtime と hrtime を同時に取る）。続けて取るので差は無視できる
-        $this->enableSpans(($now - $origin) * 1000);
+        $this->enableSpans(($now - $origin) * 1000, $beginHrtime);
         $this->bootedAt = BootClock::bootedAt();
 
         $this->attachListeners();
@@ -199,11 +201,12 @@ final class TraceRecorder
      * 区間の記録を始め、SpanProbe にハンドラを差す（activate の後。ヘッダー有りのリクエストだけ）。
      * これを呼ぶと保存する JSON は schema 2 になる。
      *
-     * @param  float  $beginOffsetMs  いまの microtime の起点からの ms（丸め前）
+     * @param  float  $beginOffsetMs  microtime の起点からの ms（丸め前）
+     * @param  int|null  $beginHrtime  $beginOffsetMs の microtime と対で取った hrtime（ns）。null なら、いま取る（テスト用）
      */
-    public function enableSpans(float $beginOffsetMs): void
+    public function enableSpans(float $beginOffsetMs, ?int $beginHrtime = null): void
     {
-        $spans = new SpanRecorder(new SpanLabelNormalizer, $beginOffsetMs, ($this->hrtime)(), $this->hrtime);
+        $spans = new SpanRecorder(new SpanLabelNormalizer, $beginOffsetMs, $beginHrtime ?? ($this->hrtime)(), $this->hrtime);
         $this->spans = $spans;
 
         SpanProbe::setHandler(fn (string $kind, string $label): ?Closure => $this->active && $this->spans === $spans ? $spans->enter($kind, $label) : null);
@@ -215,8 +218,10 @@ final class TraceRecorder
             return;
         }
 
+        // end 時刻は debug_backtrace より前に取る（backtrace の時間を直前のすきまに入れない。設計 4.5.2）
+        $endMs = $this->nowMs();
         $caller = $this->callers->capture();
-        $this->addCall('sql', (float) $event->time, $event->connectionName, $this->sql->normalize($event->sql), $caller, null);
+        $this->addCall('sql', (float) $event->time, $event->connectionName, $this->sql->normalize($event->sql), $caller, null, $endMs);
     }
 
     public function recordRedisCommand(CommandExecuted $event): void
@@ -225,6 +230,7 @@ final class TraceRecorder
             return;
         }
 
+        $endMs = $this->nowMs(); // backtrace・キー正規化より前に取る
         $command = strtolower($event->command);
         $keys = $this->extractKeys($command, $event->parameters);
 
@@ -234,7 +240,7 @@ final class TraceRecorder
             $label .= ' '.$this->keys->normalize($this->keys->stripCachePrefix($keys[0], $this->cachePrefix()));
         }
 
-        $index = $this->addCall('redis', (float) $event->time, $event->connectionName, $label, $this->callers->capture(), null);
+        $index = $this->addCall('redis', (float) $event->time, $event->connectionName, $label, $this->callers->capture(), null, $endMs);
         if ($index !== null) {
             $this->pendingRedis[$index] = ['keys' => $keys, 'claimed' => false];
         }
@@ -373,6 +379,7 @@ final class TraceRecorder
             return;
         }
 
+        $endMs = $this->nowMs(); // backtrace・キー正規化より前に取る
         $prefix = $this->cachePrefix();
         $fullKey = $prefix.$key;
         $label = $this->keys->normalize($key);
@@ -382,7 +389,7 @@ final class TraceRecorder
 
         if ($match === null) {
             // 対応する Redis コマンドが無い（array ストアなど）。時間は不明なので 0
-            $this->addCall($kind, 0.0, null, $label, $this->callers->capture(), $result);
+            $this->addCall($kind, 0.0, null, $label, $this->callers->capture(), $result, $endMs);
 
             return;
         }
@@ -391,7 +398,7 @@ final class TraceRecorder
 
         if ($alreadyClaimed) {
             // mget のように 1 コマンドが複数のキーを持つ。時間は最初のイベントだけに持たせ、二重に数えない
-            $added = $this->addCall($kind, 0.0, $this->stringOrNull($this->calls[$index]['connection'] ?? null), $label, $this->callers->capture(), $result);
+            $added = $this->addCall($kind, 0.0, $this->stringOrNull($this->calls[$index]['connection'] ?? null), $label, $this->callers->capture(), $result, $endMs);
 
             if ($added !== null) {
                 $this->calls[$added]['start_ms'] = $this->calls[$index]['start_ms'];
@@ -471,8 +478,9 @@ final class TraceRecorder
 
     /**
      * @param  array{caller: ?string, stack: list<string>}  $caller
+     * @param  float|null  $endMs  呼び出しの end 時刻（起点からの ms）。呼び出し側が backtrace より前に取った値。null ならいま取る
      */
-    private function addCall(string $kind, float $ms, ?string $connection, string $label, array $caller, ?string $result): ?int
+    private function addCall(string $kind, float $ms, ?string $connection, string $label, array $caller, ?string $result, ?float $endMs = null): ?int
     {
         if (count($this->calls) >= self::MAX_ENTRIES) {
             $this->overflowed = true;
@@ -483,7 +491,7 @@ final class TraceRecorder
         $index = count($this->calls);
         $this->calls[$index] = [
             'kind' => $kind,
-            'start_ms' => round(max(0.0, $this->nowMs() - $ms), 2),
+            'start_ms' => round(max(0.0, ($endMs ?? $this->nowMs()) - $ms), 2),
             'ms' => round($ms, 2),
             'connection' => $connection,
             'label' => $label,
