@@ -2,7 +2,7 @@
 
 開発ツールの設計なので 1 ファイル（他の `docs/design/*/` の api.md・db.md・sequence.md の構成は取らない）。
 
-`.claude/skills/api-trace/`（新規）の設計。1 つの API 呼び出しの中で起きたこと（SQL・Redis・マスターのキャッシュ・区間）を記録し、1 枚の画像にして PR に貼る。**設計のみ**（コードは次の PR）。
+`.claude/skills/api-trace/`（新規）の設計。1 つの API 呼び出しの中で起きたこと（SQL・Redis・マスターのキャッシュ・区間）を記録し、1 枚の画像にして PR に貼る。**設計のみ**（コードは次の PR）。サーバー側の記録（PR 1）は実装済みで、実機で確かめた結果を 13 節に反映した。
 
 - 既存スキル: `.claude/skills/api-latency/`（API ごとの応答時間の統計と画像。**変えない**）
 - 凡例: 「確認」= このリポジトリのコード・`api/composer.lock`・`api/vendor`（Laravel v13.45.0）を読んで確かめた。「仮置き」= AI の既定案（人が決める。12 節に一覧）。「要確認」= 読んでも確かめられず、実装時に実行で確かめる。
@@ -103,7 +103,7 @@ APCu は使っていない。
 | --- | --- |
 | 環境 | 専用の `LatencyTraceServiceProvider`（`register()` から環境条件付きで登録。`AppServiceProvider` には書かない）が、`app()->environment(['local', 'testing'])` のときだけ記録クラス・ルートを**登録する**（`RecordingScenarioSeeder::assertSafeEnvironment` と同じ思想。確認）。それ以外は登録しないので、ヘッダーが付いても何も起きない。登録処理は 1 つのクラスメソッド（環境を引数で受ける）に切り出し、テストで `production` を渡して確かめる。**運用上の注意**: `route:cache` 済みの local ではルートが消えうるので、local でルートをキャッシュしない |
 | リクエストごとのオプトイン | ヘッダー `X-Latency-Trace: 1`（仮置き。Q2）があるリクエストだけ記録する。無ければリスナーを付けない（通常の計測のオーバーヘッドは 0 のはず。測って確かめる: 10 節） |
-| 置き場 | `api/app/Debug/LatencyTrace/`（仮置き。Q3）。理由: `packages/` は `App\` を参照できず（CLAUDE.md）、記録は api 固有（ルート・ミドルウェア）。`app/Debug` は既存のアーキテクチャテストの走査対象外（`app/Domain/*`・`app/Repositories/*`・`app/Models/*` を glob。確認）だが、`Psr4ConsistencyTest` は `app/` 全体を見る。PHPStan level 8 は通す。`bootstrap/providers.php` への登録は環境を見る `AppServiceProvider` から行う |
+| 置き場 | `api/app/Debug/LatencyTrace/`（仮置き。Q3）。理由: `packages/` は `App\` を参照できず（CLAUDE.md）、記録は api 固有（ルート・ミドルウェア）。`app/Debug` は既存のアーキテクチャテストの走査対象外（`app/Domain/*`・`app/Repositories/*`・`app/Models/*` を glob。確認）だが、`Psr4ConsistencyTest` は `app/` 全体を見る。PHPStan level 8 は通す。`LatencyTraceServiceProvider` は `bootstrap/providers.php` に常時載せ、`register()` の中で環境を見て local / testing のときだけ登録する（実装済み） |
 | 記録しないもの | SQL のバインド値・Redis の値（SET の引数）・トークン・`CLIENT_SECRET`・端末 ID・リクエスト／レスポンスの本文・ヘッダー値・個人情報。**そもそも取り込まない**（マスクではなく、`bindings`・`parameters` の値を読まない設計）。SQL は `?` のまま |
 | SQL の直書き | 値の直書きは**実在する**（例: `DB::raw('current_progress + '.$delta)`）。バインド値を読まないだけでは足りないので、保存前に**文字列リテラル（`'…'`・`"…"`）と数値リテラルを必ず `?` に置換**する（識別子の `` `col1` `` と、`limit`・`in (?, ?)` の並びは残す） |
 | キーの形（許可リスト方式） | 正規表現で「ID っぽいもの」を探すのでなく、**既知プレフィックスの許可リスト**で決める。許可リスト: `mst:`（`mst:{db}:{table}:all`）、`sys:`（`sys:{table}:{key}`）、`shard:player:`（`shard:player:{id}`）、`player_request:`（`{id}`）、`idempotency:`（`idempotency:{id}:{uuid}:{path}` → `idempotency:{id}:{uuid}:{path}`）、`signup_rate_limit:`（`signup_rate_limit:device:{device}` / `signup_rate_limit:ip:{ip}` → 値を `{device}` / `{ip}` に）、`client_nonce:`（`client_nonce:{nonce}`）。実装 PR の最初に `Cache::`・`RateLimiter::`・`Redis::` のキー組み立てを grep して網羅する（`ThrottleAuth`/`ThrottlePublicRead` のキー、`MaintenanceService::CACHE_KEY`、`AppStoreApiClient`/`GooglePlayApiClient` のトークンのキーなどを確認）。プレフィックス以降は**プレフィックスごとに形を決めて置換**（上記）。**許可リスト外のキーは先頭 1 セグメント＋`…`だけ**（例 `unknown_key:…`）。例: `mst:nexus-local-master-2026010101-ab12…:mst_item:all` → `mst:{db}:mst_item:all` |
@@ -138,7 +138,7 @@ APCu は使っていない。
   "name": "player/me", "method": "POST", "path": "/api/player/me",
   "runs": 3, "representative": 1,
   "traces": [{
-    "total_ms": 142.3, "memory_peak_bytes": 31457280, "truncated": false,
+    "total_ms": 131.0, "total_with_terminate_ms": 142.3, "memory_peak_bytes": 31457280, "truncated": false,
     "sections": [
       {"kind": "boot", "start_ms": 0.0, "end_ms": 21.4},
       {"kind": "routing", "start_ms": 21.4, "end_ms": 24.0},
@@ -162,6 +162,7 @@ APCu は使っていない。
 }
 ```
 
+- `total_ms` は起点から `RequestHandled` まで（クライアントから見える応答時間）、`total_with_terminate_ms` は `terminating` の最後まで（後処理込み。4.1 の注意）。サーバーが保存・返すのは `traces[]` の 1 要素（`schema` を足した形）で、`name` / `method` / `path` / `runs` / `representative` / `traces[]` はクライアントが組む。実装済みのスキーマの正本は `api/app/Debug/LatencyTrace/README.md`、サンプルは `api/app/Debug/LatencyTrace/sample-trace.json`（テストでキーの一致を固定。PR 3 の画像生成のテストはこのサンプルを使える）。
 - `kind` は `sql` / `redis` / `master_cache`。`result` は `hit` / `miss` / null（不明）。`start_ms` は `LARAVEL_START`（無ければ代替。4.1）起点で、終了通知の時刻から `time` を引いて求める。`ms` は SQL・Redis は通知の `time`、Cache は吸収した Redis コマンドの `time`（4.1「束ね方」）。`sys:sys_deploy:schedule` の行はウォーム時の姿（外れた最初の 1 回だけ後ろに SQL が付く）。`traces[]` は 1 回ごと。
 - 保存するのはここにあるものだけ。バインド値・Redis の値・ヘッダー・本文のフィールドは**スキーマに無い**。クライアントも JSON を書く前に未知のキーを落とす。
 
@@ -227,7 +228,7 @@ APCu は使っていない。
 ## 9. 回数・計測の対象
 
 - 1 API あたり、ウォームアップ 1 回（マスターのキャッシュが外れる 1 回目を、別に見たいときは `--cold` でウォームアップ無し・1 回だけ）＋計測 3 回（仮置き。Q7。イメージに合わせた）。
-- トレース有効時は `debug_backtrace`（深さ 40）を SQL・Redis の 1 回ごとに呼ぶぶん遅くなる。実装後にオーバーヘッドを測るのは**必須**（10 節）。
+- トレース有効時は `debug_backtrace`（深さ 40）を SQL・Redis の 1 回ごとに呼ぶぶん遅くなる。実装後にオーバーヘッドを測るのは**必須**（10 節）。**実測（PR 1・local の docker・テスト環境の同一プロセス内で `auth/login` を 50 回ずつ交互）**: ヘッダー無しの中央値 20.8 ms・平均 21.0 ms に対し、ヘッダー有りは中央値 20.6 ms・平均 21.5 ms（記録した呼び出しは SQL 16・Redis 7・マスター 2 の 25 件、JSON 約 11 KB）。平均で約 +0.5 ms（約 2.5%）で、ばらつきの範囲に近い。ヘッダー無しの軽いリクエスト（`maintenance/status`、約 1 ms）でプロバイダ有り/無しを 300 回ずつ比べた差は 0〜+0.03 ms で、ばらつきの範囲。ヘッダー有りの軽いリクエストは約 +0.45 ms（Redis 接続の確認・保存込み）。呼び出しが数百件になる API ではバックトレースの分がさらに増える（件数の上限は 5000）。
 - 取得は 1 回ごとに `X-Latency-Trace: 1` を付けて呼ぶ。トレース中は記録の分だけ遅くなるので、画像の ms は「トレース時」と注記し、**api-latency の統計とは比べない**（同じ API の通常の数字は api-latency の画像を見る）。
 - 冪等キー（`X-Unique-Request-Identifier`）は api-latency と同じく毎回新しい UUID。状態が変わる API の前提は、既存シナリオの `before`。
 
@@ -267,7 +268,16 @@ APCu は使っていない。
 | Q10 | SQL の行数の集計カード | 出さない | `QueryExecuted` に行数が無い | PDO のラッパーで取る（侵襲が大きい） |
 | Q11 | 判定の線（警告 200 ms・遅い 500 ms）を画像に重ねる | `--from-result` のときだけ（api-latency の既定値のまま） | トレース時は遅くなるので数字の意味が違う | 重ねない |
 
-## 13. 確かめたことと要確認
+## 13. 確かめたことと実機の結果
 
 - 確認: Laravel v13.45.0、phpredis 既定、`QueryExecuted`・`CommandExecuted` の項目（終了時の通知で `time` は ms。開始時刻は無い）、Cache イベントは時間を持たず key は prefix なし・Redis コマンド側は prefix 付き、`Redis::enableEvents()` は本体から呼ばれず `Connection::setEventDispatcher` は public、Routing・RequestHandled・Transaction のイベント、`LARAVEL_START` は `api/public/index.php` L6 の `define`（PHPUnit では未定義）、`_BaseMstRepository`・`_BaseSysRepository` のキー形式、`SysDeployRepository::selectSchedule()` は `sys:sys_deploy:schedule` を Redis にキャッシュ（**この設計の初稿の「SQL・要確認」を訂正**）、Redis キーに端末 ID・IP・nonce・冪等キーが入る（`ThrottleSignUp`・`VerifyClientSignature`・`IdempotencyMiddleware`）、SQL の値直書きが実在、`routes/api.php` L53 のグループ、`api-web` は 8090:80 で公開、api-latency の `attach_to_pr.main()` が固定値を持つこと、nginx にバッファ設定が無いこと、`RecordingScenarioSeeder` の環境ガード。
-- 要確認（実装 PR の最初のテストで固定）: 接続名（cache・default・lock）の網羅と `setEventDispatcher` で全コマンドが取れるか、phpredis の `parameters` の形、Cache イベントと Redis コマンドの束ね方（4.1）、許可リストの網羅（キー組み立ての grep。`ThrottleAuth`・`ThrottlePublicRead`・トークンのキーは未確認）、`.opencode` の扱い。
+- 実機で確かめた（PR 1。docker・local・phpredis。テストで固定済み）:
+  - `setEventDispatcher`: 作成済みの `cache`・`default` 接続に直接渡して、get / set / setex / eval / mget / del / incrby / ロックの `SET NX` の全コマンドが取れた。PHPUnit の `setUp` が先に接続を作っていても取れる。接続名は `config('database.redis')` の `client`・`options`・`clusters` 以外を全部回す。pipeline 経由のコマンドは未確認。
+  - phpredis の `parameters` の形: `get` は `[key]`、`setex` は `[key, ttl, 直列化した値]`、`set` は `[key, 値, {"0":"NX","EX":5}]`、`mget` は `[[key, key]]`、`eval` は `[script, [KEYS…, ARGV…], numKeys]`。キーは `config('cache.prefix')`（`nexus-cache-`）付きで、phpredis の option の prefix は入らない。
+  - 発火順は **Redis コマンド → Cache イベント**（get → `CacheMissed`/`CacheHit`、setex → `KeyWritten`）。`remember` の外れは GET → MISS → SQL → SETEX → `KeyWritten`。4.1 の束ねは、Cache イベントを受けたときに同じキーの直近の未吸収の Redis コマンドの行を Cache の行に置き換える方式で実装した（探す範囲は末尾から 200 件）。
+  - `Cache::add` は EVAL（`exists` + `setex` の Lua）で、**`KeyWritten` が出ない**ので `EVAL` だけの 1 行になる。ロックの解放（EVAL）も同じ。ロックの取得は `SET key owner NX EX`。
+  - `mget`（`Cache::many`）は 1 コマンドに Cache イベントが複数出る。時間は最初のキーの行だけに持たせ、2 つ目以降は `ms: 0` の行にする（二重に数えない）。
+  - 許可リストの追加分（実コードを grep）: `throttle_auth:{name}:ip:{ip}` / `…:credential:{hash}`、`throttle_public_read:{name}:ip:{ip}`（RateLimiter のため末尾に `:timer` が付く）、`maintenance:status:cache`、`billing:idempotency:{id}`、`billing:google_play:access_token:{hash}`、`billing:app_store:jwt:{hash}`、`signup_rate_limit:*:ttl`、`sys:` の `deploy_key:{…}` / `id:{…}`。許可リスト外は、先頭が `[a-z][a-z0-9_]*` のときだけ `先頭:…`、それ以外は `…` だけ。一覧と出どころは `api/app/Debug/LatencyTrace/README.md`。
+  - 実 HTTP（nginx・FPM）: ヘッダー付きで `X-Latency-Trace-Id` が付き、取得ルートが 4 区間・Redis・SQL・呼び出し元入りの JSON を返す。ヘッダー無しでは付かない。
+- 安全装置（PR 1 で追加）: 記録の失敗（リスナー・開始・保存）は握りつぶし、ヘッダー付きのリクエストを 500 にしない。`calls`・`tx` は 5000 件で打ち切り `truncated: true`。
+- 未確認: `.opencode` の扱い（PR 3）。

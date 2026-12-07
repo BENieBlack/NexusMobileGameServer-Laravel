@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "total_ms": 131.0,
+  "total_with_terminate_ms": 142.3,
+  "memory_peak_bytes": 31457280,
+  "truncated": false,
+  "sections": [
+    {
+      "kind": "boot",
+      "start_ms": 0.0,
+      "end_ms": 21.4
+    },
+    {
+      "kind": "routing",
+      "start_ms": 21.4,
+      "end_ms": 24.0
+    },
+    {
+      "kind": "response",
+      "start_ms": 24.0,
+      "end_ms": 131.0
+    },
+    {
+      "kind": "terminate",
+      "start_ms": 131.0,
+      "end_ms": 142.3
+    }
+  ],
+  "calls": [
+    {
+      "kind": "redis",
+      "start_ms": 12.0,
+      "ms": 0.3,
+      "connection": "default",
+      "label": "SET player_request:{id}",
+      "caller": "app/Http/Middleware/LockPlayerRequest.php:51",
+      "stack": [
+        "app/Http/Middleware/CheckMasterHash.php:26"
+      ],
+      "result": null
+    },
+    {
+      "kind": "redis",
+      "start_ms": 30.2,
+      "ms": 0.4,
+      "connection": "cache",
+      "label": "sys:sys_deploy:schedule",
+      "caller": "app/Repositories/System/SysDeployRepository.php:72",
+      "stack": [
+        "app/Persistence/CurrentMasterVersion.php:47"
+      ],
+      "result": "hit"
+    },
+    {
+      "kind": "master_cache",
+      "start_ms": 40.4,
+      "ms": 0.6,
+      "connection": "cache",
+      "label": "mst:{db}:mst_item:all",
+      "caller": "packages/nexus-core/src/Repositories/Master/_BaseMstRepository.php:62",
+      "stack": [
+        "app/Repositories/Master/MstItemRepository.php:15"
+      ],
+      "result": "hit"
+    },
+    {
+      "kind": "sql",
+      "start_ms": 50.0,
+      "ms": 1.8,
+      "connection": "shard1",
+      "label": "update `trx_x` set `n` = n + ? where `id` = ?",
+      "caller": "app/Repositories/Shard/TrxXRepository.php:88",
+      "stack": [],
+      "result": null
+    }
+  ],
+  "tx": [
+    {
+      "event": "begin",
+      "at_ms": 49.0
+    },
+    {
+      "event": "commit",
+      "at_ms": 95.2
+    }
+  ]
+}
