@@ -130,7 +130,7 @@ APCu は使っていない。
 
 ## 6. 中間データ（JSON）スキーマ
 
-`trace.json`（サーバーの保存形式＝クライアントが結果ディレクトリに書く形式。値は出さない）。`result.json` とは別ファイル。
+`trace.json`（サーバーの保存形式＝クライアントが結果ディレクトリに書く形式。値は出さない）。`result.json` とは別ファイル。実装では API ごとに `trace-<連番>-<slug>.json` に 1 つずつ書き、測定条件は `meta.json` に別に書く（複数 API を 1 ファイルにはしない）。
 
 ```json
 {
@@ -215,19 +215,20 @@ APCu は使っていない。
 3. `prbody.replace_section` の START/END を引数化（既定は今の値。`START`/`END` 定数は残す）。
 4. `svg.py` の `_head` / `_text` の公開名を足す（別名）。
 
-`attach_to_pr.py` の `main()`・`prbody.build_section` は変えない。同名衝突を避けるため、api-trace の自作は `tracelib/`・`attach_trace.py`・`trace.py` にする（`report.py` も api-latency と同名なので、api-trace 側は `trace_report.py`）。
+`attach_to_pr.py` の `main()`・`prbody.build_section` は変えない。同名衝突を避けるため、api-trace の自作は `tracelib/`・`attach_trace.py`・`trace.py` にする（`report.py` に当たるものは作らない。画像の生成は `tracelib/render.py`・`tracelib/svg_trace.py`で、`trace.py` から呼ぶ）。
 
 **シナリオ JSON は共有**（`api-latency/scenarios/*.json`。書式は変えない）。api-latency の検証は未知のキーを拒否する（確認: `references/scenario.md`）ので、トレース用のキーは足さず、トレースする API は api-trace の引数で選ぶ（12 節 Q9）:
 
 - `--only player/me,friend/list`（シナリオの `name`）
 - `--from-result <api-latency の結果ディレクトリ>`: `result.json` の `verdict` が「注意」「遅い」の API だけ（`--include-good` で全部）。
-- 既定: 引数なしなら、シナリオの全 API ではなく**確認を取る**（SKILL.md の手順 1。回数が増えるため）。
+- 既定: 対象の指定が無いときは、シナリオの API 名の一覧を出して終了コード 2 で止まる（全件は `--all` で明示。回数が増えるため、SKILL.md の手順で人に確認する）。
+- 判定・警告線・遅い線を画像に重ねるのは `--from-result` のときだけ（Q11）。`--from-result` が無いときは判定を出さない。
 
-配置: `.claude/skills/api-trace/{SKILL.md, references/, scripts/trace.py, scripts/trace_report.py, scripts/attach_trace.py, scripts/tracelib/, scripts/tests/}`。`.opencode` は `.claude` へのリンクなので追加の作業は無い（確認: `.claude/README.md` で要確認）。`.gitignore` に `.trace-results/` を足す。
+配置: `.claude/skills/api-trace/{SKILL.md, references/, scripts/trace.py, scripts/attach_trace.py, scripts/tracelib/, scripts/tests/}`。`.opencode` は `.claude` へのリンクなので追加の作業は無い（確認: `.claude/README.md` で要確認）。`.gitignore` に `.trace-results/` を足す。
 
 ## 9. 回数・計測の対象
 
-- 1 API あたり、ウォームアップ 1 回（マスターのキャッシュが外れる 1 回目を、別に見たいときは `--cold` でウォームアップ無し・1 回だけ）＋計測 3 回（仮置き。Q7。イメージに合わせた）。
+- 1 API あたり、ウォームアップ 1 回（マスターのキャッシュが外れる 1 回目を、別に見たいときは `--cold` でウォームアップ無し・1 回だけ）＋計測 3 回（仮置き。Q7。イメージに合わせた）。`--runs` / `--warmup` で変えられ、`--cold` を付けると `--runs` / `--warmup` に関わらず 1 回・ウォームアップ無しに上書きする。
 - トレース有効時は `debug_backtrace`（深さ 40）を SQL・Redis の 1 回ごとに呼ぶぶん遅くなる。実装後にオーバーヘッドを測るのは**必須**（10 節）。**実測（PR 1・local の docker・テスト環境の同一プロセス内で `auth/login` を 50 回ずつ交互）**: ヘッダー無しの中央値 20.8 ms・平均 21.0 ms に対し、ヘッダー有りは中央値 20.6 ms・平均 21.5 ms（記録した呼び出しは SQL 16・Redis 7・マスター 2 の 25 件、JSON 約 11 KB）。平均で約 +0.5 ms（約 2.5%）で、ばらつきの範囲に近い。ヘッダー無しの軽いリクエスト（`maintenance/status`、約 1 ms）でプロバイダ有り/無しを 300 回ずつ比べた差は 0〜+0.03 ms で、ばらつきの範囲。ヘッダー有りの軽いリクエストは約 +0.45 ms（Redis 接続の確認・保存込み）。呼び出しが数百件になる API ではバックトレースの分がさらに増える（件数の上限は 5000）。
 - 取得は 1 回ごとに `X-Latency-Trace: 1` を付けて呼ぶ。トレース中は記録の分だけ遅くなるので、画像の ms は「トレース時」と注記し、**api-latency の統計とは比べない**（同じ API の通常の数字は api-latency の画像を見る）。
 - 冪等キー（`X-Unique-Request-Identifier`）は api-latency と同じく毎回新しい UUID。状態が変わる API の前提は、既存シナリオの `before`。

@@ -42,5 +42,7 @@ packages/*/composer.lock
 
 # api-latency スキルの計測結果
 .latency-results/
+# api-trace スキルの結果
+.trace-results/
 
 __pycache__/
