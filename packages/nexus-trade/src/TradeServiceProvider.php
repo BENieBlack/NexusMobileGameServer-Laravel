@@ -22,7 +22,7 @@ class TradeServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        // shard（trx と log のテーブル）はシャードごとに流す（trx:migrate）、mst は通常のmigrate
+        // shard（trx と log のテーブル）はシャードごとに流す（shard:migrate）、mst は通常のmigrate
         foreach (['mst', 'shard'] as $type) {
             $path = __DIR__."/../database/migrations/{$type}";
 

@@ -3,15 +3,15 @@
 namespace Nexus\Core\Tests\Feature\Pitr\Commands;
 
 use Illuminate\Support\Facades\Artisan;
-use Nexus\Core\Pitr\Commands\TrxMigrateCommand;
-use Nexus\Core\Pitr\Commands\TrxRollbackCommand;
+use Nexus\Core\Pitr\Commands\ShardMigrateCommand;
+use Nexus\Core\Pitr\Commands\ShardRollbackCommand;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Tests\TestCase;
 
 /**
- * trx:migrate / trx:rollback のテスト（trx と log は同じシャードDBなので、どちらもこの2つで流す）
+ * shard:migrate / shard:rollback のテスト（trx と log は同じシャードDBなので、どちらもこの2つで流す）
  *
  * 実際にマイグレーションを流すとテスト用DBを壊すため、
  * 内部で呼ぶ Artisan::call を差し替えて、どのシャードへ
@@ -42,11 +42,11 @@ class ShardMigrationCommandTest extends TestCase
     }
 
     #[Test]
-    public function trx_migrateは全trxシャードにマイグレーションを流す(): void
+    public function shard_migrateは全シャードにマイグレーションを流す(): void
     {
         $output = new BufferedOutput;
 
-        $this->assertSame(TrxMigrateCommand::SUCCESS, $this->runCommand(TrxMigrateCommand::class, [], $output));
+        $this->assertSame(ShardMigrateCommand::SUCCESS, $this->runCommand(ShardMigrateCommand::class, [], $output));
 
         $this->assertSame(['shard1', 'shard2'], array_column(array_column($this->calls, 1), '--database'));
         $this->assertSame(['migrate', 'migrate'], array_column($this->calls, 0));
@@ -60,9 +60,9 @@ class ShardMigrationCommandTest extends TestCase
     }
 
     #[Test]
-    public function trx_migrateはオプションを転送する(): void
+    public function shard_migrateはオプションを転送する(): void
     {
-        $this->runCommand(TrxMigrateCommand::class, ['--force' => true, '--seed' => true, '--step' => true]);
+        $this->runCommand(ShardMigrateCommand::class, ['--force' => true, '--seed' => true, '--step' => true]);
 
         $options = $this->calls[0][1];
         $this->assertTrue($options['--force']);
@@ -71,12 +71,12 @@ class ShardMigrationCommandTest extends TestCase
     }
 
     #[Test]
-    public function trx_migrateは失敗したシャードで打ち切る(): void
+    public function shard_migrateは失敗したシャードで打ち切る(): void
     {
         $this->exitCodeToReturn = 1;
         $output = new BufferedOutput;
 
-        $this->assertSame(TrxMigrateCommand::FAILURE, $this->runCommand(TrxMigrateCommand::class, [], $output));
+        $this->assertSame(ShardMigrateCommand::FAILURE, $this->runCommand(ShardMigrateCommand::class, [], $output));
 
         // 1つ目で失敗したら後続のシャードには進まない
         $this->assertCount(1, $this->calls);
@@ -84,11 +84,11 @@ class ShardMigrationCommandTest extends TestCase
     }
 
     #[Test]
-    public function trx_rollbackは段数を指定して全シャードを戻す(): void
+    public function shard_rollbackは段数を指定して全シャードを戻す(): void
     {
         $this->assertSame(
-            TrxRollbackCommand::SUCCESS,
-            $this->runCommand(TrxRollbackCommand::class, ['--step' => 2, '--force' => true])
+            ShardRollbackCommand::SUCCESS,
+            $this->runCommand(ShardRollbackCommand::class, ['--step' => 2, '--force' => true])
         );
 
         $this->assertSame(['migrate:rollback', 'migrate:rollback'], array_column($this->calls, 0));
@@ -105,9 +105,9 @@ class ShardMigrationCommandTest extends TestCase
     }
 
     #[Test]
-    public function trx_migrateのfreshはmigrate_freshで全テーブルを作り直す(): void
+    public function shard_migrateのfreshはmigrate_freshで全テーブルを作り直す(): void
     {
-        $this->assertSame(TrxMigrateCommand::SUCCESS, $this->runCommand(TrxMigrateCommand::class, ['--fresh' => true]));
+        $this->assertSame(ShardMigrateCommand::SUCCESS, $this->runCommand(ShardMigrateCommand::class, ['--fresh' => true]));
 
         // 1回の migrate:fresh に shard の全パス（log のテーブルを含む）を渡す。後から log を足す必要はない
         $this->assertSame(['migrate:fresh', 'migrate:fresh'], array_column($this->calls, 0));

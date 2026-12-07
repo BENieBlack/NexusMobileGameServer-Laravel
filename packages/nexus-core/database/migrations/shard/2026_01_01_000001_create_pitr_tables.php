@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * PITR用テーブル作成マイグレーション
  *
- * 注意: このマイグレーションは`php artisan trx:migrate`で実行してください。
- * TrxMigrateCommandが全シャード（shard1, shard2, ...）に対して自動的に実行します。
+ * 注意: このマイグレーションは`php artisan shard:migrate`で実行してください。
+ * ShardMigrateCommandが全シャード（shard1, shard2, ...）に対して自動的に実行します。
  *
  * 直接実行する場合（非推奨）:
  *   php artisan migrate --database=shard1 --path=database/migrations/shard
@@ -23,7 +23,7 @@ return new class extends Migration
     public function up(): void
     {
         // 注意: Schema::connection()は使用しない
-        // TrxMigrateCommandが--databaseオプションで接続を指定するため
+        // ShardMigrateCommandが--databaseオプションで接続を指定するため
 
         // ========================================
         // log_change: TrxDB統合変更ログ (PITR用)

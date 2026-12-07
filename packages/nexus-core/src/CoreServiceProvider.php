@@ -3,8 +3,8 @@
 namespace Nexus\Core;
 
 use Illuminate\Support\ServiceProvider;
-use Nexus\Core\Pitr\Commands\TrxMigrateCommand;
-use Nexus\Core\Pitr\Commands\TrxRollbackCommand;
+use Nexus\Core\Pitr\Commands\ShardMigrateCommand;
+use Nexus\Core\Pitr\Commands\ShardRollbackCommand;
 use Nexus\Core\Pitr\Logger\TrxChangeLogger;
 use Nexus\Core\UnitOfWork\Contracts\QueryManagerInterface;
 use Nexus\Core\UnitOfWork\Persistence\QueryManager;
@@ -63,7 +63,7 @@ class CoreServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // マイグレーションをロード（動的シャーディング対応）
-        // 注意: php artisan trx:migrate で全シャード（shard1, shard2, ...）に実行（trx と log のテーブルを含む）
+        // 注意: php artisan shard:migrate で全シャード（shard1, shard2, ...）に実行（trx と log のテーブルを含む）
         $this->publishes([
             __DIR__.'/../config/nexus-core.php' => config_path('nexus-core.php'),
         ], 'nexus-core-config');
@@ -79,8 +79,8 @@ class CoreServiceProvider extends ServiceProvider
         // Artisanコマンドを登録（シャードごとのマイグレーション・ロールバック）
         if ($this->app->runningInConsole()) {
             $this->commands([
-                TrxMigrateCommand::class,
-                TrxRollbackCommand::class,
+                ShardMigrateCommand::class,
+                ShardRollbackCommand::class,
             ]);
         }
 

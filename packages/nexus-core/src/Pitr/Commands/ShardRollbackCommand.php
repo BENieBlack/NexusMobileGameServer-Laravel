@@ -8,20 +8,20 @@ use Nexus\Core\Pitr\Logger\ShardMapper;
 use Nexus\Core\Pitr\Support\ShardMigrationPaths;
 
 /**
- * TrxRollbackCommand
+ * ShardRollbackCommand
  *
  * すべてのシャード（shard1, shard2, ...）に対してマイグレーションをロールバック
  * trx と log は同じシャードDBに同居しているので、両方のテーブルがこの1回で戻る
  * 動的シャーディング対応（DB_SHARD_COUNTに応じてshard1, shard2, ...に実行）
  */
-class TrxRollbackCommand extends Command
+class ShardRollbackCommand extends Command
 {
     /**
      * The name and signature of the console command.
      *
      * @var string
      */
-    protected $signature = 'trx:rollback 
+    protected $signature = 'shard:rollback 
                             {--force : Force the operation to run when in production}
                             {--step=1 : Number of migrations to rollback}';
 

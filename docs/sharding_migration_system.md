@@ -28,61 +28,57 @@ return [
 
 ### 2. カスタムArtisanコマンド
 
-#### `migrate:shards`
-すべてのトランザクションシャードに対してマイグレーションを実行します。
+#### `shard:migrate`
+すべてのシャードに対してマイグレーションを実行します（`ShardMigrateCommand`。`packages/nexus-core/src/Pitr/Commands/`）。
 
 **使用例:**
 ```bash
 # 通常のマイグレーション実行
-php artisan migrate:shards
+php artisan shard:migrate
 
 # 本番環境で実行（確認なし）
-php artisan migrate:shards --force
+php artisan shard:migrate --force
 
 # すべてのテーブルを削除して再作成（開発環境のみ）
-php artisan migrate:shards --fresh --force
-
-# 特定のパスのマイグレーションのみ実行
-php artisan migrate:shards --path=database/migrations/shard/custom
-
-# Dry run（実際には実行せず、SQLのみ表示）
-php artisan migrate:shards --pretend
+php artisan shard:migrate --fresh --force
 ```
 
-**動作:**
-1. `config/sharding.php`からシャード接続名のリストを取得
-2. 各シャードに対して順番に`migrate`コマンドを実行
-3. デフォルトで`database/migrations/shard`ディレクトリのマイグレーションを使用
-4. エラーが発生したシャードをログに記録し、他のシャードは継続
+**オプション:** `--fresh` `--force` `--seed` `--step`。`--database` `--path` `--pretend` `--refresh` は無い。接続とパスは固定で、シャードの一覧は `DB_SHARD_COUNT`、パスは `packages/*/database/migrations/shard` と `api/database/migrations/shard` から決まる。SQL の確認や 1 つのシャードだけに流したいときは、末尾の「特定のシャードでのみエラーが発生」の手順で `migrate` を直接呼ぶ（`--path` はパッケージ側（`packages/*/database/migrations/shard`）も並べて渡す（`ShardMigrationPaths::find()` が返す一覧と同じ））。
 
-#### `migrate:shards-status`
+**動作:**
+1. シャード接続名のリストを取得
+2. 各シャードに対して順番に`migrate`（`--fresh` なら`migrate:fresh`）を実行
+3. `shard`ディレクトリのマイグレーションを使用
+4. いずれかのシャードで失敗したらそこで止めて失敗終了
+
+#### `shard:status`
 すべてのシャードのマイグレーション状態を確認します。
 
 **使用例:**
 ```bash
 # すべてのシャードのステータスを表示
-php artisan migrate:shards-status
+php artisan shard:status
 
 # 特定のシャードのみ表示
-php artisan migrate:shards-status --database=shard1
+php artisan shard:status --database=shard1
 
 # 未実行のマイグレーションのみ表示
-php artisan migrate:shards-status --pending
+php artisan shard:status --pending
 ```
 
-#### `migrate:shards-rollback`
+#### `shard:rollback`
 すべてのシャードで最後のマイグレーションをロールバックします。
 
 **使用例:**
 ```bash
 # 最後のバッチをロールバック
-php artisan migrate:shards-rollback
+php artisan shard:rollback
 
 # 最後の3ステップをロールバック
-php artisan migrate:shards-rollback --step=3
+php artisan shard:rollback --step=3
 
 # 本番環境で実行（確認なし）
-php artisan migrate:shards-rollback --force
+php artisan shard:rollback --force
 ```
 
 ### 3. マイグレーションファイルの書き方
@@ -136,7 +132,7 @@ public function up(): void
 ```
 
 **理由:**
-- `migrate:shards`コマンドが各シャードに対して個別にマイグレーションを実行します
+- `shard:migrate`コマンドが各シャードに対して個別にマイグレーションを実行します
 - マイグレーションファイル内でループすると、すべてのシャードに対して二重に実行されます
 - 結果として「テーブルが既に存在する」エラーが発生します
 
@@ -149,7 +145,7 @@ class TrxPlayerSeeder extends Seeder
 {
     protected function getConnections(): array
     {
-        return array_values(config('sharding.transaction.nodes', []));
+        return ShardMapper::allTrxConnections();
     }
 
     public function run(): void
@@ -282,7 +278,7 @@ docker compose up -d db-trx3 db-trx4
 ### 6. マイグレーション実行
 
 ```bash
-php artisan migrate:shards
+php artisan shard:migrate
 ```
 
 これで、新しいシャード（`shard3`, `shard4`）が自動的にマイグレーション対象に含まれます。
@@ -313,9 +309,7 @@ php artisan migrate:shards
 ```
 api/
 ├── app/Console/Commands/
-│   ├── MigrateShards.php              # メインマイグレーションコマンド
-│   ├── MigrateShardsStatus.php        # ステータス確認コマンド
-│   └── MigrateShardsRollback.php      # ロールバックコマンド
+│   └── ShardStatusCommand.php         # ステータス確認コマンド（shard:status）
 ├── config/
 │   ├── sharding.php                   # シャーディング設定
 │   └── database.php                   # データベース接続設定
@@ -354,35 +348,29 @@ api/
 1. **事前確認**
    ```bash
    # Pending状態のマイグレーションを確認
-   php artisan migrate:shards-status --pending
+   php artisan shard:status --pending
    ```
 
-2. **Dry runで確認**
-   ```bash
-   # 実行されるSQLを確認（実際には実行しない）
-   php artisan migrate:shards --pretend
-   ```
-
-3. **本番実行**
+2. **本番実行**
    ```bash
    # 本番環境で実行
-   php artisan migrate:shards --force
+   php artisan shard:migrate --force
    ```
 
-4. **実行後確認**
+3. **実行後確認**
    ```bash
    # すべてのシャードでマイグレーションが完了したか確認
-   php artisan migrate:shards-status
+   php artisan shard:status
    ```
 
 ### ロールバック時
 
 ```bash
 # 最後のバッチをロールバック
-php artisan migrate:shards-rollback --force
+php artisan shard:rollback --force
 
 # ステータス確認
-php artisan migrate:shards-status
+php artisan shard:status
 ```
 
 ## トラブルシューティング
@@ -396,7 +384,7 @@ php artisan migrate:shards-status
 php artisan migrate:install --database=shard1
 php artisan migrate:install --database=shard2
 # または
-php artisan migrate:shards
+php artisan shard:migrate
 ```
 
 ### エラー: "Table already exists"
@@ -413,7 +401,9 @@ php artisan migrate:shards
 php artisan migrate:status --database=shard1
 
 # 特定のシャードで直接マイグレーション実行
-php artisan migrate --database=shard1 --path=database/migrations/shard
+php artisan migrate --database=shard1 \
+  --path=database/migrations/shard \
+  --path=../packages/nexus-core/database/migrations/shard   # packages/*/database/migrations/shard を全部並べる（--path は base_path 基準。api/ が基準なら ../packages/...）
 ```
 
 ## まとめ

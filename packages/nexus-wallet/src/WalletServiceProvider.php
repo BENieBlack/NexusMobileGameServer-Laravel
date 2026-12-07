@@ -46,7 +46,7 @@ class WalletServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // マイグレーションをロード（動的シャーディング対応）
-        // 注意: php artisan trx:migrate で全シャード（shard1, shard2, ...）に実行
+        // 注意: php artisan shard:migrate で全シャード（shard1, shard2, ...）に実行
         $baseDir = __DIR__.'/../database/migrations';
 
         // 各サブディレクトリを個別に読み込む

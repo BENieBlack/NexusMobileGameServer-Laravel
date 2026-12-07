@@ -34,7 +34,7 @@
 
 ## 2. 現行のテーブル定義（マイグレーションで確認。読んだ）
 
-マイグレーション: `packages/nexus-notification/database/migrations/shard/2026_01_01_000001_create_notification_tables.php`（1 ファイル・`trx_notification` だけ。`php artisan trx:migrate` で全シャードへ）。
+マイグレーション: `packages/nexus-notification/database/migrations/shard/2026_01_01_000001_create_notification_tables.php`（1 ファイル・`trx_notification` だけ。`php artisan shard:migrate` で全シャードへ）。
 
 ### 2.1 `trx_notification`（trx。受け手のプレイヤーのシャード）
 
@@ -123,7 +123,7 @@
 | **B. 読み出し時に落とす** | **`list` の応答を作るとき、種別ごとの許可リスト（6.1）に無いキーを捨てる** | **採る（決定（人。既定案を採用））**。保存済みの行は書き換えない。DB に内部 ID は残るが、API・ブロードキャストには出ない。実装は S3（`NotificationPayload` に許可リストを持たせ、`ListResponse` と、書き込み側のジョブで使う。api.md 8 節） |
 
 - 書き込み側にも同じ許可リストを通す（`SendNotificationJob`）。理由: デプロイの切り替わりの時点でキューに残っている旧コードのジョブ（旧リスナーが内部 ID を載せたもの）が、新コードで実行されたときに保存・ブロードキャストへ出てしまうのを防ぐ。
-- 将来、消したくなったときの手順（今回は作らない）: 全シャードを `trx:migrate` ではなく、バッチ（artisan コマンド）で、`type` ごとに `JSON_REMOVE` する。実施するときは別の機能として設計する。
+- 将来、消したくなったときの手順（今回は作らない）: 全シャードを `shard:migrate` ではなく、バッチ（artisan コマンド）で、`type` ごとに `JSON_REMOVE` する。実施するときは別の機能として設計する。
 
 ### 6.3 payload の JSON の形
 

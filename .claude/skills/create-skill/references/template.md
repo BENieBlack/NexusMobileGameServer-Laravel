@@ -75,7 +75,7 @@ git log --oneline --grep="^fix:" | head -30
 ---
 name: trx-migration
 description: trx（トランザクション）系のマイグレーションを作成・修正するときに使う。全シャードに流す
-  trx:migrate の使い方と、--fresh や --path の落とし穴を案内する。「trxのマイグレーションを作って」
+  shard:migrate の使い方と、--fresh や --path の落とし穴を案内する。「trxのマイグレーションを作って」
   「シャードにテーブルを追加」「マイグレーションを直したのに反映されない」などで発動する。
   mst/sys のマイグレーションには使わない。
 ---
@@ -91,13 +91,13 @@ mst/sys は単一DBなのでこのスキルは不要。
 
 1. 機能を持つパッケージの `packages/<パッケージ>/database/migrations/shard/` に `YYYY_MM_DD_NNNNNN_<説明>.php` を作る
 2. `Schema::create('テーブル名', ...)` と書き、接続名は書かない（同じファイルを全シャードに流すため）
-3. `make migrate`（中で `php artisan trx:migrate`）で `DB_SHARD_COUNT` 分の全シャードに流す
+3. `make migrate`（中で `php artisan shard:migrate`）で `DB_SHARD_COUNT` 分の全シャードに流す
 4. 全シャードに反映されたか確認する
 
 ## 落とし穴
 
 - **引数なしの `php artisan migrate`** — 既定接続が sqlite なので、シャードには何も流れない
-- **既存ファイルを書き換えて `trx:migrate` だけ流す** — 実行済み扱いで反映されない。`make migrate-fresh`（`trx:migrate --fresh`）で作り直す
+- **既存ファイルを書き換えて `shard:migrate` だけ流す** — 実行済み扱いで反映されない。`make migrate-fresh`（`shard:migrate --fresh`）で作り直す
 - **`--path` に絶対パスを渡す** — `--realpath` を付けない限り `base_path()` からの相対解決になり、
   存在しないパス扱いで**エラーも出さずに無視される**（コミット `7f4c1db`）
 ```

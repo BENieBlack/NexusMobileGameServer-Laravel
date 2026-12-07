@@ -80,12 +80,12 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 
 | コマンド | 内容 |
 |---|---|
-| `make migrate` | sys と mst（基底 DB だけ。版の DB は対象外）を `--database` 指定で、shard（trx と log のテーブル）を `php artisan trx:migrate`（全シャード） |
-| `make migrate-fresh` | sys/mst（基底 DB だけ）を `migrate:fresh`、shard を `trx:migrate --fresh`（trx と log のテーブルを 1 回で作り直す） |
-| `trx:rollback` | 全シャードでロールバック（`--step`） |
+| `make migrate` | sys と mst（基底 DB だけ。版の DB は対象外）を `--database` 指定で、shard（trx と log のテーブル）を `php artisan shard:migrate`（全シャード） |
+| `make migrate-fresh` | sys/mst（基底 DB だけ）を `migrate:fresh`、shard を `shard:migrate --fresh`（trx と log のテーブルを 1 回で作り直す） |
+| `shard:rollback` | 全シャードでロールバック（`--step`） |
 
 - **引数なしの `php artisan migrate` は使わない**。既定接続が sqlite なので、意図しないDBに流れる。
-- 作り直しは `trx:migrate --fresh`（`make migrate-fresh` に含まれる）。trx と log のテーブルを 1 回で作る。
+- 作り直しは `shard:migrate --fresh`（`make migrate-fresh` に含まれる）。trx と log のテーブルを 1 回で作る。
 - 既存のマイグレーションファイルを書き換えたときは通常の migrate では反映されない。`make migrate-fresh` → `make seed` で作り直す（上の「既存ファイルを書き換えてよい期間」）。
 - Tool の adm/tol は `make migrate` に含まれない。tool-php コンテナで `php artisan migrate --path=database/migrations/adm --database=admin` と `--path=database/migrations/tol --database=tool` を実行する（[tool.md](./tool.md)）。
 

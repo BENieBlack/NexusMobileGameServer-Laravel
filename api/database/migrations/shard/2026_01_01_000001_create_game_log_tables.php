@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\Schema;
 /**
  * LogDB用ゲームログテーブル作成マイグレーション
  *
- * 注意: このマイグレーションは`php artisan trx:migrate`で実行してください。
- * TrxMigrateCommandが全シャード（shard1, shard2, ...）に対して自動的に実行します。
+ * 注意: このマイグレーションは`php artisan shard:migrate`で実行してください。
+ * ShardMigrateCommandが全シャード（shard1, shard2, ...）に対して自動的に実行します。
  */
 return new class extends Migration
 {

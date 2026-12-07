@@ -4,18 +4,19 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
+use Nexus\Core\Pitr\Logger\ShardMapper;
 
 /**
  * シャーディング対応マイグレーションステータス確認コマンド
  */
-class MigrateShardsStatus extends Command
+class ShardStatusCommand extends Command
 {
     /**
      * The name and signature of the console command.
      *
      * @var string
      */
-    protected $signature = 'migrate:shards-status
+    protected $signature = 'shard:status
                             {--database= : The database connection to use (if specified, only this shard will be checked)}
                             {--pending : Only list pending migrations}';
 
@@ -37,13 +38,7 @@ class MigrateShardsStatus extends Command
         }
 
         // すべてのシャードのステータスを表示
-        $shardConnections = array_values(config('sharding.transaction.nodes', []));
-
-        if (empty($shardConnections)) {
-            $this->error('No shard connections configured in config/sharding.php');
-
-            return self::FAILURE;
-        }
+        $shardConnections = ShardMapper::allTrxConnections();
 
         $this->info('Checking migration status for '.count($shardConnections).' shard(s)');
         $this->newLine();
