@@ -57,6 +57,9 @@ description: ローカルの api（Docker の http://localhost:8090）の API 1 
 | マスターのキャッシュが「外れ」 | ウォームアップ後でも外れるなら要調査（キー・TTL・版の切り替え）。`--cold` の 1 回目の外れは正常 |
 | 1 本の SQL・Redis が長い | その呼び出し元を示す。EXPLAIN は別途（このスキルでは見ない） |
 | SQL・Redis が少ないのに全体が長い | 「処理（PHP＋未計測）」「boot 後のその他」が大きい。「処理（呼び出しの間）」の行・呼び出し元別の合計で、どのクラスの時間かを見る（推定。帰属先は次の呼び出しの呼び出し元）。boot まで・ルート決定の区間も見る |
+| 「遅い区間」の表（schema 2 のときだけ） | PHP の自分の時間（php_self ＝ 区間の時間 − 子の区間 − その区間の中の SQL・Redis・マスターの時間）の降順。上から読んで、その区間のコードを見る。self は IO 込み。比率は php_self ÷ PHP 全体（response 区間 − 呼び出しの時間。boot・ルート決定・後処理は含めない） |
+| 「要注意」の目印 | php_self が 1 ms 以上かつ PHP 全体の 5% 以上。**目印であって判定ではない**。閾値は実測の根拠が無い仮置きで、実機で見て調整する（0.05 ms 未満を微小にする線も同じ）。付いていなくても、`×N` の多い区間や boot が支配的な API（1 回目・キャッシュ冷え）は別に見る |
+| 「処理（呼び出しの間）」の行（schema 2） | 区間の外の時間だけ（区間の中は測った値があるので推定を出さない） |
 | 「応答作成」が大きい | 最後の呼び出しの後（Response の組み立て・JSON 化・ミドルウェアの戻り）。誰かの時間にはしていない |
 | 「呼び出しが打ち切られたため…」の警告 | 最後の呼び出しの後は求められない。対象を絞って流し直す |
 | 後処理（terminate）が長い | 応答の送信後なのでクライアントには見えない。必要なら別途報告する |
@@ -70,7 +73,7 @@ description: ローカルの api（Docker の http://localhost:8090）の API 1 
 - **個人情報・秘密を出さない**: 記録は SQL のバインド値・Redis の値・トークン・ヘッダー・本文を持たない（サーバー側でそもそも取り込まず、SQL のリテラルは `?`、キーは許可リストで正規化。クライアントも未知のキーと絶対パスを落とし、label の SQL リテラル・UUID・IP・メール様・長い英数字列を再度 `?` / `{id}` / `{ip}` に置き換える。二重防御で、本来の防御はサーバー側）。それでも画像・PR 本文に値・トークン・端末 ID・IP・絶対パスが出ていたら貼らずに直す。`CLIENT_SECRET` は .env か環境変数から読むだけで、出力しない。
 - 取得ルート（`POST /api/debug/latency-trace/get`）は認証なし・docker は全インターフェースに公開（8090）。UUID を知らないと引けず、値を持たない設計なので許容している（設計 5 節）。
 - 画像の ms はトレース時（記録のぶん遅い）。api-latency の統計と比べない。
-- ミドルウェア・UseCase 単位の区間は取らない（呼び出し元のファイル名で見分ける。呼び出しの間の時間は次の呼び出しの呼び出し元へ寄せた推定）。SQL の行数は出せない。
+- 区間（schema 2）は controller・usecase・transaction・repository が取れる（`usecase` は Controller の書き方によっては出ない）。ミドルウェアの区間は PR 4b 未実装のため出ない（その時間は区間の外か controller の自分の時間に入る）。区間が無い（schema 1・spans が空）ときは、呼び出しの間の時間を次の呼び出しの呼び出し元へ寄せた推定で見る。SQL の行数は出せない。
 - 接続切れ・取得失敗が起きたら、そこまでの API の結果を残して中断し、終了コード 1 で報告する。
 - テスト（ネットワーク不要）: `python3 -I -m unittest discover -s .claude/skills/api-trace/scripts/tests`
 - api-latency から import して使う公開名: `lib/`（client・svg・images・prbody・auth・safety・scenario）、`measure.sign_up`（api-latency の実行スクリプトからの再利用）、`attach_to_pr` の `push_images`・`run`・`backup_path`・`PermissionDenied`・`SWITCH_MESSAGE`。api-latency を動かす・消すと壊れる。同じプロセスで標準ライブラリの `trace` を import しない（api-latency の scripts を `sys.path` に足すため。入口は `trace.py` を直接実行する）。自作は `tracelib/`（`lib` と同名にしない）。入口は標準ライブラリの `trace` と紛れないよう薄くしてある。

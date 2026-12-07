@@ -183,7 +183,7 @@ APCu は使っていない。
 - 区間の **自分の時間（self）** ＝ 区間の `ms` − 直接の子の区間の `ms` の合計。**PHP の自分の時間（php_self）** ＝ self − その区間を `span` に持つ呼び出し（SQL・Redis・マスター）の実効 ms の合計（**重なりは 4.4 の規則 2 で除いた実効 ms を使い、それでも負なら 0 にクランプ**する。2 桁丸めの誤差の分）。**遅いロジックの順位は php_self の降順**（SQL 等が遅いのは呼び出しの表で見えるため、ここは PHP のロジックを見る）。表には self（IO 込み）も並べる。
 - **PHP 全体** ＝ `response` 区間の長さ − `response` 内の呼び出しの**実効 ms の合計**（4.4 の規則 2。元の `ms` の合計ではない。入れ子で二重に引かないため）。各区間の「PHP に占める比率」＝ php_self ÷ PHP 全体（区間の外の時間は 4.4 の規則で別行）。`boot`・`routing`・`terminate` は分母に入れず別に出す（仮置き。Q15）。
 - 目印: php_self が **1 ms 以上かつ PHP 全体の 5% 以上**の区間に「要注意」を付ける（判定ではなく目印。仮置き。Q16）。
-- 恒等式（テストで固定）: `Σ php_self ＋ 区間の外の時間（4.4 の規則）＝ PHP 全体`。
+- 恒等式（テストで固定）: `Σ php_self ＋ 区間の外の時間（4.4 の規則）＝ PHP 全体`。 区間の長さは `response` 区間 `[R0, R1]` で切った値で数える（区間が `R0` の前から始まる・`R1` の後に終わる場合）。`span` 付きの呼び出しが区間の `[start, end]` を（時計の対の取り方の ±0.01 ms 程度）はみ出すことは丸め誤差とみなし、区間の外の時間への影響は補正しない。
 
 ## 5. 取り出し方
 
@@ -315,6 +315,7 @@ schema 1（上）に**キーを足すだけ**で、既存のキーの名前・�
 - 一覧の先頭に **「遅い区間（PHP の自分の時間の降順、上位 10 件）」**: ラベル・php_self・self（IO 込み）・PHP 全体に占める比率・要注意の目印（4.5.4）。この表があるとき、4.4 の「処理（呼び出しの間）」の行は**区間の外の時間だけ**にする（区間の中は測った値があるため、推定を出さない）。
 - 行が多いとき: 上位 30 件の規則に従うが、**残す行の親は必ず残す**（親が消えると入れ子が崩れるため）。同じラベル・同じ親の連続した区間は `×N` に束ねる。
 - 高さの上限 3000 px は変えない。入れ子で行が増えるので、上位 30 件を区間・呼び出しの合計で数える。
+- **実装での決め（PR 5）**: 束ねる（×N）のは**子を持たない区間だけ**（子を持つ区間を束ねると入れ子が崩れるため）。span を持つ呼び出しは行にせず区間の行に印を重ね、行として数えるのは区間と、区間の外の呼び出しだけ。残す行は ms の長い順の上位 30 件に、その祖先を足したもの（祖先のぶん 30 を超えうる）。「遅い区間」表は php_self が 0 の区間を出さず、×N に束ねた合計で順位・比率・目印を付ける。濃い帯は「区間の時間から子の区間・呼び出しの時間を引いた残り」の時間帯。深さ 6 超の子孫は、その php_self・呼び出しを深さ 6 の行に足す。
 
 **PR への貼り方**: api-latency の `attach_to_pr.py` は `<!-- latency:start/end -->`・ブランチ `screenshots/latency-pr-<N>`・`latency/<日時>/` を固定で持つ（確認）。api-trace は同じ流れ（一時 worktree で画像専用ブランチへ push → 本文のマーカー間を置換 → バックアップ）で、`<!-- trace:start/end -->`・`screenshots/trace-pr-<N>`・`trace/<日時>/` を使う。自作は **`scripts/attach_trace.py`**（`attach_to_pr.py` だと api-latency と同名で import が曖昧）。`main()` は `result.json`・ファイル接頭辞（`summary.`・`api-`）・`prbody.build_section`（latency 専用）・コミットメッセージ・tmp 接頭辞が固定なので再利用せず別に持ち、再利用するのは `push_images`・`run`・`backup_path`・`PermissionDenied` だけ。
 
@@ -389,7 +390,7 @@ schema 1（上）に**キーを足すだけ**で、既存のキーの名前・�
 | 3b（**必須**） | スキル: `model.py` が schema 1 と 2 の両方を読み（`SCHEMA` を読める集合 `{1, 2}` に）、知らない新しい値は `spans` を無視して警告（6.1）。旧「`schema != 1` を拒否」のテストを直す。**PR 4 より前にマージする**（PR 4 のあとはヘッダー有りの全トレースが schema 2 になり、現行の `model.py` は拒否するため） | 3a と並行可 |
 | 4 | サーバー: `packages/nexus-core` の `SpanProbe`（4.5.2）・`_BaseController::execute()`・`UseCaseTrait::executeWithTransaction()`・`_BaseMstRepository`/`_BaseSysRepository` の共通の入口に区間を足す。`TraceStore` に spans を落とす処理を新規で足す（6.1）。**実装の注意**: `LatencyTraceIsolationTest` は `packages/` も走査し、`App\Debug`・`Debug\LatencyTrace` の文字列を**コメントにも書かせない**ので、`SpanProbe` のコメント・docblock にもこの文字列を書かない。ハンドラの型は `?Closure`（またはインターフェース。PHPStan level 8 で `@var`・`@param Closure(string): mixed` と `run` の戻りの `@template T` / `@param Closure(): T` / `@return T` を付ける）。schema 2（6.1）を README・`sample-trace-spans.json` に**ここで固定**。オーバーヘッドの測定 | **3b のマージ**（必須）・人の確認（Q13・Q14） |
 | 4b（任意） | ルートのミドルウェアの差し替え（`TracedMiddleware`。4.5.1）。ルート・`terminate` に触るので **PR 4 の仕様から切り離し**、`kind: middleware` は 4b まで出ない（6.1） | 4 のマージ・Q13 の承認 |
-| 5 | スキル: 入れ子のタイムライン・「遅い区間」の表・比率（7.1 の B） | 4 のマージ（4 の前でも、固定したサンプルで画像生成のテストまでは進められる） |
+| 5 | スキル: 入れ子のタイムライン・「遅い区間」の表・比率（7.1 の B） | **実装済み**（`tracelib/spans.py`・`svg_trace.py`。閾値・分母は仮置きのまま実機で調整する） |
 
 ## 12. 確認事項（人が決める点）
 
