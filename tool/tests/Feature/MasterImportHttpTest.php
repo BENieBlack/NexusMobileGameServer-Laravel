@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exceptions\MasterDeployRunException;
-use App\Models\Adm\AdmAccount;
+use App\Models\Admin\AdmAccount;
 use App\Services\GoogleSpreadsheetService;
 use App\Services\MasterActivationService;
 use App\Services\MasterBuildRunner;

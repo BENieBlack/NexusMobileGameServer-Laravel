@@ -5,7 +5,7 @@ namespace App\Domain\MstConfig\Services;
 use App\Domain\MstConfig\Constants\MstConfigKey;
 use App\Domain\MstConfig\Constants\MstConfigValueType;
 use App\Domain\MstConfig\Contracts\MstConfigReaderInterface;
-use App\Repositories\Mst\MstConfigRepository;
+use App\Repositories\Master\MstConfigRepository;
 use Illuminate\Support\Facades\Log;
 use LogicException;
 

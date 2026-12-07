@@ -2,7 +2,7 @@
 
 namespace Tests\Unit\Models;
 
-use App\Models\Sys\SysPlayerDevice;
+use App\Models\System\SysPlayerDevice;
 use Nexus\Core\Utilities\ClockUtility;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;

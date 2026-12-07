@@ -2,7 +2,7 @@
 
 namespace App\Models\Shard;
 
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysPlayer;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**

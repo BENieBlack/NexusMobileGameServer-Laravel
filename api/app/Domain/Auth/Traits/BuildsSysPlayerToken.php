@@ -2,7 +2,7 @@
 
 namespace App\Domain\Auth\Traits;
 
-use App\Models\Sys\SysPlayerToken;
+use App\Models\System\SysPlayerToken;
 
 /**
  * BuildsSysPlayerToken

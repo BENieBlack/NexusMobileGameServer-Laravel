@@ -7,7 +7,7 @@ use App\Domain\Item\Contracts\ItemInventoryInterface;
 use App\Exceptions\BusinessLogicException;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Models\Mst\MstGachaCost;
+use App\Models\Master\MstGachaCost;
 
 /**
  * GachaCostService

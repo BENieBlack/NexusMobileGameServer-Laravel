@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Domain\Player\Constants\InitialGrantConst;
 use App\Domain\Player\Contracts\InitialGrantInterface;
 use App\Domain\Stamina\Constants\StaminaConst;
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysPlayer;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;

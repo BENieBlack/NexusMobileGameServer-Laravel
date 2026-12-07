@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Adm\AdmAccount;
+use App\Models\Admin\AdmAccount;
 use App\Services\GoogleSpreadsheetService;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Storage;

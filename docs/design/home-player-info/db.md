@@ -80,7 +80,7 @@ B を選んだ理由と、型の安全性の担保:
 - 全カラムに `->comment()` を付ける。`value_type` のコメントに取りうる値を書く。
 - 索引は `deploy_key` のみ（`id` は PK）。設定は数十行までの想定で、全行を Redis に載せて読むため他の索引は要らない。
 - `__l10n`（多言語）は作らない（設定値は言語に依らない）。
-- モデルは `App\Models\Mst\MstConfig`（`$primaryKey = 'id'`、`$keyType = 'string'`、`$incrementing = false`。`MstItem` と同じ形）、Repository は `App\Repositories\Mst\MstConfigRepository`（`_BaseMstRepository`。`modelClass` だけ）。キーの宣言は Model 側に置く（`RepositoryKeyDeclarationTest`）。
+- モデルは `App\Models\Master\MstConfig`（`$primaryKey = 'id'`、`$keyType = 'string'`、`$incrementing = false`。`MstItem` と同じ形）、Repository は `App\Repositories\Master\MstConfigRepository`（`_BaseMstRepository`。`modelClass` だけ）。キーの宣言は Model 側に置く（`RepositoryKeyDeclarationTest`）。
 
 ### 3.3 設定 ID と初期データ
 
@@ -215,7 +215,7 @@ erDiagram
 | --- | --- | --- |
 | Coin 1000 | 定数 `InitialGrantConst::COIN_AMOUNT = 1000`（`App\Domain\Player\Constants\InitialGrantConst`。名前・層は仮置き） | 付与先は `ResourceType::COIN` の値 `coin`（`mst_item.id` と同じ。U6 の二重管理と同種） |
 | 無償ダイヤ 50 | 定数 `InitialGrantConst::FREE_DIAMOND_AMOUNT = 50`、ID は `InitialGrantConst::FREE_DIAMOND_MST_ITEM_ID = 'free_diamond'` | `trx_item` の `free_amount` に入る（8.5 節）。`mst_item` に行を足す |
-| 初期スタミナ | **ハードコードしない**。`mst_player_level` の level 1 の `max_stamina`。**`MstPlayerLevelRepository::findMaxStaminaForLevel(1)`**（`api/app/Repositories/Mst/MstPlayerLevelRepository.php`。`?int`、既定値なし）を呼び、**`null`（level 1 のマスターが無い）なら例外を投げて sign_up を失敗させる**（既定案。仮置き）。`PlayerLevelService::findMaxStaminaForLevel` は private で呼べず、`findMaxStamina(sysPlayerId)` は `sys_player` を読む（無いと `\Exception`）ので使わない | 「初期スタミナ = レベル 1 の最大値」の定義そのもの。二重管理を避ける。**新しい定数を足さず、既定値 50（`PlayerLevelService` の `?? DEFAULT_MAX_STAMINA` とリスナー `RecoverStaminaOnPlayerLevelUp` の `DEFAULT_MAX_STAMINA`）と重複させない**。マスターの不備（配信前・未投入）はデプロイの不備として sign_up の失敗で検出する。初期レベル 1 の出どころは `sys_player` の既定（1）か定数かを S3 で決める（U-C） |
+| 初期スタミナ | **ハードコードしない**。`mst_player_level` の level 1 の `max_stamina`。**`MstPlayerLevelRepository::findMaxStaminaForLevel(1)`**（`api/app/Repositories/Master/MstPlayerLevelRepository.php`。`?int`、既定値なし）を呼び、**`null`（level 1 のマスターが無い）なら例外を投げて sign_up を失敗させる**（既定案。仮置き）。`PlayerLevelService::findMaxStaminaForLevel` は private で呼べず、`findMaxStamina(sysPlayerId)` は `sys_player` を読む（無いと `\Exception`）ので使わない | 「初期スタミナ = レベル 1 の最大値」の定義そのもの。二重管理を避ける。**新しい定数を足さず、既定値 50（`PlayerLevelService` の `?? DEFAULT_MAX_STAMINA` とリスナー `RecoverStaminaOnPlayerLevelUp` の `DEFAULT_MAX_STAMINA`）と重複させない**。マスターの不備（配信前・未投入）はデプロイの不備として sign_up の失敗で検出する。初期レベル 1 の出どころは `sys_player` の既定（1）か定数かを S3 で決める（U-C） |
 | `trx_diamond` の行 | **`paid_amount` = 0 で作る。`free_amount` には依存しない**（列は `DEFAULT 0` のまま。D4 で別機能が列を消しても影響しない。8.8 節）。`platform` は **リクエストの platform ヘッダー**（8.3 節の Q16。api.md 10 節） | 固定の `Apple` は使わない |
 
 定数は 1 つのクラスにまとめ、付与の Service・テストはそれを参照する（`MstConfigKey` の既定値と同様に、数値を複数箇所に書かない）。

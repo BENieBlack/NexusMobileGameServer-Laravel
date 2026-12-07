@@ -5,8 +5,8 @@ namespace App\Domain\Information\Services;
 use App\Domain\Information\Constants\InformationCategory;
 use App\Domain\Information\Constants\InformationConst;
 use App\Domain\Information\Contracts\InformationListInterface;
-use App\Models\Sys\SysInformation;
-use App\Repositories\Sys\SysInformationRepository;
+use App\Models\System\SysInformation;
+use App\Repositories\System\SysInformationRepository;
 
 /**
  * InformationListService

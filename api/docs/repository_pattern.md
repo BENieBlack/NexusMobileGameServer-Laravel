@@ -47,7 +47,7 @@ api/app/Repositories/
 ├── _BaseInterface.php           # 基底インターフェース
 ├── CacheRecordTrait.php         # キャッシュレコードTrait
 │
-├── Sys/                         # システムDB用Repository
+├── System/                      # システムDB用Repository
 │   ├── _BaseSysRepository.php
 │   ├── SysPlayerRepository.php
 │   ├── SysPlayerDeviceRepository.php
@@ -55,7 +55,7 @@ api/app/Repositories/
 │   ├── SysDeployRepository.php
 │   └── SysMaintenanceRepository.php
 │
-├── Mst/                         # マスターDB用Repository
+├── Master/                       # マスターDB用Repository
 │   ├── _BaseMstRepository.php
 │   ├── MstItemRepository.php
 │   └── MstUnitRepository.php
@@ -137,9 +137,9 @@ $query = $this->newQuery();
 ```php
 <?php
 
-namespace App\Repositories\Sys;
+namespace App\Repositories\System;
 
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysPlayer;
 
 class SysPlayerRepository extends _BaseSysRepository
 {
@@ -186,9 +186,9 @@ class SysPlayerRepository extends _BaseSysRepository
 ```php
 <?php
 
-namespace App\Repositories\Sys;
+namespace App\Repositories\System;
 
-use App\Models\Sys\SysDeploy;
+use App\Models\System\SysDeploy;
 
 class SysDeployRepository extends _BaseSysRepository
 {
@@ -227,9 +227,9 @@ class SysDeployRepository extends _BaseSysRepository
 ```php
 <?php
 
-namespace App\Repositories\Mst;
+namespace App\Repositories\Master;
 
-use App\Models\Mst\MstItem;
+use App\Models\Master\MstItem;
 use Illuminate\Support\Collection;
 
 class MstItemRepository extends _BaseMstRepository
@@ -329,7 +329,7 @@ public function updatePlayerName(SysPlayer $player, string $newName): void
 ### モックの作成
 
 ```php
-use App\Repositories\Sys\SysPlayerRepository;
+use App\Repositories\System\SysPlayerRepository;
 use Mockery;
 
 public function test_example(): void
@@ -354,7 +354,7 @@ public function test_example(): void
 ### 統合テストでの使用
 
 ```php
-use App\Repositories\Sys\SysPlayerRepository;
+use App\Repositories\System\SysPlayerRepository;
 
 public function test_integration_example(): void
 {

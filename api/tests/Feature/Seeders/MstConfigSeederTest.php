@@ -3,7 +3,7 @@
 namespace Tests\Feature\Seeders;
 
 use App\Domain\MstConfig\Constants\MstConfigKey;
-use App\Repositories\Mst\MstConfigRepository;
+use App\Repositories\Master\MstConfigRepository;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\MstConfigSeeder;
 use Illuminate\Support\Facades\DB;

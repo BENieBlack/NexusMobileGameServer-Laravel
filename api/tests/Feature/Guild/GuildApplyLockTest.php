@@ -3,7 +3,7 @@
 namespace Tests\Feature\Guild;
 
 use App\Exceptions\GameErrorCode;
-use App\Models\Sys\SysGuildApply;
+use App\Models\System\SysGuildApply;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;

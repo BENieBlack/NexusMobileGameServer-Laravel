@@ -2,7 +2,7 @@
 
 namespace App\Adapters\Guild;
 
-use App\Models\Sys\SysGuildMember;
+use App\Models\System\SysGuildMember;
 use NexusGuild\DataTransferObjects\GuildMember;
 
 /**

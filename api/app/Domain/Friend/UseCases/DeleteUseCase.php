@@ -7,7 +7,7 @@ use App\Domain\Friend\Responses\DeleteResponse;
 use App\Domain\Friend\Support\FriendExceptionTranslator;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Repositories\Sys\SysPlayerRepository;
+use App\Repositories\System\SysPlayerRepository;
 use NexusFriend\Services\FriendService;
 
 /**

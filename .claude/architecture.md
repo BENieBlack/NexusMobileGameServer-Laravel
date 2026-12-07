@@ -75,10 +75,10 @@ Http/
   Controllers/            _BaseController を継承
   Middleware/             CheckMaintenance, CheckMasterHash, ResolveLanguage, VerifyAdminToken
   Requests/{Context}/     _BaseRequest を継承
-Models/{Mst,Sys,Shard}/ Eloquent モデル（基底は nexus-core の _BaseMst 等）
+Models/{Master,System,Shard}/ Eloquent モデル（基底は nexus-core の _BaseMst 等）
 Persistence/ApiSession.php
 Providers/AppServiceProvider.php   パッケージ契約・公開APIのバインド、イベント登録
-Repositories/{Mst,Sys,Shard}/    *Repository と、パッケージ契約を実装する *RepositoryAdapter
+Repositories/{Master,System,Shard}/    *Repository と、パッケージ契約を実装する *RepositoryAdapter
 Traits/                   UseCaseTrait, CompositePrimaryKeyTrait, RequiresAuthenticationTrait
 ```
 
@@ -149,7 +149,7 @@ packages から `App\` を参照しない（`PackageIndependenceTest`）。永�
 
 ```
 packages/nexus-guild/src/Repositories/GuildRepositoryInterface      ← 契約（パッケージ）
-api/app/Repositories/Sys/GuildRepositoryAdapter                      ← 実装（Sys/Mst/Shard の該当ディレクトリ）
+api/app/Repositories/System/GuildRepositoryAdapter                      ← 実装（System/Master/Shard の該当ディレクトリ）
 api/app/Adapters/Guild/GuildAdapter::toDto()                         ← Model → パッケージDTO の変換
 api/app/Providers/AppServiceProvider                                 ← bind(契約, 実装)
 ```
@@ -191,10 +191,10 @@ api/app/Providers/AppServiceProvider                                 ← bind(�
 
 書き込みは即時に実行せず、Repository がキューに積み、UseCase のトランザクション終盤で一括実行する。
 
-- 書き込みは Repository の `setModel()` / `softDeleteModel()` / `hardDeleteModel()` だけ。`app/Repositories/{Shard,Sys}/_Base*Repository` は `Nexus\Core\UnitOfWork\Traits\UsesUnitOfWork` を使い、初回の書き込みで自身を QueryManager に登録する
-- Model の `save()` / `update()` / `delete()` / `forceDelete()` は `_BaseModel` が `DirectWriteNotAllowedException` で拒否する（テスト中は許可）。Mst は読み取り専用で `MasterDataReadOnlyException`
-- Shard の中は、Trx 系（更新する状態。接頭辞 `Trx`、基底 `_BaseTrx`）と Log 系（追記のみの記録。接頭辞 `Log`、基底 `_BaseLog`）を、クラス名の接頭辞と基底で区別する。ディレクトリは DB 単位（Sys / Mst / Shard）で分け、trx と log は同じシャード DB なので同居させる。
-- QueryManager、ApiSession、Shard（Trx 系・Log 系）と Sys の Repository は `scoped` バインドで、リクエスト内では同じキュー・キャッシュを共有する
+- 書き込みは Repository の `setModel()` / `softDeleteModel()` / `hardDeleteModel()` だけ。`app/Repositories/{Shard,System}/_Base*Repository` は `Nexus\Core\UnitOfWork\Traits\UsesUnitOfWork` を使い、初回の書き込みで自身を QueryManager に登録する
+- Model の `save()` / `update()` / `delete()` / `forceDelete()` は `_BaseModel` が `DirectWriteNotAllowedException` で拒否する（テスト中は許可）。Master は読み取り専用で `MasterDataReadOnlyException`
+- Shard の中は、Trx 系（更新する状態。接頭辞 `Trx`、基底 `_BaseTrx`）と Log 系（追記のみの記録。接頭辞 `Log`、基底 `_BaseLog`）を、クラス名の接頭辞と基底で区別する。ディレクトリは DB 単位（System / Master / Shard）で分け、trx と log は同じシャード DB なので同居させる。
+- QueryManager、ApiSession、Shard（Trx 系・Log 系）と System の Repository は `scoped` バインドで、リクエスト内では同じキュー・キャッシュを共有する
 
 `App\Traits\UseCaseTrait::executeWithTransaction()`（`_BaseUseCase` が use）の流れ:
 
@@ -249,7 +249,7 @@ api/app/Providers/AppServiceProvider                                 ← bind(�
 - 共用の件数・残高は、行ロックより原子的な UPDATE（`SET n = n + 1`、条件つき UPDATE の影響行数で成否判定）で足りる場合がある。trx の「読む → メモリで計算 → 絶対値で UPDATE」の規約とは別の書き方なので、使うときは Repository のメソッドに閉じ込める。
 - **他人が書く行は、原則 sys に置く**（`database.md` の「trx は本人だけが読み書きする」と揃える）。trx に他人が書く行を作るなら、設計変更として扱う。
 - 他人のデータが別シャード（shard1〜3）にある場合、または trx と sys をまたぐ場合は、1つのトランザクションで両方をロックできない。まず別機能として設計する。この規約では決めない。
-- Repository の行ロック読みは、基底の `selectForUpdate()`（Builder の作りは Sys / Trx の各基底に残してあり、Sys は固定の接続、Trx は `getConnection()` で決めた接続を使う）を使う。トランザクション外の検査は `_BaseRepository::assertInTransactionForLock()`、「キャッシュに同じ行があれば最新の値で差し替える」処理は `replaceCachedModelIfPresent()` に共通化してあり、外で呼ぶと `LogicException`（「トランザクションの中で呼ぶこと」）になる。**未統合**: `ChatRoomRepositoryAdapter`（229 行付近）と `ChatRoomMemberRepositoryAdapter`（144 行付近）は private の `assertInTransaction()` で同じ趣旨の検査を持ち、例外メッセージが Sys / Trx（「トランザクションの中で呼ぶこと」）とずれている。
+- Repository の行ロック読みは、基底の `selectForUpdate()`（Builder の作りは System / Trx の各基底に残してあり、System は固定の接続、Trx は `getConnection()` で決めた接続を使う）を使う。トランザクション外の検査は `_BaseRepository::assertInTransactionForLock()`、「キャッシュに同じ行があれば最新の値で差し替える」処理は `replaceCachedModelIfPresent()` に共通化してあり、外で呼ぶと `LogicException`（「トランザクションの中で呼ぶこと」）になる。**未統合**: `ChatRoomRepositoryAdapter`（229 行付近）と `ChatRoomMemberRepositoryAdapter`（144 行付近）は private の `assertInTransaction()` で同じ趣旨の検査を持ち、例外メッセージが System / Trx（「トランザクションの中で呼ぶこと」）とずれている。
 - 行ロックは Repository のメソッドに閉じ込める（例: `selectByIdForUpdate()`）。`lockForUpdate()` を UseCase / Service / Controller に書かない。書き込みは従来どおり `setModel()` でキューに積む。trx の行をロックするメソッドは、`setConnection()` で接続を固定する。`_BaseRepository` が `connection` と `connectionExplicitlySet` を設定し、明示すると自動シャード解決を止める。バッチ向けには `forgetCachedModels()` とセットで使う（`api/app/Console/Commands/Mailbox/DeleteExpiredCommand.php` が参考）。
 - 既存の `WalletItemMigrator`（`api/app/Domain/Item/Support/`）は、Domain 層で `lockForUpdate()` を呼び、`moveRow` が `DB::connection($connection)` も直書きしている（「Repository に閉じ込める」の例外）。バッチはメンテナンス中に流す運用に頼っている実例で、通常運用で流すなら上の `trx_item` の行を見直す。
 
@@ -314,9 +314,9 @@ return GuildExceptionTranslator::forApplySend(function () use ($sysPlayerId, $gu
 | `ConverterLocationTest` | `*RepositoryAdapter` に変換メソッドを書かない。`app/Adapters` 配下は `toDto()` を持つ |
 | `ServiceLayerTest` | Service での `save()` 直呼び禁止。Service / UseCase / Repository のクラス名サフィックス |
 | `NoDirectEloquentWriteTest` | `app/` と `packages/` の本番コードで `$model->save()` / `delete()` / `forceDelete()` を呼ばない |
-| `NoFullTableSelectOnSysTest` | Sys Repository で全件取得しない。`_BaseSysRepository::selectAll()` は実行時に例外 |
+| `NoFullTableSelectOnSystemTest` | System Repository で全件取得しない。`_BaseSysRepository::selectAll()` は実行時に例外 |
 | `RepositoryKeyDeclarationTest` | キーは Model の `$primaryKey` / `$selectKeys` に一本化し、Repository で再宣言しない |
-| `RepositoryOneToOneModelTest` | `Repositories/{Sys,Mst,Shard}/` の `*Repository` は同名の Model を持つ（テーブルと 1 対 1）。解消待ちの一覧に無い違反は落とす |
+| `RepositoryOneToOneModelTest` | `Repositories/{System,Master,Shard}/` の `*Repository` は同名の Model を持つ（テーブルと 1 対 1）。解消待ちの一覧に無い違反は落とす |
 | `DataTransferObjectNamingTest` | パッケージの DTO にサフィックス（`Dto`/`DTO`）を付けない。ディレクトリ名は `DataTransferObjects` |
 | `ResponseKeyNamingTest` | Request/Response の `*_id` キーはテーブル接頭辞付き（`apply_id` は不可）。例外は許可リスト |
 | `MigrationNameUniquenessTest` | 同じDB（sys / mst / trx+log）のマイグレーション名が重複しない |

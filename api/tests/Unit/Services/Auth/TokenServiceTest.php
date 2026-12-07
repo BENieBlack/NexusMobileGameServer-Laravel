@@ -2,12 +2,12 @@
 
 namespace Tests\Unit\Services\Auth;
 
-use App\Models\Sys\SysPlayer;
-use App\Models\Sys\SysPlayerDevice;
-use App\Models\Sys\SysPlayerToken;
-use App\Repositories\Sys\SysPlayerDeviceRepository;
-use App\Repositories\Sys\SysPlayerRepository;
-use App\Repositories\Sys\SysPlayerTokenRepository;
+use App\Models\System\SysPlayer;
+use App\Models\System\SysPlayerDevice;
+use App\Models\System\SysPlayerToken;
+use App\Repositories\System\SysPlayerDeviceRepository;
+use App\Repositories\System\SysPlayerRepository;
+use App\Repositories\System\SysPlayerTokenRepository;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Nexus\Core\UnitOfWork\Persistence\QueryManager;

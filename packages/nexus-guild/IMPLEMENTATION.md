@@ -184,7 +184,7 @@ api/
 ├── database/migrations/system/
 │   └── 2026_08_07_000001_create_guild_tables.php
 ├── app/
-│   ├── Models/Sys/
+│   ├── Models/System/
 │   │   ├── SysGuild.php
 │   │   ├── SysGuildMember.php
 │   │   └── SysGuildApply.php
@@ -192,7 +192,7 @@ api/
 │   │   ├── GuildAdapter.php
 │   │   ├── GuildApplyAdapter.php
 │   │   └── GuildMemberAdapter.php
-│   ├── Repositories/Sys/
+│   ├── Repositories/System/
 │   │   ├── SysGuildRepository.php
 │   │   ├── SysGuildApplyRepository.php
 │   │   └── SysGuildMemberRepository.php

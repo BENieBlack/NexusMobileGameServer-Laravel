@@ -3,7 +3,7 @@
 namespace Tests\Unit\Adapters\Player;
 
 use App\Adapters\Player\PlayerVipAdapter;
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysPlayer;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 

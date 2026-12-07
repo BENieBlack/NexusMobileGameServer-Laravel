@@ -2,10 +2,10 @@
 
 namespace Database\Seeders;
 
-use App\Models\Mst\MstLoginBonusContent;
+use App\Models\Master\MstLoginBonusContent;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 
 /**
  * MstLoginBonusSeeder

@@ -3,7 +3,7 @@
 namespace Tests\Feature\MasterVersion;
 
 use App\Http\Middleware\CheckMasterHash;
-use App\Repositories\Mst\MstConfigRepository;
+use App\Repositories\Master\MstConfigRepository;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;

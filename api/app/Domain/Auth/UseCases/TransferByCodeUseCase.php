@@ -7,7 +7,7 @@ use App\Domain\Auth\Responses\TransferByCodeResponse;
 use App\Domain\Auth\Services\AccountTransferService;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Repositories\Sys\SysPlayerTransferCodeRepository;
+use App\Repositories\System\SysPlayerTransferCodeRepository;
 use Nexus\Core\Utilities\ClockUtility;
 
 /**

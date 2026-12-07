@@ -2,14 +2,14 @@
 
 namespace Database\Seeders\Recording;
 
-use App\Repositories\Sys\SysDeployRepository;
+use App\Repositories\System\SysDeployRepository;
 use Database\Seeders\Recording\Scenarios\RecordingDeploySeeder;
 use Database\Seeders\Recording\Scenarios\RecordingMailboxSeeder;
 use Database\Seeders\Recording\Scenarios\RecordingNotificationSeeder;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 use NexusMaintenance\Services\MaintenanceService;
 
 /**

@@ -1,0 +1,25 @@
+<?php
+
+namespace Nexus\Core\Repositories\Master;
+
+use Nexus\Core\Models\Master\_BaseMst;
+use Nexus\Core\Repositories\_BaseRepositoryInterface;
+
+/**
+ * _BaseMstRepositoryInterface
+ *
+ * マスターデータRepository用のインターフェース
+ * マスターデータは読み取り専用でRedisキャッシュを使用
+ *
+ * @template T of _BaseMst
+ */
+interface _BaseMstRepositoryInterface extends _BaseRepositoryInterface
+{
+    /**
+     * IDでマスターレコードを取得
+     *
+     * @param  int|string  $mstRecordId
+     * @return T|null
+     */
+    public function selectById($mstRecordId);
+}

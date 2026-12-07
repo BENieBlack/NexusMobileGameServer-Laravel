@@ -13,4 +13,4 @@ parameters:
         # 後者は削除済みの nexus-core-persistence パッケージのもの。
         # 参照元も無く、読み込むとfatalになるため解析対象から外している。
         # 残すか消すかを決めたら、この除外も外すこと。
-        - app/Repositories/Tol/_BaseTolRepositoryInterface.php
+        - app/Repositories/Tool/_BaseTolRepositoryInterface.php

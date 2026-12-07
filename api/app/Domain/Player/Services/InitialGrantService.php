@@ -5,7 +5,7 @@ namespace App\Domain\Player\Services;
 use App\Domain\Player\Constants\InitialGrantConst;
 use App\Domain\Player\Contracts\InitialGrantInterface;
 use App\Domain\Stamina\Contracts\StaminaInitializerInterface;
-use App\Repositories\Mst\MstPlayerLevelRepository;
+use App\Repositories\Master\MstPlayerLevelRepository;
 use Nexus\Core\Resource\Constants\FreeDiamondConst;
 use Nexus\Core\Resource\Services\DiamondService;
 use Nexus\Core\Resource\Services\ItemService;

@@ -9,7 +9,7 @@
 - URL は http://localhost:8091（tool-web / tool-php）。ルートは `tool/routes/web.php` だけ
 - 画面は Inertia + Vue（`resources/js/Pages/`）と Blade（`resources/views/`。管理者管理とプレイヤー画面）が混在している
 - `app/Console/Commands/` に `master:*` コマンドがある（下の「マスターデータの build・import・切り替え」）
-- ログインはセッション認証で、ユーザーモデルは `App\Models\Adm\AdmAccount`（`config/auth.php`）。`AdminAccountSeeder` が `admin@example.com` / `admin` を作る
+- ログインはセッション認証で、ユーザーモデルは `App\Models\Admin\AdmAccount`（`config/auth.php`）。`AdminAccountSeeder` が `admin@example.com` / `admin` を作る
 
 ## DB 接続
 
@@ -24,7 +24,7 @@
 | `shard1` / `shard2` / `shard3` | db-shard1〜3 | プレイヤーのログ参照、ダッシュボードの集計 |
 
 - 既定接続は `TOOL_DB_CONNECTION`（既定 `admin`）。共有の `.env` にある `DB_CONNECTION=sqlite` は読まない
-- Eloquent モデルは `app/Models/Adm/` の4つ（AdmAccount, AdmRole, AdmPage, AdmPermission）だけ。tool と他DBは `DB::connection()` で扱う
+- Eloquent モデルは `app/Models/Admin/` の4つ（AdmAccount, AdmRole, AdmPage, AdmPermission）だけ。tool と他DBは `DB::connection()` で扱う
 
 ## マイグレーション
 

@@ -2,10 +2,10 @@
 
 namespace Tests\Feature\Domain\InAppPurchase\UseCases;
 
-use App\Models\Mst\MstBillingPlatformProduct;
-use App\Models\Mst\MstInAppPurchase;
-use App\Models\Mst\MstInAppPurchaseContent;
-use App\Models\Mst\MstInAppPurchaseEffect;
+use App\Models\Master\MstBillingPlatformProduct;
+use App\Models\Master\MstInAppPurchase;
+use App\Models\Master\MstInAppPurchaseContent;
+use App\Models\Master\MstInAppPurchaseEffect;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 

@@ -2,8 +2,8 @@
 
 namespace Tests\Feature\Information;
 
-use App\Models\Sys\SysInformation;
-use App\Repositories\Sys\SysInformationRepository;
+use App\Models\System\SysInformation;
+use App\Repositories\System\SysInformationRepository;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Nexus\Core\Utilities\ClockUtility;

@@ -8,7 +8,7 @@ use App\Domain\Mailbox\UseCases\ReceiveAllUseCase;
 use App\Domain\Mailbox\UseCases\ReceiveUseCase;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Models\Mst\MstMailboxContent;
+use App\Models\Master\MstMailboxContent;
 use App\Models\Shard\TrxMailbox;
 use App\Persistence\ApiSession;
 use App\Repositories\Shard\TrxMailboxRepository;

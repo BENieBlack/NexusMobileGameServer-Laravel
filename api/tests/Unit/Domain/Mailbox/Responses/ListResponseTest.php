@@ -3,8 +3,8 @@
 namespace Tests\Unit\Domain\Mailbox\Responses;
 
 use App\Domain\Mailbox\Responses\ListResponse;
-use App\Models\Mst\MstMailbox;
-use App\Models\Mst\MstMailboxContent;
+use App\Models\Master\MstMailbox;
+use App\Models\Master\MstMailboxContent;
 use App\Models\Shard\TrxMailbox;
 use Nexus\Core\Support\CustomCollection;
 use PHPUnit\Framework\Attributes\Test;

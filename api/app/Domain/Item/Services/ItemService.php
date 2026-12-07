@@ -7,7 +7,7 @@ use App\Domain\Item\Support\WalletItemMigrator;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
 use App\Models\Shard\TrxItem;
-use App\Repositories\Mst\MstItemRepository;
+use App\Repositories\Master\MstItemRepository;
 use App\Repositories\Shard\TrxItemRepository;
 use Nexus\Core\Resource\Constants\FreeDiamondConst;
 use Nexus\Core\Resource\Services\ItemService as PackageItemService;

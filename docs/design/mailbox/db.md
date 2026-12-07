@@ -31,7 +31,7 @@
 
 ## 2. 現行のテーブル定義（実 DB の `SHOW CREATE TABLE` とマイグレーションで確認）
 
-マイグレーション: `packages/nexus-mailbox/database/migrations/`（`master/2026_01_01_000001_create_mailbox_tables.php`・`shard/2026_01_01_000001_create_mailbox_tables.php`・`shard/2026_01_01_000001_create_mailbox_log_tables.php`）。Model: `api/app/Models/Shard/TrxMailbox.php`・`api/app/Models/Mst/{MstMailbox,MstMailboxContent,MstMessage,MstMessageL10n}.php`。実 DB（開発 DB。読み取りのみ。DB の作り直しはしていない）の定義はマイグレーションと一致していた。
+マイグレーション: `packages/nexus-mailbox/database/migrations/`（`master/2026_01_01_000001_create_mailbox_tables.php`・`shard/2026_01_01_000001_create_mailbox_tables.php`・`shard/2026_01_01_000001_create_mailbox_log_tables.php`）。Model: `api/app/Models/Shard/TrxMailbox.php`・`api/app/Models/Master/{MstMailbox,MstMailboxContent,MstMessage,MstMessageL10n}.php`。実 DB（開発 DB。読み取りのみ。DB の作り直しはしていない）の定義はマイグレーションと一致していた。
 
 ### 2.1 `trx_mailbox`（trx。プレイヤーのシャード）
 

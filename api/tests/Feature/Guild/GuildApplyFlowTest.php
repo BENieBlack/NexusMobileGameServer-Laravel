@@ -3,7 +3,7 @@
 namespace Tests\Feature\Guild;
 
 use App\Exceptions\GameErrorCode;
-use App\Models\Sys\SysGuildApply;
+use App\Models\System\SysGuildApply;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\RefreshMultipleDatabases;
 use Tests\TestCase;

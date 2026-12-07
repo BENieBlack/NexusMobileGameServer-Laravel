@@ -5,10 +5,10 @@ namespace Database\Seeders;
 use App\Domain\Common\Constants\ElementType;
 use App\Domain\Common\Constants\RarityType;
 use App\Domain\Equipment\Constants\EquipmentConst;
-use App\Models\Mst\MstEquipment;
+use App\Models\Master\MstEquipment;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 
 class MstEquipmentSeeder extends Seeder
 {

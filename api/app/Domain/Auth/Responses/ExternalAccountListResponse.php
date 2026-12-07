@@ -3,7 +3,7 @@
 namespace App\Domain\Auth\Responses;
 
 use App\Domain\_BaseResponse;
-use App\Models\Sys\SysPlayerExternalAccount;
+use App\Models\System\SysPlayerExternalAccount;
 use Nexus\Core\Support\CustomCollection;
 
 /**

@@ -229,7 +229,7 @@
 - 規約の検査（`RecordingTermsHtmlTest` の許可タグ・属性の検査）と同じ内容を、`api/public/information/*.html` に向けて足す（同じテストを広げるか別に作るかは S3 で決める。overview 7 節）。許可タグ以外（`script`・`style`・`img`・`table`・`div`）を含まない。`<meta charset="utf-8">` がある。ファイル名が英数字・`.`・`-` だけ。
 
 **構造**
-- `NoFullTableSelectOnSysTest`・`ResponseKeyNamingTest`・`ResponseKeySnakeCaseTest`・`ModuleBoundaryTest`・`MigrationNameUniquenessTest`（shard のみ）が通る。
+- `NoFullTableSelectOnSystemTest`・`ResponseKeyNamingTest`・`ResponseKeySnakeCaseTest`・`ModuleBoundaryTest`・`MigrationNameUniquenessTest`（shard のみ）が通る。
 - `make check-quiet`（pint・PHPStan・全テスト）が通る。
 
 ## 9. 確かめた場所
@@ -243,7 +243,7 @@
 | login は `HomeUseCase` を呼び、`HomeResponse` を返す | `api/app/Http/Controllers/AuthController.php`、`api/app/Domain/Login/UseCases/HomeUseCase.php`、`api/app/Domain/Login/Responses/HomeResponse.php` |
 | `LoginRequest` は入力なし | `api/app/Http/Requests/Auth/LoginRequest.php` |
 | 他コンテキストの公開 API は `Contracts` | `api/app/Domain/LoginBonus/Contracts/LoginBonusCalendarInterface.php`、`api/tests/Architecture/ModuleBoundaryTest.php` |
-| 規約の一覧の応答の作り | `api/app/Domain/Agreement/Responses/PendingResponse.php`、`api/app/Models/Sys/SysAgreement.php`（`toResponseArray`） |
+| 規約の一覧の応答の作り | `api/app/Domain/Agreement/Responses/PendingResponse.php`、`api/app/Models/System/SysAgreement.php`（`toResponseArray`） |
 | 応答の JSON 化 | `api/app/Http/Controllers/_BaseController.php`（`execute`） |
 | Response のキーの規約 | `api/tests/Architecture/ResponseKeyNamingTest.php`、`ResponseKeySnakeCaseTest.php`、`.claude/api.md` |
 | `updated_resources` の返し方 | `docs/api_resources.md` |

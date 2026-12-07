@@ -4,7 +4,7 @@ namespace Tests\Feature\Domain\Item;
 
 use App\Domain\Item\Services\ItemService;
 use App\Persistence\ApiSession;
-use App\Repositories\Mst\MstItemRepository;
+use App\Repositories\Master\MstItemRepository;
 use Illuminate\Support\Facades\DB;
 use Nexus\Core\UnitOfWork\Persistence\QueryManager;
 use Nexus\Core\Utilities\ClockUtility;

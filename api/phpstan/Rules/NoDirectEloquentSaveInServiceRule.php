@@ -15,7 +15,7 @@ use PHPStan\Rules\RuleErrorBuilder;
  *
  * Service層では必ずRepository経由でDB操作を行う必要があります。
  * - Trx Repository: setModel() を使用
- * - Sys Repository: updatePlayer() 等の専用メソッドを使用
+ * - System Repository: updatePlayer() 等の専用メソッドを使用
  *
  * @implements Rule<Node\Expr\MethodCall>
  */
@@ -62,7 +62,7 @@ class NoDirectEloquentSaveInServiceRule implements Rule
                     'Service層で直接Eloquentの %s() を呼び出さないでください。'.PHP_EOL.
                     'Repository経由で操作してください：'.PHP_EOL.
                     '  - Trx Repository: $this->repository->setModel($model)'.PHP_EOL.
-                    '  - Sys Repository: $this->repository->updatePlayer($player)',
+                    '  - System Repository: $this->repository->updatePlayer($player)',
                     $methodName
                 )
             )

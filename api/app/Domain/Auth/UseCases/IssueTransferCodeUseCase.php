@@ -5,7 +5,7 @@ namespace App\Domain\Auth\UseCases;
 use App\Domain\_BaseUseCase;
 use App\Domain\Auth\Responses\IssueTransferCodeResponse;
 use App\Persistence\ApiSession;
-use App\Repositories\Sys\SysPlayerTransferCodeRepository;
+use App\Repositories\System\SysPlayerTransferCodeRepository;
 use RuntimeException;
 
 /**

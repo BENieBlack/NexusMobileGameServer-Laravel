@@ -5,7 +5,7 @@ namespace Tests\Feature\Domain\InAppPurchase;
 use App\Domain\InAppPurchase\Services\InAppPurchaseValidationService;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Models\Mst\MstInAppPurchase;
+use App\Models\Master\MstInAppPurchase;
 use App\Models\Shard\TrxInAppPurchase;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;

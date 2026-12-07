@@ -6,7 +6,7 @@ use App\Domain\_BaseUseCase;
 use App\Domain\Auth\Responses\UnlinkExternalAccountResponse;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Repositories\Sys\SysPlayerExternalAccountRepository;
+use App\Repositories\System\SysPlayerExternalAccountRepository;
 
 /**
  * UnlinkExternalAccountUseCase

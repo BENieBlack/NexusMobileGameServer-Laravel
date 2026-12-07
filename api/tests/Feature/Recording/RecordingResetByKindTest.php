@@ -16,7 +16,7 @@ use Database\Seeders\Recording\Scenarios\RecordingNotificationResetSeeder;
 use Database\Seeders\Recording\Scenarios\RecordingResetSeeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\Feature\Information\InformationTestHelpers;
 

@@ -2,10 +2,10 @@
 
 namespace Tests\Unit\Repositories;
 
-use App\Models\Sys\SysGuildApply;
+use App\Models\System\SysGuildApply;
 use App\Repositories\Shard\TrxMailboxRepository;
-use App\Repositories\Sys\SysGuildApplyRepository;
-use App\Repositories\Sys\SysPlayerRepository;
+use App\Repositories\System\SysGuildApplyRepository;
+use App\Repositories\System\SysPlayerRepository;
 use Illuminate\Support\Facades\DB;
 use NexusGuild\Constants\GuildApplyStatus;
 use Tests\RefreshMultipleDatabases;
@@ -14,7 +14,7 @@ use Tests\TestCase;
 /**
  * 行ロック（selectForUpdate）の共通の振る舞いのテスト
  *
- * Sys / Trx の基底で例外メッセージと検査が揃っていること、
+ * System / Trx の基底で例外メッセージと検査が揃っていること、
  * ロック読みがキャッシュの同じ行を差し替えることを固定する。
  */
 class RowLockTransactionGuardTest extends TestCase

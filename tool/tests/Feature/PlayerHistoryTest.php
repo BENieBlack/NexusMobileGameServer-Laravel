@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Adm\AdmAccount;
+use App\Models\Admin\AdmAccount;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;

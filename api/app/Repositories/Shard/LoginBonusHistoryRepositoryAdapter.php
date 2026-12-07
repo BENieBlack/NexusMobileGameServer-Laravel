@@ -3,7 +3,7 @@
 namespace App\Repositories\Shard;
 
 use App\Adapters\Login\LoginBonusHistoryAdapter;
-use App\Models\Mst\MstLoginBonus;
+use App\Models\Master\MstLoginBonus;
 use NexusLogin\DataTransferObjects\LoginBonusHistory;
 use NexusLogin\Repositories\LoginBonusHistoryRepositoryInterface;
 

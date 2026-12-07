@@ -32,7 +32,7 @@ abstract class _BaseModel extends Model implements _BaseModelInterface
 
     /**
      * モデルがUnit of Workパターンで管理されるかどうか
-     * Trx, Logモデルはtrue、Mst, Sysモデルはfalse
+     * Trx, Logモデルはtrue、Master, Systemモデルはfalse
      */
     protected bool $usesUnitOfWork = false;
 

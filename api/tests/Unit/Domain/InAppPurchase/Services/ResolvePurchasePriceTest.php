@@ -3,8 +3,8 @@
 namespace Tests\Unit\Domain\InAppPurchase\Services;
 
 use App\Domain\InAppPurchase\Services\InAppPurchaseValidationService;
-use App\Models\Mst\MstBillingPlatformProduct;
-use App\Models\Mst\MstInAppPurchase;
+use App\Models\Master\MstBillingPlatformProduct;
+use App\Models\Master\MstInAppPurchase;
 use NexusBilling\DataTransferObjects\Verification;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;

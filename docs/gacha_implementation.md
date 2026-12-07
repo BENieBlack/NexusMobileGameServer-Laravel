@@ -236,18 +236,18 @@ curl -X POST http://localhost/api/gacha/draw \
 ## Implementation Files
 
 ### Models (9 files)
-- `api/app/Models/Mst/MstGacha.php`
-- `api/app/Models/Mst/MstGachaCost.php`
-- `api/app/Models/Mst/MstGachaRarityRate.php`
-- `api/app/Models/Mst/MstGachaPrize.php`
-- `api/app/Models/Mst/MstGachaStep.php`
-- `api/app/Models/Mst/MstGachaStepGuaranteed.php`
-- `api/app/Models/Mst/MstGachaStepGuaranteedCandidate.php`
+- `api/app/Models/Master/MstGacha.php`
+- `api/app/Models/Master/MstGachaCost.php`
+- `api/app/Models/Master/MstGachaRarityRate.php`
+- `api/app/Models/Master/MstGachaPrize.php`
+- `api/app/Models/Master/MstGachaStep.php`
+- `api/app/Models/Master/MstGachaStepGuaranteed.php`
+- `api/app/Models/Master/MstGachaStepGuaranteedCandidate.php`
 - `api/app/Models/Shard/TrxGacha.php`
 - `api/app/Models/Shard/LogGachaDraw.php`
 
 ### Repositories (9 files)
-- `api/app/Repositories/Mst/MstGacha*Repository.php` (7 files)
+- `api/app/Repositories/Master/MstGacha*Repository.php` (7 files)
 - `api/app/Repositories/Shard/TrxGachaRepository.php` (1 file)
 - `api/app/Repositories/Shard/LogGachaDrawRepository.php` (1 file)
 

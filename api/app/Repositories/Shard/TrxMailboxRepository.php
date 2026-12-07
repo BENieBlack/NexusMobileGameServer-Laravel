@@ -4,7 +4,7 @@ namespace App\Repositories\Shard;
 
 use App\Domain\Mailbox\Constants\Category;
 use App\Domain\Mailbox\Constants\Priority;
-use App\Models\Mst\MstMailbox;
+use App\Models\Master\MstMailbox;
 use App\Models\Shard\TrxMailbox;
 use Nexus\Core\Support\CustomCollection;
 use Nexus\Core\Utilities\ClockUtility;

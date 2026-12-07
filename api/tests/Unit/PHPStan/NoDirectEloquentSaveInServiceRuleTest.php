@@ -32,7 +32,7 @@ class NoDirectEloquentSaveInServiceRuleTest extends RuleTestCase
             'Service層で直接Eloquentの %s() を呼び出さないでください。'.PHP_EOL.
             'Repository経由で操作してください：'.PHP_EOL.
             '  - Trx Repository: $this->repository->setModel($model)'.PHP_EOL.
-            '  - Sys Repository: $this->repository->updatePlayer($player)',
+            '  - System Repository: $this->repository->updatePlayer($player)',
             $method
         );
     }

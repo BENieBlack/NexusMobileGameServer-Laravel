@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Event;
 
-use App\Models\Mst\MstEventContent;
+use App\Models\Master\MstEventContent;
 use Illuminate\Support\Facades\DB;
 use Nexus\Core\Utilities\ClockUtility;
 use NexusEvent\Constants\EventContentType;

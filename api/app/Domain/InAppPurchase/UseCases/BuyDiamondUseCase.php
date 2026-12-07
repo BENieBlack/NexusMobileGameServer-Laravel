@@ -5,7 +5,7 @@ namespace App\Domain\InAppPurchase\UseCases;
 use App\Domain\InAppPurchase\Responses\BuyResponse;
 use App\Domain\InAppPurchase\Services\InAppPurchaseDiamondService;
 use App\Domain\InAppPurchase\Services\InAppPurchaseValidationService;
-use App\Models\Mst\MstInAppPurchase;
+use App\Models\Master\MstInAppPurchase;
 use App\Repositories\Shard\LogInAppPurchaseRepository;
 use NexusBilling\DataTransferObjects\Verification;
 use NexusBilling\Facades\BillingFacade;

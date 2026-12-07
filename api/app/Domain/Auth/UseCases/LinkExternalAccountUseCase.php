@@ -7,7 +7,7 @@ use App\Domain\Auth\Responses\LinkExternalAccountResponse;
 use App\Domain\Auth\Support\ExternalIdTokenExceptionTranslator;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Repositories\Sys\SysPlayerExternalAccountRepository;
+use App\Repositories\System\SysPlayerExternalAccountRepository;
 use NexusAuth\Contracts\ExternalIdTokenVerifierInterface;
 
 /**

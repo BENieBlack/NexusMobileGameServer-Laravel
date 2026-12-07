@@ -3,8 +3,8 @@
 namespace Tests\Feature\Login;
 
 use App\Domain\Diamond\Services\ApiSessionPlatformProvider;
-use App\Models\Mst\MstLoginBonus;
-use App\Models\Mst\MstLoginBonusContent;
+use App\Models\Master\MstLoginBonus;
+use App\Models\Master\MstLoginBonusContent;
 use App\Persistence\ApiSession;
 use App\Repositories\Shard\TrxDiamondRepository;
 use Illuminate\Support\Facades\DB;
