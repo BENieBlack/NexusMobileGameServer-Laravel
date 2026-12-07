@@ -24,7 +24,7 @@ class RowLockTransactionGuardTest extends TestCase
     public function test_sys_row_lock_outside_transaction_throws_unified_message(): void
     {
         $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('行ロックはトランザクションの中で呼ぶこと（接続: sys）');
+        $this->expectExceptionMessage('行ロックはトランザクションの中で呼ぶこと（接続: system）');
 
         $this->outsideTransaction('system', fn () => (new SysPlayerRepository)->selectByIdForUpdate(1));
     }

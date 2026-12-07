@@ -37,7 +37,7 @@ class RefreshTokenUseCaseTest extends TestCase
     protected function connectionsToMigrate(): array
     {
         return [
-            'sys' => 'database/migrations/sys',
+            'system' => 'database/migrations/sys',
         ];
     }
 

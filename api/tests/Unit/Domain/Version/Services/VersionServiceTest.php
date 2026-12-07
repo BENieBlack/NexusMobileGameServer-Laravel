@@ -27,8 +27,8 @@ class VersionServiceTest extends TestCase
     protected function connectionsToMigrate(): array
     {
         return [
-            'mst' => 'database/migrations/mst',
-            'sys' => 'database/migrations/sys',
+            'master' => 'database/migrations/mst',
+            'system' => 'database/migrations/sys',
         ];
     }
 
