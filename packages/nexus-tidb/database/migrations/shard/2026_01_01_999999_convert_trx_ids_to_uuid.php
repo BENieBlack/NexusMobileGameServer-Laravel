@@ -6,7 +6,7 @@ use NexusTidb\Support\TidbMode;
 use NexusTidb\Support\UuidColumnConverter;
 
 /**
- * TrxDBの単一主キー id を UUID が入る型へ変える
+ * シャード DB の単一主キー id を UUID が入る型へ変える
  *
  * DB_IS_TIDB=true のときだけ実行される。MySQLで動かす場合は何もしない。
  *
@@ -69,7 +69,7 @@ return new class extends Migration
     }
 
     /**
-     * 同じTrxDB内でidを指している列を割り出す
+     * 同じシャード DB 内でidを指している列を割り出す
      *
      * @return list<array{table: string, column: string, isNullable: bool}>
      */

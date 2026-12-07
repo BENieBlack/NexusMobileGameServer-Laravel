@@ -37,7 +37,7 @@ class ShardRollbackCommand extends Command
      */
     public function handle(): int
     {
-        $trxConnections = ShardMapper::allTrxConnections();
+        $shardConnections = ShardMapper::allShardConnections();
 
         // パスはpackages/を走査して集める（trx と log のテーブルを含む shard ディレクトリ）
         $migrationPaths = ShardMigrationPaths::find();
@@ -46,11 +46,11 @@ class ShardRollbackCommand extends Command
         $this->info('Migration paths: '.implode(', ', $migrationPaths));
         $this->newLine();
 
-        foreach ($trxConnections as $trxConnection) {
-            $this->info("📦 Rolling back shard: {$trxConnection}");
+        foreach ($shardConnections as $shardConnection) {
+            $this->info("📦 Rolling back shard: {$shardConnection}");
 
             $options = [
-                '--database' => $trxConnection,
+                '--database' => $shardConnection,
                 '--path' => $migrationPaths,
                 '--step' => $this->option('step'),
             ];
@@ -62,12 +62,12 @@ class ShardRollbackCommand extends Command
             $exitCode = Artisan::call('migrate:rollback', $options, $this->getOutput());
 
             if ($exitCode !== 0) {
-                $this->error("❌ Rollback failed for {$trxConnection}");
+                $this->error("❌ Rollback failed for {$shardConnection}");
 
                 return self::FAILURE;
             }
 
-            $this->info("✅ Rollback completed for {$trxConnection}");
+            $this->info("✅ Rollback completed for {$shardConnection}");
             $this->newLine();
         }
 

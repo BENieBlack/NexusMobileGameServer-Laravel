@@ -335,7 +335,7 @@ sequenceDiagram
 
 | 項目 | 内容 |
 | --- | --- |
-| 境界 | `open`・`receive`・`receive_all`・`lock` は `executeWithTransaction` の 1 トランザクション（sys + 全 trx シャード + log の接続を同時に開始し、同時にコミット）。`list` はトランザクションなし |
+| 境界 | `open`・`receive`・`receive_all`・`lock` は `executeWithTransaction` の 1 トランザクション（sys + 全シャード + log の接続を同時に開始し、同時にコミット）。`list` はトランザクションなし |
 | 失敗時 | 例外ですべてロールバック（付与・受け取り済みの更新・PITR ログ）。`updated_resources` も返さない。業務エラー（299）も同様 |
 | `receive` 成功後の再送（同じ冪等キー） | 保存済みの応答（同じ `received_content_list`・`updated_resources`）が返る。再付与されない |
 | `receive` 成功後の再実行（別の冪等キー） | MAILBOX_ALREADY_RECEIVED（20002） |

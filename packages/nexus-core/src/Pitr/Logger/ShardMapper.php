@@ -5,23 +5,23 @@ namespace Nexus\Core\Pitr\Logger;
 /**
  * ShardMapper
  *
- * TrxDB接続とLogDB接続のマッピングを管理
+ * シャード DB 接続とLogDB接続のマッピングを管理
  * 動的シャーディング対応（DB_SHARD_COUNT環境変数でシャード数を制御）
  */
 class ShardMapper
 {
     /**
-     * TrxDB接続名から対応するLogDB接続名を取得
+     * シャード DB 接続名から対応するLogDB接続名を取得
      *
-     * @param  string  $trxConnection
+     * @param  string  $shardConnection
      * @return string
      *
      * @throws \InvalidArgumentException
      */
-    public static function resolveLogConnection(string $trxConnection): string
+    public static function resolveLogConnection(string $shardConnection): string
     {
         // ログは対応するtrxシャードと同じDBへ保存する。
-        if (preg_match('/^shard(\d+)$/', $trxConnection, $matches)) {
+        if (preg_match('/^shard(\d+)$/', $shardConnection, $matches)) {
             $shardNumber = (int) $matches[1];
             $maxShards = self::getMaxShardCount();
 
@@ -30,18 +30,18 @@ class ShardMapper
             }
         }
 
-        throw new \InvalidArgumentException("Unknown trx connection: {$trxConnection}");
+        throw new \InvalidArgumentException("Unknown shard connection: {$shardConnection}");
     }
 
     /**
-     * LogDB接続名から対応するTrxDB接続名を取得
+     * LogDB接続名から対応するシャード DB 接続名を取得
      *
      * @param  string  $logConnection
      * @return string
      *
      * @throws \InvalidArgumentException
      */
-    public static function resolveTrxConnection(string $logConnection): string
+    public static function resolveShardConnection(string $logConnection): string
     {
         // 動的シャーディング: shard1 -> shard1, shard2 -> shard2, ...
         if (preg_match('/^shard(\d+)$/', $logConnection, $matches)) {
@@ -74,11 +74,11 @@ class ShardMapper
     }
 
     /**
-     * すべてのTrxDB接続名を取得
+     * すべてのシャード DB 接続名を取得
      *
      * @return array<string>
      */
-    public static function allTrxConnections(): array
+    public static function allShardConnections(): array
     {
         $maxShards = self::getMaxShardCount();
         $connections = [];
@@ -91,15 +91,15 @@ class ShardMapper
     }
 
     /**
-     * 指定されたTrxDB接続が有効かチェック
+     * 指定されたシャード DB 接続が有効かチェック
      *
-     * @param  string  $trxConnection
+     * @param  string  $shardConnection
      * @return bool
      */
-    public static function isValidTrxConnection(string $trxConnection): bool
+    public static function isValidShardConnection(string $shardConnection): bool
     {
         // 動的シャーディング
-        if (preg_match('/^shard(\d+)$/', $trxConnection, $matches)) {
+        if (preg_match('/^shard(\d+)$/', $shardConnection, $matches)) {
             $shardNumber = (int) $matches[1];
             $maxShards = self::getMaxShardCount();
 

@@ -128,7 +128,7 @@ class RecordingLoginBonusProgressSeeder extends RecordingScenarioSeeder
         };
         [$normalDay, $normalReceivedAt, $vipDay, $vipReceivedAt, $receivedVipLevel, $lastLoginAt] = $state;
 
-        $connection = $this->trxConnection($playerId);
+        $connection = $this->shardConnection($playerId);
 
         // 通常: trx_login_bonus（type = daily の 1 行）。行なしの状態は行を消す
         $trxLoginBonus = DB::connection($connection)->table('trx_login_bonus')
@@ -189,8 +189,8 @@ class RecordingLoginBonusProgressSeeder extends RecordingScenarioSeeder
         $this->command?->warn('[REC] '.$message);
     }
 
-    /** プレイヤーの割り当て先の trx シャードの接続名 */
-    private function trxConnection(int $playerId): string
+    /** プレイヤーの割り当て先のシャードの接続名 */
+    private function shardConnection(int $playerId): string
     {
         $nodeNo = DB::connection('system')->table('sys_sharding_node_player as p')
             ->join('sys_sharding_node as n', 'n.id', '=', 'p.sys_sharding_node_id')

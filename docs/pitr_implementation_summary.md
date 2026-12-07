@@ -93,7 +93,7 @@ packages/nexus-pitr/
 #### api/config/database.php
 ```php
 'pitr' => [
-    'active_shard_connections' => explode(',', env('PITR_ACTIVE_TRX_CONNECTIONS', 'shard1')),
+    'active_shard_connections' => explode(',', env('PITR_ACTIVE_SHARD_CONNECTIONS', 'shard1')),
     'batch_size' => env('PITR_BATCH_SIZE', 1000),
     'enable_compression' => env('PITR_ENABLE_COMPRESSION', false),
 ],
@@ -102,7 +102,7 @@ packages/nexus-pitr/
 #### .env設定例
 ```bash
 # PITR設定（本番環境でシャーディング有効化時）
-PITR_ACTIVE_TRX_CONNECTIONS=shard1,shard2
+PITR_ACTIVE_SHARD_CONNECTIONS=shard1,shard2
 PITR_BATCH_SIZE=1000
 PITR_ENABLE_COMPRESSION=false
 ```
@@ -223,7 +223,7 @@ php artisan pitr:verify \
 
 2. .env設定
    ```bash
-   PITR_ACTIVE_TRX_CONNECTIONS=shard1
+   PITR_ACTIVE_SHARD_CONNECTIONS=shard1
    PITR_BATCH_SIZE=1000
    ```
 

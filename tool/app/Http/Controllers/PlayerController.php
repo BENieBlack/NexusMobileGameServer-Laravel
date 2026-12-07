@@ -55,7 +55,7 @@ class PlayerController extends Controller
         }
 
         $records = [];
-        foreach ($this->trxConnections() as $connection) {
+        foreach ($this->shardConnections() as $connection) {
             $schema = DB::connection($connection)->getSchemaBuilder();
             if (! $schema->hasTable($tables[$tab])) {
                 continue;
@@ -75,7 +75,7 @@ class PlayerController extends Controller
     /**
      * @return list<string>
      */
-    private function trxConnections(): array
+    private function shardConnections(): array
     {
         $count = max(1, (int) config('database.shard_count', 2));
 

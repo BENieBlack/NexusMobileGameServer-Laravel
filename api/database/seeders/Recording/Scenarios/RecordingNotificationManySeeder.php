@@ -29,7 +29,7 @@ class RecordingNotificationManySeeder extends RecordingNotificationSeeder
             return;
         }
 
-        $connection = $this->trxConnection($playerId);
+        $connection = $this->shardConnection($playerId);
         $now = ClockUtility::now();
         $nowString = $now->format('Y-m-d H:i:s');
 

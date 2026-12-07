@@ -227,7 +227,7 @@ class DeleteExpiredCommand extends Command
         $result = [];
         $remaining = $limit;
 
-        foreach ($this->trxConnections() as $connection) {
+        foreach ($this->shardConnections() as $connection) {
             if ($remaining <= 0) {
                 break;
             }
@@ -255,11 +255,11 @@ class DeleteExpiredCommand extends Command
     }
 
     /**
-     * 走査対象のTrxDB接続を返す
+     * 走査対象のシャード DB 接続を返す
      *
      * @return list<string>
      */
-    private function trxConnections(): array
+    private function shardConnections(): array
     {
         /** @var list<string> $connections */
         $connections = config('database.pitr.active_shard_connections', ['shard1']);

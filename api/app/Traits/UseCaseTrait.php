@@ -20,7 +20,7 @@ trait UseCaseTrait
      * 処理フロー：
      * 1. トランザクション開始（sys, trx, log を同時に）
      * 2. コールバックを実行（クエリはQueryManagerにキューイング）
-     * 3. キューに溜まったクエリを実行（TrxDB + LogDB）
+     * 3. キューに溜まったクエリを実行（シャード DB + LogDB）
      * 4. すべてを同時にコミット（1つでも失敗したら全てロールバック）
      * 5. 通常ログをトランザクション外で実行（コミット後）
      *
@@ -46,7 +46,7 @@ trait UseCaseTrait
             $result = $callback();
 
             /**
-             * すべてのクエリをフラッシュ（TrxDB + LogDB PITRログ）
+             * すべてのクエリをフラッシュ（シャード DB + LogDB PITRログ）
              * PITRログも同一トランザクション内で実行される
              */
             $queryManager->flush();
@@ -68,7 +68,7 @@ trait UseCaseTrait
                 'trace' => $e->getTraceAsString(),
             ]);
 
-            // すべてをロールバック（TrxDB + LogDB PITR）
+            // すべてをロールバック（シャード DB + LogDB PITR）
             foreach ($connections as $conn) {
                 try {
                     DB::connection($conn)->rollBack();
@@ -137,20 +137,20 @@ trait UseCaseTrait
     {
         $connections = ['system'];
 
-        // TrxDB接続を追加（環境変数で制御可能）
+        // シャード DB 接続を追加（環境変数で制御可能）
         $shardConnections = config('database.pitr.active_shard_connections', ['shard1']);
 
-        foreach ($shardConnections as $trxConn) {
-            $connections[] = $trxConn;
+        foreach ($shardConnections as $shardConn) {
+            $connections[] = $shardConn;
 
             // 対応するLogDB接続を追加
             try {
-                $logConn = ShardMapper::resolveLogConnection($trxConn);
+                $logConn = ShardMapper::resolveLogConnection($shardConn);
                 $connections[] = $logConn;
             } catch (\InvalidArgumentException $e) {
                 // LogDBマッピングがない場合はスキップ
                 \Log::warning('LogDB mapping not found for PITR', [
-                    'trx_connection' => $trxConn,
+                    'shard_connection' => $shardConn,
                 ]);
             }
         }

@@ -304,7 +304,7 @@ TiDB モード（`DB_IS_TIDB=true`）で本番を動かすときに、テーブ�
 | sys / adm / tol の `id` | BIGINT UNSIGNED AUTO_INCREMENT | 同じ（変換しない） |
 | trx / log の `id`（`id` だけが主キー） | BIGINT UNSIGNED AUTO_INCREMENT | VARCHAR の UUID。AUTO_INCREMENT ではなく、値は `NexusTidb\Traits\UuidPrimaryKey` が作る |
 | trx / log の `{trxテーブル名}_id`（例 `trx_unit_id`） | BIGINT UNSIGNED | 参照先に合わせて UUID |
-| `sys_player_id`（どのテーブルでも） | BIGINT UNSIGNED | 同じ。参照先の `sys_player` が trx DB に無いので変換されない |
+| `sys_player_id`（どのテーブルでも） | BIGINT UNSIGNED | 同じ。参照先の `sys_player` がシャード DB に無いので変換されない |
 | 複合主キー（`trx_item` など）、`sys_player_id` が主キー（`trx_player` など） | そのまま | 同じ |
 | mst の `id` | 文字列 | 同じ |
 

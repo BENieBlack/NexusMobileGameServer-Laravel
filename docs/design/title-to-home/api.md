@@ -151,7 +151,7 @@
 ## 3. POST /api/auth/sign_up
 
 - ミドルウェア: `maintenance`、`client.signature`、`throttle.signup`。冪等・ロックなし（認証前）。
-- トランザクション: `executeWithTransaction`（sys と全 trx シャードに開始。実際に書くのは sys のみ）。
+- トランザクション: `executeWithTransaction`（sys と全シャードに開始。実際に書くのは sys のみ）。
 
 ### Post
 
@@ -281,7 +281,7 @@ sign_up と同じ 4 項目。違い:
 
 - ミドルウェア: `maintenance`、`auth.token`、`idempotency`、`player.lock`。
 - 入力: ボディなし（`rules()` は空）。プレイヤー ID はトークンから取る。
-- トランザクション: `HomeUseCase::handle()`。プレイヤーの存在確認（読み）はトランザクションの外、ログインボーナス判定から Response 組み立てまでを `executeWithTransaction` の中で行い、コミットは末尾で 1 回（sys と全 trx シャード）。
+- トランザクション: `HomeUseCase::handle()`。プレイヤーの存在確認（読み）はトランザクションの外、ログインボーナス判定から Response 組み立てまでを `executeWithTransaction` の中で行い、コミットは末尾で 1 回（sys と全シャード）。
 - **順序**: ログインボーナスの判定が、更新前の `sys_player.last_login_at` を使う。その後で `last_login_at` を現在時刻（`ApiSession::getNow()`）に更新する。
 
 ### ログインボーナスの判定

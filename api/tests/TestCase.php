@@ -318,7 +318,7 @@ abstract class TestCase extends BaseTestCase
      * @return array<string, string>
      */
     /**
-     * プレイヤーが割り当てられているTrxDB接続名を返す
+     * プレイヤーが割り当てられているシャード DB 接続名を返す
      *
      * trx_* の行はプレイヤーごとにシャードへ分かれる。
      * テストで直接フィクスチャを差す場合は、必ずこの接続を使う。

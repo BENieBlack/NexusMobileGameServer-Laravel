@@ -106,7 +106,7 @@ class MigrateItemsCommand extends Command
         $movedAmount = 0;
         $skippedRows = 0;
 
-        foreach ($this->trxConnections() as $connection) {
+        foreach ($this->shardConnections() as $connection) {
             $result = $this->migrateShard($connection, $walletItemIds, $isDryRun, $chunkSize);
 
             $movedRows += $result['rows'];
@@ -270,11 +270,11 @@ class MigrateItemsCommand extends Command
     }
 
     /**
-     * 走査するTrxDBの接続名
+     * 走査するシャード DB の接続名
      *
      * @return list<string>
      */
-    private function trxConnections(): array
+    private function shardConnections(): array
     {
         /** @var list<string> $connections */
         $connections = config('database.pitr.active_shard_connections', ['shard1']);

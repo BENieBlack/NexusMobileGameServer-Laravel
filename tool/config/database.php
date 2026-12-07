@@ -258,7 +258,7 @@ return [
 
     ],
 
-    // TrxDB/LogDB のシャード数（API 側の DB_SHARD_COUNT と同期）
+    // シャード DB/LogDB のシャード数（API 側の DB_SHARD_COUNT と同期）
     'shard_count' => (int) env('DB_SHARD_COUNT', 2),
 
     /*

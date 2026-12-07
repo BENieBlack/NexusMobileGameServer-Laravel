@@ -7,11 +7,11 @@ use NexusTidb\Support\TidbMode;
 use NexusTidb\Support\UuidColumnConverter;
 
 /**
- * LogDBの単一主キー id と、TrxDBのidを指す列を UUID が入る型へ変える
+ * LogDBの単一主キー id と、シャード DB のidを指す列を UUID が入る型へ変える
  *
  * DB_IS_TIDB=true のときだけ実行される。MySQLで動かす場合は何もしない。
  *
- * ログ側にはTrxDBのidを控えている列（trx_mailbox_id など）がある。
+ * ログ側にはシャード DB のidを控えている列（trx_mailbox_id など）がある。
  * 参照先がUUIDになるのにここがBIGINTのままだと値が黙って壊れるため、
  * 合わせて変換する。
  *
@@ -67,17 +67,17 @@ return new class extends Migration
     }
 
     /**
-     * TrxDBのidを指す列を割り出す
+     * シャード DB のidを指す列を割り出す
      *
-     * 対になるTrxDB（shard2 なら shard2）で「主キーが id 単独」のテーブルを調べ、
+     * 対になるシャード DB（shard2 なら shard2）で「主キーが id 単独」のテーブルを調べ、
      * その名前 + _id の列をログ側から探す。
      *
      * @return list<array{table: string, column: string, isNullable: bool}>
      */
     private function findTrxIdReferences(string $logConnection): array
     {
-        $trxConnection = ShardMapper::resolveTrxConnection($logConnection);
-        $uuidTables = UuidColumnConverter::findSingleIdPrimaryKeyTables($trxConnection);
+        $shardConnection = ShardMapper::resolveShardConnection($logConnection);
+        $uuidTables = UuidColumnConverter::findSingleIdPrimaryKeyTables($shardConnection);
 
         return UuidColumnConverter::findReferenceColumns($logConnection, $uuidTables);
     }

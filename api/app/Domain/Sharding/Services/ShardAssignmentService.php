@@ -11,7 +11,7 @@ use Nexus\Core\Utilities\ClockUtility;
 /**
  * ShardAssignmentService
  *
- * プレイヤーをTrxDBのシャードへ割り当てる
+ * プレイヤーをシャードへ割り当てる
  *
  * trx_* の読み書き先は sys_sharding_node_player の割り当てで決まる。
  * 割り当てが無いプレイヤーは接続先を解決できずエラーになるため、
@@ -23,7 +23,7 @@ use Nexus\Core\Utilities\ClockUtility;
 class ShardAssignmentService implements ShardAssignerInterface
 {
     /**
-     * シャーディング定義の名前（trx_* 用）
+     * シャーディング定義の名前。テーブル名ではなく、sys_sharding.name に入る設定の識別子（DB のデータなので変えない）
      */
     private const SHARDING_NAME = 'trx_sharding';
 

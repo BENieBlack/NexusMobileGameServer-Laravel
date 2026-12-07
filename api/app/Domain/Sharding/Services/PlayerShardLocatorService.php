@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * PlayerShardLocatorService
  *
- * プレイヤーの行が実際に入っているTrxDBシャードを探す
+ * プレイヤーの行が実際に入っているシャードを探す
  *
  * 既存プレイヤーへ割り当てを作るときに使う。
  * 割り当てが無かった頃のデータはモデルの既定接続（shard1）に入っているため、
@@ -32,7 +32,7 @@ class PlayerShardLocatorService
      */
     public function findNodeNoHoldingData(int $sysPlayerId): ?int
     {
-        foreach ($this->trxConnections() as $connection) {
+        foreach ($this->shardConnections() as $connection) {
             if ($this->hasPlayerData($connection, $sysPlayerId)) {
                 return (int) substr($connection, strlen('shard'));
             }
@@ -91,11 +91,11 @@ class PlayerShardLocatorService
     }
 
     /**
-     * 走査対象のTrxDB接続を返す
+     * 走査対象のシャード DB 接続を返す
      *
      * @return list<string>
      */
-    private function trxConnections(): array
+    private function shardConnections(): array
     {
         /** @var list<string> $connections */
         $connections = config('database.pitr.active_shard_connections', ['shard1']);

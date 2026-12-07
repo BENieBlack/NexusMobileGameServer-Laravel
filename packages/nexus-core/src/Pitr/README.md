@@ -1,15 +1,15 @@
 # Nexus PITR (Point-In-Time Recovery)
 
-TrxDB故障時のポイントインタイムリカバリーシステム
+シャード DB 故障時のポイントインタイムリカバリーシステム
 
 ## 概要
 
-このパッケージは、TrxDBのすべての変更（INSERT/UPDATE/DELETE）をLogDBに自動記録し、障害時に任意の時点までデータを復旧可能にします。
+このパッケージは、シャード DB のすべての変更（INSERT/UPDATE/DELETE）をLogDBに自動記録し、障害時に任意の時点までデータを復旧可能にします。
 
 ### 主な機能
 
-- ✅ **自動変更ログ記録**: すべてのTrxDB操作を自動でLogDBに記録
-- ✅ **完全整合性保証**: TrxDBとLogDBを同時トランザクションで管理（ログ欠損ゼロ）
+- ✅ **自動変更ログ記録**: すべてのシャード DB 操作を自動でLogDBに記録
+- ✅ **完全整合性保証**: シャード DB とLogDBを同時トランザクションで管理（ログ欠損ゼロ）
 - ✅ **LogDBシャーディング対応**: shard1→log1, shard2→log2の1:1マッピング
 - ✅ **差分UPDATE記録**: 変更された列のみ記録（ストレージ削減）
 - ✅ **バッチ書き込み最適化**: デフォルト1000件/バッチ
@@ -27,7 +27,7 @@ php artisan shard:migrate   # trx と log のテーブルを全シャードに�
 ```
 
 これにより以下のテーブルが作成されます:
-- `log_trx_change` - TrxDB統合変更ログ（PITR用）
+- `log_trx_change` - シャード DB 統合変更ログ（PITR用）
 - `log_pitr_recovery` - 復旧履歴
 - `log_pitr_verification` - 整合性検証ログ
 
@@ -37,7 +37,7 @@ php artisan shard:migrate   # trx と log のテーブルを全シャードに�
 
 ```bash
 # PITR設定
-PITR_ACTIVE_TRX_CONNECTIONS=shard1,shard2  # 使用するTrxDB接続（カンマ区切り）
+PITR_ACTIVE_SHARD_CONNECTIONS=shard1,shard2  # 使用するシャード DB 接続（カンマ区切り）
 PITR_BATCH_SIZE=1000                    # バッチサイズ
 PITR_ENABLE_COMPRESSION=false           # JSON圧縮（オプション）
 ```
@@ -54,7 +54,7 @@ $playerRepository->delete($player); // DELETEを自動でLogDBに記録
 
 ### 4. トランザクション制御
 
-`UseCaseTrait::executeWithTransaction()`を使用すると、TrxDBとLogDBが同時にトランザクション管理されます。
+`UseCaseTrait::executeWithTransaction()`を使用すると、シャード DB とLogDBが同時にトランザクション管理されます。
 
 ```php
 use App\Traits\UseCaseTrait;
@@ -66,7 +66,7 @@ class PlayerService
     public function createPlayer(array $data): Player
     {
         return $this->executeWithTransaction(function () use ($data) {
-            // この中の処理は TrxDB + LogDB で同時トランザクション
+            // この中の処理はシャード DB + LogDB で同時トランザクション
             $player = new Player($data);
             $this->playerRepository->persist($player);
             
@@ -111,13 +111,13 @@ php artisan test --filter=Pitr
 2. DB::connection('shard1')->beginTransaction()
 3. DB::connection('log')->beginTransaction()  ← 同時開始
 4. ビジネスロジック実行
-5. QueryManager::flush() → TrxDB + LogDB PITR書き込み
+5. QueryManager::flush() → シャード DB + LogDB PITR書き込み
 6. DB::connection('system')->commit()
 7. DB::connection('shard1')->commit()
 8. DB::connection('log')->commit()  ← 同時コミット
 ```
 
-**結果**: TrxDBとLogDBが完全に同期、ログ欠損ゼロを保証
+**結果**: シャード DB とLogDBが完全に同期、ログ欠損ゼロを保証
 
 ## パフォーマンス
 

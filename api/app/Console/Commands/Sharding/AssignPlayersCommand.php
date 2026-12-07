@@ -11,7 +11,7 @@ use NexusTidb\Support\TidbMode;
 /**
  * AssignPlayersCommand
  *
- * 割り当ての無いプレイヤーをTrxDBシャードへ割り当てる
+ * 割り当ての無いプレイヤーをシャードへ割り当てる
  *
  * 割り当てはサインアップ時に作られるため、その仕組みが入る前に
  * 作られたプレイヤーには割り当てが無い。割り当てが無いと接続先を
@@ -37,7 +37,7 @@ class AssignPlayersCommand extends Command
      *
      * @var string
      */
-    protected $description = '割り当ての無いプレイヤーをTrxDBシャードへ割り当てる';
+    protected $description = '割り当ての無いプレイヤーをシャードへ割り当てる';
 
     public function __construct(
         private readonly ShardAssignmentService $shardAssignmentService,

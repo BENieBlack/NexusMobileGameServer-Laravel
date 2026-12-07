@@ -18,7 +18,7 @@ use Tests\TestCase;
  *
  * Repositoryが積んだ変更をまとめて書き込む、永続化の中核。
  *
- * flush() はTrxDBへの書き込みのみで、ログは execAllLogs() で別途書く。
+ * flush() はシャード DB への書き込みのみで、ログは execAllLogs() で別途書く。
  * 課金ログを別枠にする仕組み（execPurchaseQuery）も用意されているが、
  * 現状そちらへ振り分けられておらず通常ログと同じ経路に乗る。
  * ここでは実際の挙動を書き留める。
@@ -126,7 +126,7 @@ class QueryManagerTest extends TestCase
 
         $this->queryManager->flush();
 
-        $this->assertSame(0, $this->countPurchaseLog(), 'flush()はTrxDBへの書き込みのみ');
+        $this->assertSame(0, $this->countPurchaseLog(), 'flush()はシャード DB への書き込みのみ');
     }
 
     #[Test]
