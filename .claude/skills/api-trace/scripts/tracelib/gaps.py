@@ -50,13 +50,15 @@ def compute(trace):
     empty = {"available": False, "gaps": [], "rows": [], "by_class": [], "micro_ms": 0.0, "micro_count": 0,
              "effective_ms": 0.0, "gap_ms": 0.0, "tail_ms": None, "tail_start_ms": None, "length_ms": 0.0,
              "php_ms": 0.0, "truncated": trace["truncated"], "warning": None,
-             "routing_ms": _section_ms(trace, "routing"), "terminate_ms": _section_ms(trace, "terminate")}
+             "routing_ms": _section_ms(trace, "routing"), "terminate_ms": _section_ms(trace, "terminate"),
+             "call_eff": [0.0] * len(trace["calls"])}
     if resp is None or resp["end_ms"] <= resp["start_ms"]:
         return empty
     r0, r1 = resp["start_ms"], resp["end_ms"]
     ordered = sorted(range(len(trace["calls"])), key=lambda i: (trace["calls"][i]["start_ms"], i))
     cursor = r0
     gaps, micro_ms, micro_count, effective = [], 0.0, 0, 0.0
+    call_eff = [0.0] * len(trace["calls"])  # 呼び出しごとの実効 ms（元の calls の順。spans.py が php_self の計算に使う）
     for i in ordered:
         c = trace["calls"][i]
         start, end = max(c["start_ms"], r0), min(c["start_ms"] + c["ms"], r1)
@@ -72,7 +74,8 @@ def compute(trace):
                 owner, above = owner_of(c)
                 gaps.append({"start_ms": cursor, "end_ms": start, "ms": gap, "owner": owner, "above": above,
                              "class": class_name(owner), "where": owner or UNKNOWN})
-        effective += max(cursor, end) - start
+        call_eff[i] = max(cursor, end) - start
+        effective += call_eff[i]
         cursor = max(cursor, end)
     truncated = trace["truncated"]
     tail = None if truncated else r1 - cursor
@@ -85,6 +88,7 @@ def compute(trace):
         "php_ms": gap_ms + micro_ms + (tail or 0.0),
         "truncated": truncated, "warning": TRUNCATED_WARNING if truncated else None,
         "routing_ms": _section_ms(trace, "routing"), "terminate_ms": _section_ms(trace, "terminate"),
+        "call_eff": call_eff,
     }
 
 
