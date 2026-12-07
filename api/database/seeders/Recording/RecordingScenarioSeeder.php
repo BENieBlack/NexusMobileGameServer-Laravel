@@ -118,7 +118,7 @@ abstract class RecordingScenarioSeeder extends Seeder
      */
     protected function deleteRecordingInformation(): void
     {
-        DB::connection('sys')->table('sys_information')
+        DB::connection('system')->table('sys_information')
             ->where(function ($query): void {
                 $query->where('title', 'like', self::INFORMATION_TITLE_PREFIX.'%')
                     ->orWhere('title', 'like', self::INFORMATION_SAMPLE_TITLE_PREFIX.'%');
@@ -136,16 +136,16 @@ abstract class RecordingScenarioSeeder extends Seeder
         $like = str_replace('_', '\\_', RecordingMailboxSeeder::ID_PREFIX).'%';
 
         _BaseMst::allowWrites(function () use ($like): void {
-            $mst = DB::connection('mst');
+            $mst = DB::connection('master');
             $mst->table('mst_mailbox_content')->where('mst_mailbox_id', 'like', $like)->delete();
             $mst->table('mst_mailbox')->where('id', 'like', $like)->delete();
             $mst->table('mst_message__l10n')->where('mst_message_id', 'like', $like)->delete();
             $mst->table('mst_message')->where('id', 'like', $like)->delete();
         });
 
-        $nodeNos = DB::connection('sys')->table('sys_sharding_node')->pluck('node_no')->all();
+        $nodeNos = DB::connection('system')->table('sys_sharding_node')->pluck('node_no')->all();
         foreach ($nodeNos as $nodeNo) {
-            DB::connection('trx'.$nodeNo)->table('trx_mailbox')->where('mst_mailbox_id', 'like', $like)->delete();
+            DB::connection('shard'.$nodeNo)->table('trx_mailbox')->where('mst_mailbox_id', 'like', $like)->delete();
         }
     }
 
@@ -155,9 +155,9 @@ abstract class RecordingScenarioSeeder extends Seeder
      */
     protected function deleteRecordingNotifications(): void
     {
-        $nodeNos = DB::connection('sys')->table('sys_sharding_node')->pluck('node_no')->all();
+        $nodeNos = DB::connection('system')->table('sys_sharding_node')->pluck('node_no')->all();
         foreach ($nodeNos as $nodeNo) {
-            DB::connection('trx'.$nodeNo)->table('trx_notification')
+            DB::connection('shard'.$nodeNo)->table('trx_notification')
                 ->where('title', 'like', RecordingNotificationSeeder::TITLE_PREFIX.'%')
                 ->delete();
         }

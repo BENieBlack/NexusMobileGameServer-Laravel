@@ -160,7 +160,7 @@ class ApiSession implements PlayerSessionInterface, PlayerSessionResolverInterfa
      * 2. Redisキャッシュ（TTL: 1時間）
      * 3. DBクエリ（キャッシュミス時のみ）
      *
-     * @return string 接続名（通常はtrx1またはtrx2、TiDBではtrx1）
+     * @return string 接続名（通常はshard1またはshard2、TiDBではshard1）
      *
      * @throws \RuntimeException プレイヤーIDが設定されていない場合、またはシャーディング情報が見つからない場合
      */
@@ -180,7 +180,7 @@ class ApiSession implements PlayerSessionInterface, PlayerSessionResolverInterfa
      * ログイン中プレイヤー以外（通知の受け手など）の行を書くときに使う。
      * Redisキャッシュ（TTL: 1時間）→ DB の順に引く。
      *
-     * @return string 接続名（通常はtrx1またはtrx2、TiDBではtrx1）
+     * @return string 接続名（通常はshard1またはshard2、TiDBではshard1）
      *
      * @throws \RuntimeException シャーディング情報が見つからない場合
      */
@@ -188,7 +188,7 @@ class ApiSession implements PlayerSessionInterface, PlayerSessionResolverInterfa
     {
         // TiDBではアプリケーション側のプレイヤー割り当てを行わず、単一接続を使う。
         if (TidbMode::isEnabled()) {
-            return 'trx1';
+            return 'shard1';
         }
 
         $cacheKey = "shard:player:{$sysPlayerId}";
@@ -201,7 +201,7 @@ class ApiSession implements PlayerSessionInterface, PlayerSessionResolverInterfa
 
         // キャッシュミス: DBから取得
         // プレイヤーのシャーディングノード情報を取得
-        $shardingNodePlayer = DB::connection('sys')
+        $shardingNodePlayer = DB::connection('system')
             ->table('sys_sharding_node_player')
             ->where('sys_player_id', $sysPlayerId)
             ->first();
@@ -214,7 +214,7 @@ class ApiSession implements PlayerSessionInterface, PlayerSessionResolverInterfa
         }
 
         // ノード情報を取得
-        $shardingNode = DB::connection('sys')
+        $shardingNode = DB::connection('system')
             ->table('sys_sharding_node')
             ->where('id', $shardingNodePlayer->sys_sharding_node_id)
             ->first();
@@ -225,8 +225,8 @@ class ApiSession implements PlayerSessionInterface, PlayerSessionResolverInterfa
             );
         }
 
-        // node_noに基づいて接続名を決定（node_no: 1 → trx1, node_no: 2 → trx2）
-        $connectionName = 'trx'.$shardingNode->node_no;
+        // node_noに基づいて接続名を決定（node_no: 1 → shard1, node_no: 2 → shard2）
+        $connectionName = 'shard'.$shardingNode->node_no;
 
         // Redisにキャッシュ（TTL: 1時間、シャード割り当ては頻繁に変わらない想定）
         \Cache::put($cacheKey, $connectionName, 3600);
@@ -456,12 +456,12 @@ class ApiSession implements PlayerSessionInterface, PlayerSessionResolverInterfa
      * 静的ヘルパー: トランザクションDB接続名を取得
      * プレイヤーIDに基づいてシャーディングされたDB接続名を返す
      *
-     * @param  string  $baseConnection  ベース接続名（デフォルト: 'trx'）
-     * @return string 接続名（trx1 または trx2）
+     * @param  string  $baseConnection  ベース接続名（デフォルト: 'shard'）
+     * @return string 接続名（shard1 または shard2）
      *
      * @throws \RuntimeException プレイヤーIDが設定されていない場合、またはシャーディング情報が見つからない場合
      */
-    public static function resolveConnectionName(string $baseConnection = 'trx'): string
+    public static function resolveConnectionName(string $baseConnection = 'shard'): string
     {
         return app(self::class)->resolveConnectionNameValue();
     }

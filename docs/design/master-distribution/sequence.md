@@ -16,7 +16,7 @@
 | R | `MasterDeployRunner`（tool。build・import の順序・排他・実行記録。**名前は仮称**で、build と import を分けるか 1 つにするかは実装 PR で決める。db.md 10.4。巻き戻し・取り消し・QA 完了・掃除・`resolve-unknown` は同じロックの中で動く別の操作） |
 | G | Google スプレッドシート（build 環境だけが読む） |
 | TOL | tool DB（`tool` 接続。`tol_master_deploy_run`） |
-| SYS | sys DB（`sys` 接続。`sys_deploy*`。**ロックもここ**） |
+| SYS | sys DB（`system` 接続。`sys_deploy*`。**ロックもここ**） |
 | WK | 作業用 DB（`{APP_NAME}-{env}-master-work-{UTC の YYYYMMDDHHMMSS}-{ランダム 4 文字}`。build の間だけ。時刻が入るので、実行記録の無い dry run の異常終了でも時刻で掃除できる。db.md 4.2） |
 | MST | 版の mst DB（`{APP_NAME}-{env}-master-{deploy_key}-{HASH}`。作成後は書き換えない）。基底 DB（雛形）は `BASE` と書く |
 | ST | ストレージ（成果物。disk `master_artifact`。ローカルは `tool/public/masterdata/`。db.md 6.5.3）。上流の読み取り専用の置き場は `UP`（import だけ） |
@@ -725,11 +725,11 @@ sequenceDiagram
 | 実行記録（全 kind） | `tool` | 各更新が autocommit（トランザクションの外） | `sys` の COMMIT の**前**の書き込み失敗は中止（`failed`）。**COMMIT の後**の書き込み失敗は中止せずログに残す（残った `running` は次の実行が `aborted` に直す。**仮置き**。db.md 5.2） |
 | **実行記録の書き込み（`register_unknown`）** | `tool` | `sys` の COMMIT の成否不明のあと、`sys` を読めずに `failed`・`register_unknown` と版の DB の名前を書く。**これは COMMIT の成否が分からない状態での書き込みで、書けなければ名前が失われる**ので、書き込みの失敗はログと標準エラーにも名前を出す | DROP しない。`summary.resolved` が付くまで掃除の対象外（4.4） |
 | シート読み込み・検証・畳み・pull・I1〜I4・I6 | なし（メモリ・一時の場所。I4 は `sys` の読み取り） | - | 何も変わらない（DB を作る前） |
-| **DDL**（`CREATE DATABASE`・`CREATE TABLE LIKE`・`DROP DATABASE`） | `mst` 接続（作業用 DB・版の DB） | **トランザクションの外（暗黙コミット）**。ロールバックできない | 失敗したら、この run が作った名前だけ `DROP`（4.3）。**未登録の DB だけが対象**なので、残っても配信に影響しない |
-| 行の投入（作業用 DB・版の DB） | `mst` 接続 | 1 トランザクション（500 行ずつ。**すべての DDL の後**に開く。db.md 6.6） | `rollBack` して `load_failed`。DB ごと `DROP` |
-| 往復検査・I5 | `mst` 接続（読み取り） | - | `load_failed`・`confirmed_key_modified`・`reference_unavailable`。この run が作った DB を `DROP` |
+| **DDL**（`CREATE DATABASE`・`CREATE TABLE LIKE`・`DROP DATABASE`） | `master` 接続（作業用 DB・版の DB） | **トランザクションの外（暗黙コミット）**。ロールバックできない | 失敗したら、この run が作った名前だけ `DROP`（4.3）。**未登録の DB だけが対象**なので、残っても配信に影響しない |
+| 行の投入（作業用 DB・版の DB） | `master` 接続 | 1 トランザクション（500 行ずつ。**すべての DDL の後**に開く。db.md 6.6） | `rollBack` して `load_failed`。DB ごと `DROP` |
+| 往復検査・I5 | `master` 接続（読み取り） | - | `load_failed`・`confirmed_key_modified`・`reference_unavailable`。この run が作った DB を `DROP` |
 | 成果物の配置・`final.json` の書き込み | ストレージ | トランザクションなし。**`manifest.json` を最後に書く完成の印**。`final.json` はその後に別に書く | 未完成として無視（4.5） |
-| **`sys` の登録**（build・import・復元・巻き戻し） | `sys` | **1 トランザクション**（`DB::connection('sys')->transaction`）。`sys_deploy_master`（再利用でなければ）・`sys_deploy_master_table`・`sys_deploy_asset`・`sys_deploy` の INSERT（と、復元のときの `mst_database`・`mst_dropped_at` の更新）。**他の `sys_deploy` は無効にしない** | `rollBack`。版の DB を `DROP`（COMMIT の成否不明のときは 4.4） |
+| **`sys` の登録**（build・import・復元・巻き戻し） | `sys` | **1 トランザクション**（`DB::connection('system')->transaction`）。`sys_deploy_master`（再利用でなければ）・`sys_deploy_master_table`・`sys_deploy_asset`・`sys_deploy` の INSERT（と、復元のときの `mst_database`・`mst_dropped_at` の更新）。**他の `sys_deploy` は無効にしない** | `rollBack`。版の DB を `DROP`（COMMIT の成否不明のときは 4.4） |
 | 予約の取り消し | `sys` | `DELETE ... WHERE id かつ start_at が現在より後` の 1 文（原子的。直前の取り消しは事前に `schedule_cancel_too_soon` で拒否） | 影響行数 0 は `schedule_already_started` |
 | **参照版 A の更新**（import の I5 の復元） | `sys` | A の `sys_deploy_master` の `mst_database`・`mst_dropped_at` の更新。**登録とは別のトランザクションで、登録より前**（db.md 3.6） | 失敗したら、復元で作った DB を `DROP` して `reference_unavailable` |
 | `master:resolve-unknown` | `sys`（読み取り）・`tool`・`mst`（DDL） | **ロックの中**。既存の run の更新（autocommit）と、条件を満たすときの `DROP DATABASE IF EXISTS`（暗黙コミット） | `sys` を読めなければ拒否。条件不一致は `drop_forbidden` |

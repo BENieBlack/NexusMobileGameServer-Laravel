@@ -34,21 +34,21 @@ class MasterImportServiceTest extends TestCase
     {
         parent::setUp();
 
-        $database = DB::connection('mst')->getDatabaseName();
+        $database = DB::connection('master')->getDatabaseName();
         // api のテスト用（nexus-testing-master）を DROP しないよう、tool 専用の DB であることまで確認する
         $this->assertStringContainsString('testing', $database, 'テスト用以外の mst データベースにはテーブルを作らない');
         $this->assertStringContainsString('tool-master', $database, 'tool 専用以外の mst データベースにはテーブルを作らない');
 
         foreach (self::TABLES as $table => $columns) {
-            DB::connection('mst')->statement("DROP TABLE IF EXISTS `{$table}`");
-            DB::connection('mst')->statement("CREATE TABLE `{$table}` ({$columns})");
+            DB::connection('master')->statement("DROP TABLE IF EXISTS `{$table}`");
+            DB::connection('master')->statement("CREATE TABLE `{$table}` ({$columns})");
         }
     }
 
     protected function tearDown(): void
     {
         foreach (array_keys(self::TABLES) as $table) {
-            DB::connection('mst')->statement("DROP TABLE IF EXISTS `{$table}`");
+            DB::connection('master')->statement("DROP TABLE IF EXISTS `{$table}`");
         }
 
         parent::tearDown();
@@ -61,7 +61,7 @@ class MasterImportServiceTest extends TestCase
     {
         $service = new MasterImportService;
         $types = $service->rarityColumnsOf($table, ['id', $column]);
-        $nullable = DB::connection('mst')->select("SHOW COLUMNS FROM `{$table}` WHERE Field = ?", [$column])[0]->Null === 'YES';
+        $nullable = DB::connection('master')->select("SHOW COLUMNS FROM `{$table}` WHERE Field = ?", [$column])[0]->Null === 'YES';
 
         return $service->convertValue($column, $value, $nullable, $types[$column] ?? null);
     }

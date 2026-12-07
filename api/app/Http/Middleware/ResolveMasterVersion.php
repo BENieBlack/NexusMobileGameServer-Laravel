@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * ResolveMasterVersion
  *
- * リクエストの冒頭で「いまの版」を固定し、mst 接続の database をその版の mst DB に切り替える。
+ * リクエストの冒頭で「いまの版」を固定し、master 接続の database をその版の mst DB に切り替える。
  * 設計: docs/design/master-distribution/db.md 8.1
  *
  * - 順序は maintenance → platform → master.version → 署名・認証。mst に触れるのは認証より後なので、

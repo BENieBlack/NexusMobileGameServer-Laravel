@@ -24,13 +24,13 @@ class MstGachaSeeder extends Seeder
         _BaseMst::allowWrites();
 
         // 既存データをクリア
-        DB::connection('mst')->table('mst_gacha_step_bonus_content')->truncate();
-        DB::connection('mst')->table('mst_gacha_step_bonus')->truncate();
-        DB::connection('mst')->table('mst_gacha_step')->truncate();
-        DB::connection('mst')->table('mst_gacha_prize')->truncate();
-        DB::connection('mst')->table('mst_gacha_rarity_rate')->truncate();
-        DB::connection('mst')->table('mst_gacha_cost')->truncate();
-        DB::connection('mst')->table('mst_gacha')->truncate();
+        DB::connection('master')->table('mst_gacha_step_bonus_content')->truncate();
+        DB::connection('master')->table('mst_gacha_step_bonus')->truncate();
+        DB::connection('master')->table('mst_gacha_step')->truncate();
+        DB::connection('master')->table('mst_gacha_prize')->truncate();
+        DB::connection('master')->table('mst_gacha_rarity_rate')->truncate();
+        DB::connection('master')->table('mst_gacha_cost')->truncate();
+        DB::connection('master')->table('mst_gacha')->truncate();
 
         // 1. 通常ガチャ（10連でSSR確定）
         $this->createNormalGacha();

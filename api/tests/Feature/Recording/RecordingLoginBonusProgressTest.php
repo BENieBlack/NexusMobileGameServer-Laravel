@@ -48,15 +48,15 @@ class RecordingLoginBonusProgressTest extends RecordingTestCase
         $this->deleteInitialGrant($this->playerId);
 
         // 通常は動画用のシナリオ、VIP は全レベルに 7 日の行を持つテスト用マスター
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_vip_login_bonus')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus')->delete();
         $this->runSeeder(RecordingLoginBonusSeeder::class);
         for ($level = 0; $level <= 20; $level++) {
-            DB::connection('mst')->table('mst_vip_login_bonus')->insert([
+            DB::connection('master')->table('mst_vip_login_bonus')->insert([
                 'id' => "rec_vip_lv{$level}", 'vip_level' => $level, 'loop_days' => 7, 'is_active' => true,
             ]);
             for ($day = 1; $day <= 7; $day++) {
-                DB::connection('mst')->table('mst_vip_login_bonus_content')->insert([
+                DB::connection('master')->table('mst_vip_login_bonus_content')->insert([
                     'id' => MstVipLoginBonusContent::makeId("rec_vip_lv{$level}", $day, 'item', 'free_diamond'),
                     'mst_vip_login_bonus_id' => "rec_vip_lv{$level}", 'day' => $day,
                     'content_type' => 'item', 'content_mst_id' => 'free_diamond',
@@ -72,8 +72,8 @@ class RecordingLoginBonusProgressTest extends RecordingTestCase
         foreach (['trx_login_bonus', 'trx_vip_login_bonus', 'trx_item', 'log_action_vip_login_bonus_receive', 'log_action_login_bonus_receive'] as $table) {
             DB::connection($this->connection)->table($table)->where('sys_player_id', $this->playerId)->delete();
         }
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_vip_login_bonus')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus')->delete();
         putenv(RecordingLoginBonusProgressSeeder::ENV_PLAYER_MY_ID);
         putenv(RecordingLoginBonusProgressSeeder::ENV_SCENARIO);
         $this->refreshMstCache();
@@ -292,7 +292,7 @@ class RecordingLoginBonusProgressTest extends RecordingTestCase
         return [
             'normal' => DB::connection($this->connection)->table('trx_login_bonus')->where('sys_player_id', $this->playerId)->get()->map(fn ($r) => (array) $r)->all(),
             'vip' => DB::connection($this->connection)->table('trx_vip_login_bonus')->where('sys_player_id', $this->playerId)->get()->map(fn ($r) => (array) $r)->all(),
-            'player' => (array) DB::connection('sys')->table('sys_player')->where('id', $this->playerId)->select('last_login_at', 'vip_point')->first(),
+            'player' => (array) DB::connection('system')->table('sys_player')->where('id', $this->playerId)->select('last_login_at', 'vip_point')->first(),
         ];
     }
 }

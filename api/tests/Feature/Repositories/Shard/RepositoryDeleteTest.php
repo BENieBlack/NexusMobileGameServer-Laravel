@@ -66,7 +66,7 @@ class RepositoryDeleteTest extends TestCase
     {
         $this->useSessionPlayer($this->sysPlayerId);
 
-        DB::connection('trx1')->table('trx_equipment')->insert([
+        DB::connection('shard1')->table('trx_equipment')->insert([
             'sys_player_id' => $this->sysPlayerId,
             'mst_equipment_id' => 'equipment_deleted',
             'level' => 1,
@@ -162,13 +162,13 @@ class RepositoryDeleteTest extends TestCase
         $this->assertDatabaseMissing(
             'trx_equipment',
             ['id' => $deletedId],
-            'trx1'
+            'shard1'
         );
     }
 
     private function insertTestData(): void
     {
-        DB::connection('trx1')->table('trx_equipment')->insert([
+        DB::connection('shard1')->table('trx_equipment')->insert([
             [
                 'sys_player_id' => $this->sysPlayerId,
                 'mst_equipment_id' => 'equipment_001',

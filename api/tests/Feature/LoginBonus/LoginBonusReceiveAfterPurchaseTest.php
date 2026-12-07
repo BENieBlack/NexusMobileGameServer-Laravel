@@ -165,7 +165,7 @@ class LoginBonusReceiveAfterPurchaseTest extends TestCase
         $this->freshRequest();
 
         return $this->postJson('/api/in_app_purchase/buy', [
-            'mst_in_app_purchase_id' => (string) DB::connection('mst')->table('mst_in_app_purchase')->value('id'),
+            'mst_in_app_purchase_id' => (string) DB::connection('master')->table('mst_in_app_purchase')->value('id'),
             'platform' => 'Google',
             'billing_platform' => 'google_play',
             'receipt' => 'purchase-token-lb',
@@ -200,11 +200,11 @@ class LoginBonusReceiveAfterPurchaseTest extends TestCase
     private function createMaster(): void
     {
         for ($level = 0; $level <= 20; $level++) {
-            DB::connection('mst')->table('mst_vip_login_bonus')->insert([
+            DB::connection('master')->table('mst_vip_login_bonus')->insert([
                 'id' => "lbp_vip_lv{$level}", 'vip_level' => $level, 'loop_days' => 3, 'is_active' => true,
             ]);
             for ($day = 1; $day <= 3; $day++) {
-                DB::connection('mst')->table('mst_vip_login_bonus_content')->insert([
+                DB::connection('master')->table('mst_vip_login_bonus_content')->insert([
                     'id' => MstVipLoginBonusContent::makeId("lbp_vip_lv{$level}", $day, 'item', 'vip_item'),
                     'mst_vip_login_bonus_id' => "lbp_vip_lv{$level}", 'day' => $day,
                     'content_type' => 'item', 'content_mst_id' => 'vip_item',
@@ -214,12 +214,12 @@ class LoginBonusReceiveAfterPurchaseTest extends TestCase
         }
 
         $platformProductId = MstBillingPlatformProduct::makeId('google_play', 'diamond_lb');
-        DB::connection('mst')->table('mst_billing_platform_product')->insert([
+        DB::connection('master')->table('mst_billing_platform_product')->insert([
             'id' => $platformProductId, 'deploy_key' => self::DEPLOY_KEY, 'platform_product_id' => 'diamond_lb', 'billing_platform' => 'google_play',
             'product_type' => 'consumable', 'price_amount_micros' => 490_000_000, 'price_currency_code' => 'JPY',
             'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
         ]);
-        DB::connection('mst')->table('mst_in_app_purchase')->insert([
+        DB::connection('master')->table('mst_in_app_purchase')->insert([
             'id' => 'iap_lb_diamond', 'deploy_key' => self::DEPLOY_KEY, 'type' => 'diamond', 'paid_diamond_amount' => 500,
             'vip_point' => self::PURCHASE_VIP_POINT, 'purchase_limit_reset' => 'none',
             'app_store_product_id' => null, 'google_play_product_id' => $platformProductId,
@@ -230,7 +230,7 @@ class LoginBonusReceiveAfterPurchaseTest extends TestCase
     private function cleanUpMaster(): void
     {
         foreach (['mst_vip_login_bonus_content', 'mst_vip_login_bonus', 'mst_in_app_purchase', 'mst_billing_platform_product'] as $table) {
-            DB::connection('mst')->table($table)->delete();
+            DB::connection('master')->table($table)->delete();
         }
     }
 

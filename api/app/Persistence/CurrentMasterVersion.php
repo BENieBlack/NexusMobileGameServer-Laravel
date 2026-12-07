@@ -17,7 +17,7 @@ use Nexus\Core\Utilities\ClockUtility;
  * - 最初に current() を呼んだ時刻で版を決め、以後そのリクエストの間は同じ版を返す。
  *   途中で start_at を過ぎても切り替わらないので、レスポンスの版と CheckMasterHash が比べる版がずれない。
  * - 版は切り替え予定の一覧（SysDeployRepository::selectSchedule）からリクエスト時刻で選ぶ。
- * - applyMstConnection() が、mst 接続の database をその版の mst_database に差し替える。
+ * - applyMstConnection() が、master 接続の database をその版の mst_database に差し替える。
  *   接続名は mst のまま（モデル・Repository の $connection は変えない）。
  *
  * 常駐プロセス（Octane・ワーカー）は今は無い。入れるときは、リクエスト・ジョブの単位で
@@ -65,7 +65,7 @@ class CurrentMasterVersion
     }
 
     /**
-     * mst 接続の database を、いまの版の mst_database に差し替える
+     * master 接続の database を、いまの版の mst_database に差し替える
      *
      * 既に同じ database に向いているときは何もしない（purge すると、同じ DB を指す接続の
      * トランザクションまで捨ててしまう。テストの基底 DB の版がこれ）。
@@ -88,13 +88,13 @@ class CurrentMasterVersion
             throw SystemDataException::deploy((int) $deploy->getKey());
         }
 
-        if (config('database.connections.mst.database') === $database) {
+        if (config('database.connections.master.database') === $database) {
             return;
         }
 
-        config(['database.connections.mst.database' => $database]);
+        config(['database.connections.master.database' => $database]);
 
         // まだ接続していなければ何もしない。接続済みなら切って、次の利用で新しい database に繋ぎ直す
-        DB::purge('mst');
+        DB::purge('master');
     }
 }

@@ -39,8 +39,8 @@ class MasterDeployLockNameParityTest extends TestCase
         $apiClass = 'Nexus\\Core\\MasterDeploy\\MasterDeployLock';
 
         // 接続は実際には開かない（getDatabaseName は設定の値を返すだけ）
-        Config::set('database.connections.sys', ['driver' => 'mysql', 'host' => 'localhost', 'database' => $sysDatabase, 'prefix' => '']);
-        DB::purge('sys');
+        Config::set('database.connections.system', ['driver' => 'mysql', 'host' => 'localhost', 'database' => $sysDatabase, 'prefix' => '']);
+        DB::purge('system');
 
         $this->assertSame((new MasterDeployLock)->name(), (new $apiClass)->name());
         $this->assertLessThanOrEqual(64, strlen((new $apiClass)->name()));

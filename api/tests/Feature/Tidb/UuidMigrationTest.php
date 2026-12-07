@@ -34,10 +34,10 @@ class UuidMigrationTest extends TestCase
     {
         TidbMode::fakeForTest(false);
 
-        $this->runMigration(self::TRX_MIGRATION, 'trx1', 'up');
+        $this->runMigration(self::TRX_MIGRATION, 'shard1', 'up');
 
-        $this->assertSame('bigint unsigned', $this->columnType('trx1', 'trx_unit', 'id'));
-        $this->assertSame('auto_increment', $this->columnExtra('trx1', 'trx_unit', 'id'));
+        $this->assertSame('bigint unsigned', $this->columnType('shard1', 'trx_unit', 'id'));
+        $this->assertSame('auto_increment', $this->columnExtra('shard1', 'trx_unit', 'id'));
     }
 
     #[Test]
@@ -46,15 +46,15 @@ class UuidMigrationTest extends TestCase
         TidbMode::fakeForTest(true);
 
         try {
-            $this->runMigration(self::TRX_MIGRATION, 'trx1', 'up');
+            $this->runMigration(self::TRX_MIGRATION, 'shard1', 'up');
 
-            $this->assertSame('varchar(36)', $this->columnType('trx1', 'trx_unit', 'id'));
-            $this->assertSame('', $this->columnExtra('trx1', 'trx_unit', 'id'), 'AUTO_INCREMENTが外れている');
+            $this->assertSame('varchar(36)', $this->columnType('shard1', 'trx_unit', 'id'));
+            $this->assertSame('', $this->columnExtra('shard1', 'trx_unit', 'id'), 'AUTO_INCREMENTが外れている');
 
             // 複合主キーのテーブルは対象外
-            $this->assertSame('bigint unsigned', $this->columnType('trx1', 'trx_stamina', 'sys_player_id'));
+            $this->assertSame('bigint unsigned', $this->columnType('shard1', 'trx_stamina', 'sys_player_id'));
         } finally {
-            $this->runMigration(self::TRX_MIGRATION, 'trx1', 'down');
+            $this->runMigration(self::TRX_MIGRATION, 'shard1', 'down');
         }
     }
 
@@ -64,13 +64,13 @@ class UuidMigrationTest extends TestCase
         TidbMode::fakeForTest(true);
 
         try {
-            $this->runMigration(self::LOG_MIGRATION, 'trx1', 'up');
+            $this->runMigration(self::LOG_MIGRATION, 'shard1', 'up');
 
-            $this->assertSame('varchar(36)', $this->columnType('trx1', 'log_change_trx_unit', 'id'));
+            $this->assertSame('varchar(36)', $this->columnType('shard1', 'log_change_trx_unit', 'id'));
             // TrxDBのidを控えている列。BIGINTのままだとUUIDが壊れる
-            $this->assertSame('varchar(36)', $this->columnType('trx1', 'log_change_trx_unit', 'trx_unit_id'));
+            $this->assertSame('varchar(36)', $this->columnType('shard1', 'log_change_trx_unit', 'trx_unit_id'));
         } finally {
-            $this->runMigration(self::LOG_MIGRATION, 'trx1', 'down');
+            $this->runMigration(self::LOG_MIGRATION, 'shard1', 'down');
         }
     }
 
@@ -82,9 +82,9 @@ class UuidMigrationTest extends TestCase
         TidbMode::fakeForTest(true);
 
         try {
-            $this->runMigration(self::LOG_MIGRATION, 'trx1', 'up');
+            $this->runMigration(self::LOG_MIGRATION, 'shard1', 'up');
 
-            $remaining = DB::connection('trx1')->select(
+            $remaining = DB::connection('shard1')->select(
                 "SELECT TABLE_NAME, COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
                  WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME LIKE 'trx\\_%\\_id' AND DATA_TYPE = 'bigint'"
             );
@@ -92,10 +92,10 @@ class UuidMigrationTest extends TestCase
             $this->assertSame([], $remaining, 'BIGINTのまま残った参照列がある');
 
             // 代表例として、TrxDBのメールIDを控える列を確認する
-            $this->assertSame('varchar(36)', $this->columnType('trx1', 'log_change_trx_mailbox', 'trx_mailbox_id'));
-            $this->assertSame('varchar(36)', $this->columnType('trx1', 'log_change_trx_unit', 'trx_unit_id'));
+            $this->assertSame('varchar(36)', $this->columnType('shard1', 'log_change_trx_mailbox', 'trx_mailbox_id'));
+            $this->assertSame('varchar(36)', $this->columnType('shard1', 'log_change_trx_unit', 'trx_unit_id'));
         } finally {
-            $this->runMigration(self::LOG_MIGRATION, 'trx1', 'down');
+            $this->runMigration(self::LOG_MIGRATION, 'shard1', 'down');
         }
     }
 
@@ -104,12 +104,12 @@ class UuidMigrationTest extends TestCase
     {
         TidbMode::fakeForTest(true);
 
-        $this->runMigration(self::LOG_MIGRATION, 'trx1', 'up');
-        $this->runMigration(self::LOG_MIGRATION, 'trx1', 'down');
+        $this->runMigration(self::LOG_MIGRATION, 'shard1', 'up');
+        $this->runMigration(self::LOG_MIGRATION, 'shard1', 'down');
 
-        $this->assertSame('bigint unsigned', $this->columnType('trx1', 'log_change_trx_mailbox', 'trx_mailbox_id'));
-        $this->assertSame('YES', $this->isNullable('trx1', 'log_change_trx_mailbox', 'trx_mailbox_id'), 'NULL許容が保たれる');
-        $this->assertSame('YES', $this->isNullable('trx1', 'log_change_trx_unit', 'trx_unit_id'), 'NULL許容が保たれる');
+        $this->assertSame('bigint unsigned', $this->columnType('shard1', 'log_change_trx_mailbox', 'trx_mailbox_id'));
+        $this->assertSame('YES', $this->isNullable('shard1', 'log_change_trx_mailbox', 'trx_mailbox_id'), 'NULL許容が保たれる');
+        $this->assertSame('YES', $this->isNullable('shard1', 'log_change_trx_unit', 'trx_unit_id'), 'NULL許容が保たれる');
     }
 
     #[Test]
@@ -117,15 +117,15 @@ class UuidMigrationTest extends TestCase
     {
         TidbMode::fakeForTest(true);
 
-        $before = $this->columnComment('trx1', 'log_change_trx_unit', 'id');
+        $before = $this->columnComment('shard1', 'log_change_trx_unit', 'id');
         $this->assertNotSame('', $before, '元からコメントがある前提');
 
         try {
-            $this->runMigration(self::LOG_MIGRATION, 'trx1', 'up');
+            $this->runMigration(self::LOG_MIGRATION, 'shard1', 'up');
 
-            $this->assertSame($before, $this->columnComment('trx1', 'log_change_trx_unit', 'id'));
+            $this->assertSame($before, $this->columnComment('shard1', 'log_change_trx_unit', 'id'));
         } finally {
-            $this->runMigration(self::LOG_MIGRATION, 'trx1', 'down');
+            $this->runMigration(self::LOG_MIGRATION, 'shard1', 'down');
         }
     }
 
@@ -134,11 +134,11 @@ class UuidMigrationTest extends TestCase
     {
         TidbMode::fakeForTest(true);
 
-        $this->runMigration(self::TRX_MIGRATION, 'trx1', 'up');
-        $this->runMigration(self::TRX_MIGRATION, 'trx1', 'down');
+        $this->runMigration(self::TRX_MIGRATION, 'shard1', 'up');
+        $this->runMigration(self::TRX_MIGRATION, 'shard1', 'down');
 
-        $this->assertSame('bigint unsigned', $this->columnType('trx1', 'trx_unit', 'id'));
-        $this->assertSame('auto_increment', $this->columnExtra('trx1', 'trx_unit', 'id'));
+        $this->assertSame('bigint unsigned', $this->columnType('shard1', 'trx_unit', 'id'));
+        $this->assertSame('auto_increment', $this->columnExtra('shard1', 'trx_unit', 'id'));
     }
 
     private function runMigration(string $path, string $connection, string $method): void

@@ -21,7 +21,7 @@ use NexusChat\DataTransferObjects\ChatMessage;
  */
 class ChatMessageRepositoryAdapter implements ChatMessageRepositoryInterface
 {
-    private const CONNECTION = 'sys';
+    private const CONNECTION = 'system';
 
     private const TABLE = 'sys_chat_message';
 

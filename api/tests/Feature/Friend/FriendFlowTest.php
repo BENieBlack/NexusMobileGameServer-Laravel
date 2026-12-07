@@ -31,7 +31,7 @@ class FriendFlowTest extends TestCase
             'sender_sys_player_id' => $sender->id,
             'receiver_sys_player_id' => $receiver->id,
             'status' => SysFriendApply::STATUS_APPLIED,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -95,7 +95,7 @@ class FriendFlowTest extends TestCase
         $this->assertDatabaseHas('sys_friend_apply', [
             'id' => $apply->id,
             'status' => SysFriendApply::STATUS_ACCEPTED,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -125,7 +125,7 @@ class FriendFlowTest extends TestCase
         $this->assertDatabaseHas('sys_friend_apply', [
             'id' => $apply->id,
             'status' => SysFriendApply::STATUS_REJECTED,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -179,7 +179,7 @@ class FriendFlowTest extends TestCase
         // sys_friend_apply に is_delete カラムは無いため物理削除される
         $this->assertDatabaseMissing('sys_friend_apply', [
             'id' => $apply->id,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]

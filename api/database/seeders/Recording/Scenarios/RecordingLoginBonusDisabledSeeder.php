@@ -24,7 +24,7 @@ class RecordingLoginBonusDisabledSeeder extends RecordingScenarioSeeder
     protected function apply(): void
     {
         _BaseMst::allowWrites(function (): void {
-            DB::connection('mst')->table('mst_login_bonus')
+            DB::connection('master')->table('mst_login_bonus')
                 ->where('id', self::DAILY_LOGIN_BONUS_ID)
                 ->update(['is_active' => false, 'updated_at' => ClockUtility::nowToString()]);
         });

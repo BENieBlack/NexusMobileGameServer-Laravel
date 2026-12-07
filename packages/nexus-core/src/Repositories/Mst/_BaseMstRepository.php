@@ -40,7 +40,7 @@ abstract class _BaseMstRepository extends _BaseRepository implements _BaseMstRep
     /**
      * データベース接続名
      */
-    protected string $connection = 'mst';
+    protected string $connection = 'master';
 
     /**
      * データベースまたはメモリからデータを取得

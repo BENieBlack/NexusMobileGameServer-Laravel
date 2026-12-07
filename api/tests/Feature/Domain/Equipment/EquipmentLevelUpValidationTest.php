@@ -155,7 +155,7 @@ class EquipmentLevelUpValidationTest extends TestCase
     public function 必要な個数を持っていなければ弾かれる(): void
     {
         // level 5（累積600）から level 10（2000）まで 1400exp、100expのアイテムが14個要る
-        DB::connection('trx1')->table('trx_item')
+        DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', self::EXP_ITEM_ID)
             ->update(['free_amount' => 13]);
@@ -174,7 +174,7 @@ class EquipmentLevelUpValidationTest extends TestCase
     #[Test]
     public function ちょうどの個数なら通る(): void
     {
-        DB::connection('trx1')->table('trx_item')
+        DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', self::EXP_ITEM_ID)
             ->update(['free_amount' => 14]);
@@ -203,7 +203,7 @@ class EquipmentLevelUpValidationTest extends TestCase
     #[Test]
     public function 最大レベルの装備は次のレベルまでがnull(): void
     {
-        DB::connection('trx1')->table('trx_equipment')
+        DB::connection('shard1')->table('trx_equipment')
             ->where('id', $this->trxEquipmentId)
             ->update(['level' => 10, 'level_exp' => 2000]);
 
@@ -277,7 +277,7 @@ class EquipmentLevelUpValidationTest extends TestCase
 
     private function findEquipment(?int $trxEquipmentId = null): object
     {
-        $row = DB::connection('trx1')->table('trx_equipment')
+        $row = DB::connection('shard1')->table('trx_equipment')
             ->where('id', $trxEquipmentId ?? $this->trxEquipmentId)
             ->first();
 
@@ -288,7 +288,7 @@ class EquipmentLevelUpValidationTest extends TestCase
 
     private function findItemAmount(string $mstItemId): int
     {
-        $row = DB::connection('trx1')->table('trx_item')
+        $row = DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', $mstItemId)
             ->first();
@@ -298,15 +298,15 @@ class EquipmentLevelUpValidationTest extends TestCase
 
     private function cleanUpTestData(): void
     {
-        DB::connection('trx1')->table('trx_equipment')
+        DB::connection('shard1')->table('trx_equipment')
             ->whereIn('id', [$this->trxEquipmentId, $this->otherTrxEquipmentId])->delete();
-        DB::connection('trx1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->delete();
-        DB::connection('mst')->table('mst_equipment__l10n')->where('mst_equipment_id', 'equipment_001')->delete();
-        DB::connection('mst')->table('mst_equipment')->where('id', 'equipment_001')->delete();
-        DB::connection('mst')->table('mst_equipment_level')->where('rarity', 'SR')->delete();
-        DB::connection('mst')->table('mst_item__l10n')
+        DB::connection('shard1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->delete();
+        DB::connection('master')->table('mst_equipment__l10n')->where('mst_equipment_id', 'equipment_001')->delete();
+        DB::connection('master')->table('mst_equipment')->where('id', 'equipment_001')->delete();
+        DB::connection('master')->table('mst_equipment_level')->where('rarity', 'SR')->delete();
+        DB::connection('master')->table('mst_item__l10n')
             ->whereIn('mst_item_id', [self::EXP_ITEM_ID, self::WRONG_ITEM_ID, self::ZERO_EXP_ITEM_ID])->delete();
-        DB::connection('mst')->table('mst_item')
+        DB::connection('master')->table('mst_item')
             ->whereIn('id', [self::EXP_ITEM_ID, self::WRONG_ITEM_ID, self::ZERO_EXP_ITEM_ID])->delete();
 
         // 入れたマスターをキャッシュに残さない
@@ -317,7 +317,7 @@ class EquipmentLevelUpValidationTest extends TestCase
     {
         $this->cleanUpTestData();
 
-        DB::connection('mst')->table('mst_equipment')->insert([
+        DB::connection('master')->table('mst_equipment')->insert([
             'id' => 'equipment_001',
             'type' => 'Attack',
             'element' => 'Fire',
@@ -331,7 +331,7 @@ class EquipmentLevelUpValidationTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('mst')->table('mst_equipment__l10n')->insert([
+        DB::connection('master')->table('mst_equipment__l10n')->insert([
             'mst_equipment_id' => 'equipment_001',
             'language' => 'ja',
             'name' => 'テスト装備',
@@ -341,7 +341,7 @@ class EquipmentLevelUpValidationTest extends TestCase
         ]);
 
         $levels = [1 => 0, 2 => 100, 3 => 250, 4 => 400, 5 => 600, 6 => 800, 7 => 1050, 8 => 1300, 9 => 1600, 10 => 2000];
-        DB::connection('mst')->table('mst_equipment_level')->insert(
+        DB::connection('master')->table('mst_equipment_level')->insert(
             array_map(
                 fn (int $level, int $requiredExp) => [
                     'id' => MstEquipmentLevel::makeId('SR', $level),
@@ -356,7 +356,7 @@ class EquipmentLevelUpValidationTest extends TestCase
             )
         );
 
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             [
                 'id' => self::EXP_ITEM_ID,
                 'type' => 'EquipmentEnhancement',
@@ -384,7 +384,7 @@ class EquipmentLevelUpValidationTest extends TestCase
         ]);
 
         foreach ([self::EXP_ITEM_ID, self::WRONG_ITEM_ID, self::ZERO_EXP_ITEM_ID] as $mstItemId) {
-            DB::connection('mst')->table('mst_item__l10n')->insert([
+            DB::connection('master')->table('mst_item__l10n')->insert([
                 'mst_item_id' => $mstItemId,
                 'language' => 'ja',
                 'name' => "テストアイテム {$mstItemId}",
@@ -394,7 +394,7 @@ class EquipmentLevelUpValidationTest extends TestCase
             ]);
         }
 
-        DB::connection('trx1')->table('trx_equipment')->insert([
+        DB::connection('shard1')->table('trx_equipment')->insert([
             [
                 'id' => $this->trxEquipmentId,
                 'sys_player_id' => $this->sysPlayerId,
@@ -420,7 +420,7 @@ class EquipmentLevelUpValidationTest extends TestCase
         ]);
 
         foreach ([self::EXP_ITEM_ID, self::WRONG_ITEM_ID, self::ZERO_EXP_ITEM_ID] as $mstItemId) {
-            DB::connection('trx1')->table('trx_item')->insert([
+            DB::connection('shard1')->table('trx_item')->insert([
                 'sys_player_id' => $this->sysPlayerId,
                 'mst_item_id' => $mstItemId,
                 'free_amount' => 1000,

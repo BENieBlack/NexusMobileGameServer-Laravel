@@ -35,6 +35,6 @@ abstract class _BaseTrx extends PersistenceBaseTrx implements _BaseTrxInterface
             return null;
         }
 
-        return ApiSession::resolveConnectionName('trx');
+        return ApiSession::resolveConnectionName('shard');
     }
 }

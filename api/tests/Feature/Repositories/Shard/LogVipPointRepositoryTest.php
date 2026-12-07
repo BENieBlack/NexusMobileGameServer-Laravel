@@ -198,7 +198,7 @@ class LogVipPointRepositoryTest extends TestCase
 
     private function cleanUp(): void
     {
-        foreach (['trx1', 'trx2'] as $connection) {
+        foreach (['shard1', 'shard2'] as $connection) {
             DB::connection($connection)->table('log_action_vip_point_change')->delete();
         }
     }

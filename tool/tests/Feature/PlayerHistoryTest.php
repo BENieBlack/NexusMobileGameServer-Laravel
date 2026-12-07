@@ -16,11 +16,11 @@ class PlayerHistoryTest extends TestCase
         parent::setUp();
         Artisan::call('migrate:fresh', ['--database' => 'admin', '--path' => 'database/migrations/adm', '--force' => true]);
         $this->ensureSysPlayerTable();
-        DB::connection('sys')->table('sys_player')->updateOrInsert(
+        DB::connection('system')->table('sys_player')->updateOrInsert(
             ['my_id' => 'PLAYER01'],
             ['uuid' => 'player-uuid', 'name' => 'テストプレイヤー'],
         );
-        DB::connection('trx')->statement('CREATE TABLE IF NOT EXISTS log_change_trx_player (id BIGINT PRIMARY KEY, sys_player_id BIGINT, operation_type VARCHAR(20), created_at DATETIME NULL)');
+        DB::connection('shard1')->statement('CREATE TABLE IF NOT EXISTS log_change_trx_player (id BIGINT PRIMARY KEY, sys_player_id BIGINT, operation_type VARCHAR(20), created_at DATETIME NULL)');
         $this->actingAs(AdmAccount::updateOrCreate(
             ['email' => 'history@example.com'],
             ['name' => 'history', 'password' => Hash::make('password')],
@@ -30,7 +30,7 @@ class PlayerHistoryTest extends TestCase
     #[Test]
     public function プレイヤー履歴画面でログタブを切り替えられる(): void
     {
-        $player = DB::connection('sys')->table('sys_player')->where('my_id', 'PLAYER01')->first();
+        $player = DB::connection('system')->table('sys_player')->where('my_id', 'PLAYER01')->first();
 
         $this->get(route('player.log', ['player_id' => $player->id]))
             ->assertOk()

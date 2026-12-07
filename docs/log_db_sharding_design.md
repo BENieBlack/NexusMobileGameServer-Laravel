@@ -196,7 +196,7 @@ Docker Compose（DB_SHARD_COUNT=4の場合）:
 // PITR設定
 'pitr' => [
     'shard_count' => (int) env('DB_SHARD_COUNT', 2),
-    'active_trx_connections' => (function() {
+    'active_shard_connections' => (function() {
         $shardCount = (int) env('DB_SHARD_COUNT', 2);
         $connections = [];
         for ($i = 1; $i <= $shardCount; $i++) {

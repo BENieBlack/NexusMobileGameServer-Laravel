@@ -53,9 +53,9 @@ class GuildChannelAuthTest extends TestCase
     protected function tearDown(): void
     {
         if ($this->guildId !== null) {
-            DB::connection('sys')->table('sys_guild_member')
+            DB::connection('system')->table('sys_guild_member')
                 ->where('sys_guild_id', $this->guildId)->delete();
-            DB::connection('sys')->table('sys_guild')
+            DB::connection('system')->table('sys_guild')
                 ->where('id', $this->guildId)->delete();
         }
 
@@ -125,7 +125,7 @@ class GuildChannelAuthTest extends TestCase
     /** ギルドを作成してIDを返す */
     private function createGuild(): int
     {
-        return (int) DB::connection('sys')->table('sys_guild')->insertGetId([
+        return (int) DB::connection('system')->table('sys_guild')->insertGetId([
             'name' => 'テストギルド',
             'description' => null,
             'level' => 1,
@@ -141,7 +141,7 @@ class GuildChannelAuthTest extends TestCase
     {
         $guildId = $this->createGuild();
 
-        DB::connection('sys')->table('sys_guild_member')->insert([
+        DB::connection('system')->table('sys_guild_member')->insert([
             'sys_guild_id' => $guildId,
             'sys_player_id' => $sysPlayerId,
             'role' => 'master',

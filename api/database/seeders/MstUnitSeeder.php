@@ -21,7 +21,7 @@ class MstUnitSeeder extends Seeder
         _BaseMst::allowWrites();
 
         // 既存データをクリア
-        DB::connection('mst')->table('mst_unit')->truncate();
+        DB::connection('master')->table('mst_unit')->truncate();
 
         $units = [
             // 火属性

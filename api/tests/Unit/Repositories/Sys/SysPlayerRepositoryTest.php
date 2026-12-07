@@ -382,7 +382,7 @@ class SysPlayerRepositoryTest extends TestCase
             'uuid' => 'test-uuid-flush',
             'my_id' => 'PLYFLS01',
             'name' => 'Flush Player',
-        ], 'sys');
+        ], 'system');
     }
 
     /**
@@ -411,6 +411,6 @@ class SysPlayerRepositoryTest extends TestCase
         $this->assertDatabaseHas('sys_player', [
             'id' => $sysPlayer->id,
             'name' => 'After',
-        ], 'sys');
+        ], 'system');
     }
 }

@@ -27,7 +27,7 @@ class RecordingMaintenanceOnSeeder extends RecordingScenarioSeeder
     {
         $now = ClockUtility::now();
 
-        DB::connection('sys')->table('sys_maintenance')->updateOrInsert(
+        DB::connection('system')->table('sys_maintenance')->updateOrInsert(
             ['title' => self::MAINTENANCE_TITLE_PREFIX.' メンテナンスのお知らせ'],
             [
                 'message' => '動画撮影用のメンテナンスです。しばらくお待ちください。',

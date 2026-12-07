@@ -24,8 +24,8 @@ class MstLoginBonusSeeder extends Seeder
     {
         _BaseMst::allowWrites();
 
-        DB::connection('mst')->table('mst_login_bonus_content')->truncate();
-        DB::connection('mst')->table('mst_login_bonus')->truncate();
+        DB::connection('master')->table('mst_login_bonus_content')->truncate();
+        DB::connection('master')->table('mst_login_bonus')->truncate();
 
         $now = now();
 
@@ -48,7 +48,7 @@ class MstLoginBonusSeeder extends Seeder
 
         $bonusId = 'daily_login';
 
-        DB::connection('mst')->table('mst_login_bonus')->insert([
+        DB::connection('master')->table('mst_login_bonus')->insert([
             'id' => $bonusId,
             'type' => 'daily',
             'loop_days' => self::LOOP_DAYS,
@@ -64,7 +64,7 @@ class MstLoginBonusSeeder extends Seeder
 
         for ($day = 1; $day <= self::LOOP_DAYS; $day++) {
             foreach ($dayRewards[$day] as $i => $reward) {
-                DB::connection('mst')->table('mst_login_bonus_content')->insert([
+                DB::connection('master')->table('mst_login_bonus_content')->insert([
                     'id' => MstLoginBonusContent::makeId($bonusId, $day, $reward['content_type'], $reward['content_mst_id']),
                     'mst_login_bonus_id' => $bonusId,
                     'day' => $day,

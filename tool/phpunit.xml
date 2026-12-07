@@ -49,7 +49,7 @@
         <env name="DB_MASTER_DATABASE" value="nexus-testing-tool-master"/>
         <!--
             シャード数は .env（.env.example は 3）に左右されないよう固定する。
-            force を付けないと既存の環境変数が優先され、環境によって trx3 まで見に行く。
+            force を付けないと既存の環境変数が優先され、環境によって shard3 まで見に行く。
             api の phpunit.xml と揃える。
         -->
         <env name="DB_SHARD_COUNT" value="2" force="true"/>

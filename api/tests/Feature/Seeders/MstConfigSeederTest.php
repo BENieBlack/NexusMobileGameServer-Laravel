@@ -46,7 +46,7 @@ class MstConfigSeederTest extends TestCase
     {
         (new MstConfigSeeder)->run();
 
-        $rows = DB::connection('mst')->table('mst_config')->get()->keyBy('id');
+        $rows = DB::connection('master')->table('mst_config')->get()->keyBy('id');
 
         $this->assertCount(count(MstConfigKey::cases()), $rows);
 
@@ -69,8 +69,8 @@ class MstConfigSeederTest extends TestCase
         $first = $this->snapshot();
 
         // 運営ツールでの変更や余計な行があっても、truncate して作り直す
-        DB::connection('mst')->table('mst_config')->where('id', 'stamina_recovery_interval_seconds')->update(['value' => '999']);
-        DB::connection('mst')->table('mst_config')->insert([
+        DB::connection('master')->table('mst_config')->where('id', 'stamina_recovery_interval_seconds')->update(['value' => '999']);
+        DB::connection('master')->table('mst_config')->insert([
             'deploy_key' => 2026010101,
             'id' => 'extra_config',
             'value' => 'x',
@@ -95,13 +95,13 @@ class MstConfigSeederTest extends TestCase
     #[Test]
     public function マイグレーション後のmst_configは文字列idの主キーで_aut_o_incremen_tを持たない(): void
     {
-        $this->assertTrue(Schema::connection('mst')->hasTable('mst_config'));
+        $this->assertTrue(Schema::connection('master')->hasTable('mst_config'));
         $this->assertSame(
             ['deploy_key', 'id', 'value', 'value_type', 'description', 'created_at', 'updated_at'],
-            Schema::connection('mst')->getColumnListing('mst_config')
+            Schema::connection('master')->getColumnListing('mst_config')
         );
 
-        $columns = collect(Schema::connection('mst')->getColumns('mst_config'))->keyBy('name');
+        $columns = collect(Schema::connection('master')->getColumns('mst_config'))->keyBy('name');
 
         $this->assertStringStartsWith('varchar', $columns['id']['type']);
         $this->assertFalse($columns['id']['auto_increment']);
@@ -112,7 +112,7 @@ class MstConfigSeederTest extends TestCase
             $this->assertNotEmpty($column['comment'], "{$name} にコメントが無い");
         }
 
-        $primary = collect(Schema::connection('mst')->getIndexes('mst_config'))->firstWhere('primary', true);
+        $primary = collect(Schema::connection('master')->getIndexes('mst_config'))->firstWhere('primary', true);
         $this->assertSame(['id'], $primary['columns']);
     }
 
@@ -121,7 +121,7 @@ class MstConfigSeederTest extends TestCase
      */
     private function snapshot(): array
     {
-        return DB::connection('mst')->table('mst_config')->orderBy('id')
+        return DB::connection('master')->table('mst_config')->orderBy('id')
             ->get(['deploy_key', 'id', 'value', 'value_type', 'description'])
             ->map(fn ($row) => (array) $row)
             ->all();
@@ -129,7 +129,7 @@ class MstConfigSeederTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_config')->truncate();
+        DB::connection('master')->table('mst_config')->truncate();
         app(MstConfigRepository::class)->clearCache();
     }
 }

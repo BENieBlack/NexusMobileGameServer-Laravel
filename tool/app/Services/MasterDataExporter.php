@@ -30,7 +30,7 @@ class MasterDataExporter
      * mst の読み取りに使う接続を差し替えた複製を返す(トランザクション内の接続で読むときに使う)。
      *
      * コンストラクタ引数にしないのは、コンテナが ConnectionInterface(= 既定接続)を自動注入し、
-     * 既定で mst ではなく admin を読んでしまうため。省略時は mst 接続。
+     * 既定で mst ではなく admin を読んでしまうため。省略時は master 接続。
      */
     public function withConnection(ConnectionInterface $connection): static
     {
@@ -87,7 +87,7 @@ class MasterDataExporter
 
     private function connection(): ConnectionInterface
     {
-        return $this->connection ?? DB::connection('mst');
+        return $this->connection ?? DB::connection('master');
     }
 
     /**

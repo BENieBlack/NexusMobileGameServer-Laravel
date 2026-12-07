@@ -1,7 +1,7 @@
 # Laravel Mobile RPG Server - ライブラリ化プロジェクト進捗レポート
 
 > **⚠️ 過去の設計資料です（2026-11-03 注記）**
-> 現在のコードと食い違う箇所があります: ログ専用DBの接続（`log`）は廃止され、`log_*` は `trxN` に同居する。
+> 現在のコードと食い違う箇所があります: ログ専用DBの接続（`log`）は廃止され、`log_*` は `shardN` に同居する。
 > 現行の仕組みは [CLAUDE.md](../CLAUDE.md) と `.claude/`（[database.md](../.claude/database.md)・[architecture.md](../.claude/architecture.md)）を参照してください。
 
 
@@ -209,7 +209,7 @@ interface RequestContextInterface {
 class ShardingConnectionResolver implements ConnectionResolverInterface {
     public function resolveConnection(int $playerId): string {
         // sys_sharding_nodeテーブルを参照
-        // 'trx1' or 'trx2' を返す
+        // 'shard1' or 'shard2' を返す
     }
 }
 ```
@@ -221,9 +221,9 @@ class ShardingConnectionResolver implements ConnectionResolverInterface {
 return [
     // データベース接続名のマッピング
     'connections' => [
-        'mst' => env('DB_CONNECTION_MST', 'mst'),
-        'sys' => env('DB_CONNECTION_SYS', 'sys'),
-        'trx' => env('DB_CONNECTION_TRX', 'trx'),  // デフォルト接続名
+        'master' => env('DB_CONNECTION_MST', 'master'),
+        'system' => env('DB_CONNECTION_SYS', 'system'),
+        'shard' => env('DB_CONNECTION_TRX', 'shard1'),  // デフォルト接続名
         'log' => env('DB_CONNECTION_LOG', 'log'),
     ],
     

@@ -15,15 +15,15 @@ class SysPlayerSeeder extends Seeder
     {
         // べき等性を確保するため、既存データを削除
         // 外部キー制約を一時的に無効化してtruncate
-        DB::connection('sys')->statement('SET FOREIGN_KEY_CHECKS=0;');
-        DB::connection('sys')->table('sys_player_token')->truncate();
-        DB::connection('sys')->table('sys_player_device')->truncate();
-        DB::connection('sys')->table('sys_sharding_node_player')->truncate();
-        DB::connection('sys')->table('sys_player')->truncate();
-        DB::connection('sys')->statement('SET FOREIGN_KEY_CHECKS=1;');
+        DB::connection('system')->statement('SET FOREIGN_KEY_CHECKS=0;');
+        DB::connection('system')->table('sys_player_token')->truncate();
+        DB::connection('system')->table('sys_player_device')->truncate();
+        DB::connection('system')->table('sys_sharding_node_player')->truncate();
+        DB::connection('system')->table('sys_player')->truncate();
+        DB::connection('system')->statement('SET FOREIGN_KEY_CHECKS=1;');
 
         // シャーディングノードを取得
-        $shardingNodes = DB::connection('sys')->table('sys_sharding_node')
+        $shardingNodes = DB::connection('system')->table('sys_sharding_node')
             ->orderBy('node_no')
             ->get();
 
@@ -36,7 +36,7 @@ class SysPlayerSeeder extends Seeder
         // テストプレイヤーを10人作成
         $players = [];
         for ($i = 1; $i <= 10; $i++) {
-            $playerId = DB::connection('sys')->table('sys_player')->insertGetId([
+            $playerId = DB::connection('system')->table('sys_player')->insertGetId([
                 'uuid' => (string) Str::uuid(),
                 'my_id' => strtoupper(Str::random(8)),
                 'name' => "TestPlayer{$i}",
@@ -50,7 +50,7 @@ class SysPlayerSeeder extends Seeder
             $nodeIndex = ($i - 1) % $shardingNodes->count();
             $assignedNode = $shardingNodes[$nodeIndex];
 
-            DB::connection('sys')->table('sys_sharding_node_player')->insert([
+            DB::connection('system')->table('sys_sharding_node_player')->insert([
                 'sys_sharding_node_id' => $assignedNode->id,
                 'sys_player_id' => $playerId,
                 'created_at' => now(),
@@ -58,14 +58,14 @@ class SysPlayerSeeder extends Seeder
             ]);
 
             // ノードのプレイヤー数を更新
-            DB::connection('sys')->table('sys_sharding_node')
+            DB::connection('system')->table('sys_sharding_node')
                 ->where('id', $assignedNode->id)
                 ->increment('current_player_count');
 
             // 各プレイヤーに1〜2個のデバイスを作成
             $deviceCount = rand(1, 2);
             for ($d = 1; $d <= $deviceCount; $d++) {
-                $deviceId = DB::connection('sys')->table('sys_player_device')->insertGetId([
+                $deviceId = DB::connection('system')->table('sys_player_device')->insertGetId([
                     'sys_player_id' => $playerId,
                     'uuid' => (string) Str::uuid(),
                     'device_info' => json_encode([
@@ -80,7 +80,7 @@ class SysPlayerSeeder extends Seeder
                 ]);
 
                 // 各デバイスにリフレッシュトークンを作成（有効なもの）
-                DB::connection('sys')->table('sys_player_token')->insert([
+                DB::connection('system')->table('sys_player_token')->insert([
                     'sys_player_id' => $playerId,
                     'sys_player_device_id' => $deviceId,
                     'refresh_token_hash' => hash('sha256', Str::random(64)),
@@ -92,7 +92,7 @@ class SysPlayerSeeder extends Seeder
 
                 // 一部のデバイスには無効化されたトークンも作成
                 if (rand(0, 1) === 1) {
-                    DB::connection('sys')->table('sys_player_token')->insert([
+                    DB::connection('system')->table('sys_player_token')->insert([
                         'sys_player_id' => $playerId,
                         'sys_player_device_id' => $deviceId,
                         'refresh_token_hash' => hash('sha256', Str::random(64)),

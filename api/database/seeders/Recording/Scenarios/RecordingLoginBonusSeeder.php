@@ -41,7 +41,7 @@ class RecordingLoginBonusSeeder extends RecordingScenarioSeeder
     {
         $now = ClockUtility::nowToString();
 
-        DB::connection('mst')->table('mst_login_bonus')->updateOrInsert(
+        DB::connection('master')->table('mst_login_bonus')->updateOrInsert(
             ['id' => self::DAILY_LOGIN_BONUS_ID],
             [
                 'type' => 'daily',
@@ -74,7 +74,7 @@ class RecordingLoginBonusSeeder extends RecordingScenarioSeeder
         ];
 
         foreach ($dayRewards as $day => [$type, $mstId, $amount]) {
-            DB::connection('mst')->table('mst_login_bonus_content')->updateOrInsert(
+            DB::connection('master')->table('mst_login_bonus_content')->updateOrInsert(
                 ['id' => MstLoginBonusContent::makeId(self::DAILY_LOGIN_BONUS_ID, $day, $type, $mstId)],
                 [
                     'mst_login_bonus_id' => self::DAILY_LOGIN_BONUS_ID,

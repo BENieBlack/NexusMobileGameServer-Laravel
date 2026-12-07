@@ -20,7 +20,7 @@ class MstSchemaFingerprintParityTest extends TestCase
     protected function tearDown(): void
     {
         foreach (self::TABLES as $table) {
-            DB::connection('mst')->statement("DROP TABLE IF EXISTS `{$table}`");
+            DB::connection('master')->statement("DROP TABLE IF EXISTS `{$table}`");
         }
         parent::tearDown();
     }
@@ -33,13 +33,13 @@ class MstSchemaFingerprintParityTest extends TestCase
         require_once $path;
         $apiClass = 'Nexus\\Core\\MasterDeploy\\MstSchemaFingerprint';
 
-        $connection = DB::connection('mst');
+        $connection = DB::connection('master');
         $connection->statement('CREATE TABLE `mst_parity_a` (`deploy_key` BIGINT NOT NULL DEFAULT 2026010101, `id` VARCHAR(64) NOT NULL, `name` VARCHAR(255) NULL, `price` INT(11) NOT NULL DEFAULT 0, `rate` DECIMAL(10,2) NULL, `body` TEXT NULL, PRIMARY KEY (`id`), UNIQUE KEY `uq_name_price` (`name`, `price`), KEY `idx_price` (`price`))');
         $connection->statement('CREATE TABLE `mst_parity_b` (`id` VARCHAR(64) NOT NULL, `flag` TINYINT(1) NOT NULL DEFAULT 1, PRIMARY KEY (`id`))');
 
         $database = (string) $connection->getDatabaseName();
         $tool = new MasterVersionDatabase;
-        $api = new $apiClass('mst');
+        $api = new $apiClass('master');
 
         $definition = $tool->schemaDefinition($database);
         $this->assertContains('mst_parity_a', array_column($definition, 'name'));

@@ -33,7 +33,7 @@ class ShardAssignmentService implements ShardAssignerInterface
      * 既に割り当て済みならそのノード番号を返す（再割り当てはしない）
      *
      * @param  int  $sysPlayerId  プレイヤーID
-     * @return int ノード番号（1始まり。trx1, trx2, ... に対応）
+     * @return int ノード番号（1始まり。shard1, shard2, ... に対応）
      *
      * @throws \RuntimeException 割り当て可能なノードが無い場合
      */
@@ -69,7 +69,7 @@ class ShardAssignmentService implements ShardAssignerInterface
             return false;
         }
 
-        $node = DB::connection('sys')->table('sys_sharding_node as n')
+        $node = DB::connection('system')->table('sys_sharding_node as n')
             ->join('sys_sharding as s', 's.id', '=', 'n.sys_sharding_id')
             ->where('s.name', self::SHARDING_NAME)
             ->where('n.node_no', $nodeNo)
@@ -92,7 +92,7 @@ class ShardAssignmentService implements ShardAssignerInterface
      */
     public function findAssignedNodeNo(int $sysPlayerId): ?int
     {
-        $row = DB::connection('sys')->table('sys_sharding_node_player as p')
+        $row = DB::connection('system')->table('sys_sharding_node_player as p')
             ->join('sys_sharding_node as n', 'n.id', '=', 'p.sys_sharding_node_id')
             ->where('p.sys_player_id', $sysPlayerId)
             ->value('n.node_no');
@@ -107,7 +107,7 @@ class ShardAssignmentService implements ShardAssignerInterface
     {
         $now = ClockUtility::nowToString();
 
-        DB::connection('sys')->table('sys_sharding_node_player')->insert([
+        DB::connection('system')->table('sys_sharding_node_player')->insert([
             'sys_sharding_node_id' => $shardingNodeId,
             'sys_player_id' => $sysPlayerId,
             'assigned_at' => $now,
@@ -115,7 +115,7 @@ class ShardAssignmentService implements ShardAssignerInterface
             'updated_at' => $now,
         ]);
 
-        DB::connection('sys')->table('sys_sharding_node')
+        DB::connection('system')->table('sys_sharding_node')
             ->where('id', $shardingNodeId)
             ->increment('current_player_count');
     }
@@ -129,7 +129,7 @@ class ShardAssignmentService implements ShardAssignerInterface
      */
     private function chooseNode(int $sysPlayerId): object
     {
-        $sharding = DB::connection('sys')->table('sys_sharding')
+        $sharding = DB::connection('system')->table('sys_sharding')
             ->where('name', self::SHARDING_NAME)
             ->where('is_active', true)
             ->first();
@@ -142,7 +142,7 @@ class ShardAssignmentService implements ShardAssignerInterface
         }
 
         /** @var list<object{id: int|string, node_no: int, current_player_count: int}> $nodes */
-        $nodes = DB::connection('sys')->table('sys_sharding_node')
+        $nodes = DB::connection('system')->table('sys_sharding_node')
             ->where('sys_sharding_id', $sharding->id)
             ->where('status', 'active')
             ->where('is_writable', true)
@@ -153,10 +153,10 @@ class ShardAssignmentService implements ShardAssignerInterface
         // 接続設定が無いノードへ割り当てると、以降その行を読み書きできなくなる。
         // sys_sharding_node の行数と DB_SHARD_COUNT がずれていても安全side に倒す
         /** @var list<string> $available */
-        $available = config('database.pitr.active_trx_connections', ['trx1']);
+        $available = config('database.pitr.active_shard_connections', ['shard1']);
         $nodes = array_values(array_filter(
             $nodes,
-            fn ($node) => in_array('trx'.$node->node_no, $available, true)
+            fn ($node) => in_array('shard'.$node->node_no, $available, true)
         ));
 
         if ($nodes === []) {

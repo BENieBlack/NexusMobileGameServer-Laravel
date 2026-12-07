@@ -155,12 +155,12 @@ class CurrentMasterVersionTest extends TestCase
     {
         SysDeployFixture::insert(2026010101, '2026-05-01 00:00:00', true, 'nexus-testing-master-dropped', true);
 
-        $before = config('database.connections.mst.database');
+        $before = config('database.connections.master.database');
         try {
             app(CurrentMasterVersion::class)->applyMstConnection();
             $this->fail('掃除済みの版で例外にならなかった');
         } catch (SystemDataException) {
-            $this->assertSame($before, config('database.connections.mst.database'));
+            $this->assertSame($before, config('database.connections.master.database'));
         }
     }
 

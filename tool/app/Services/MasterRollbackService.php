@@ -44,7 +44,7 @@ class MasterRollbackService extends MasterDeployOperation
             ];
         }
 
-        $master = DB::connection('sys')->table('sys_deploy_master')->where('id', $sysDeployMasterId)->first();
+        $master = DB::connection('system')->table('sys_deploy_master')->where('id', $sysDeployMasterId)->first();
 
         return $this->runLocked('rollback', $admAccountId, $master === null ? null : (int) $master->deploy_key, function () use ($sysDeployMasterId): array {
             $this->phase('check');
@@ -127,7 +127,7 @@ class MasterRollbackService extends MasterDeployOperation
      */
     private function plan(int $sysDeployMasterId, bool $dryRun): array
     {
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $master = $sys->table('sys_deploy_master')->where('id', $sysDeployMasterId)->first();
         if ($master === null) {
             throw new MasterDeployRunException(MasterDeployRunException::ROLLBACK_TARGET_NOT_FOUND, "戻し先の版（sys_deploy_master.id={$sysDeployMasterId}）がありません。", 404);

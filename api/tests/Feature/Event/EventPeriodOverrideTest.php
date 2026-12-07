@@ -44,7 +44,7 @@ class EventPeriodOverrideTest extends TestCase
 
         $this->cleanUpMaster();
 
-        DB::connection('mst')->table('mst_event')->insert([
+        DB::connection('master')->table('mst_event')->insert([
             'id' => self::EVENT_ID,
             'start_at' => '2026-11-10 10:00:00',
             'end_at' => '2026-11-17 10:00:00',
@@ -130,11 +130,11 @@ class EventPeriodOverrideTest extends TestCase
     #[Test]
     public function 交換所と商品はイベントの開始から交換期間の終わりまでにする(): void
     {
-        DB::connection('mst')->table('mst_trade')->insert([
+        DB::connection('master')->table('mst_trade')->insert([
             ['id' => 'evtest_trade_in_event', 'start_at' => self::OLD_START, 'end_at' => self::OLD_END],
             ['id' => 'evtest_trade_standalone', 'start_at' => self::OLD_START, 'end_at' => self::OLD_END],
         ]);
-        DB::connection('mst')->table('mst_trade_product')->insert([
+        DB::connection('master')->table('mst_trade_product')->insert([
             $this->tradeProductRow('evtest_product_in_event', 'evtest_trade_in_event'),
             $this->tradeProductRow('evtest_product_standalone', 'evtest_trade_standalone'),
         ]);
@@ -162,7 +162,7 @@ class EventPeriodOverrideTest extends TestCase
     public function リワードトラックはイベントの期間で開催中かを判定する(): void
     {
         foreach (['evtest_track_in_event', 'evtest_track_standalone'] as $id) {
-            DB::connection('mst')->table('mst_reward_track')->insert([
+            DB::connection('master')->table('mst_reward_track')->insert([
                 'id' => $id, 'progress_type' => 'login_days', 'start_at' => self::OLD_START, 'end_at' => self::OLD_END,
             ]);
         }
@@ -190,7 +190,7 @@ class EventPeriodOverrideTest extends TestCase
     public function カムバックボーナスはイベントの期間で判定する(): void
     {
         foreach (['evtest_comeback_in_event', 'evtest_comeback_standalone'] as $id) {
-            DB::connection('mst')->table('mst_login_bonus')->insert($this->loginBonusRow($id, 'comeback'));
+            DB::connection('master')->table('mst_login_bonus')->insert($this->loginBonusRow($id, 'comeback'));
         }
         $this->addEventContent(EventContentType::LOGIN_BONUS, 'evtest_comeback_in_event');
         $this->refreshMstCache();
@@ -209,7 +209,7 @@ class EventPeriodOverrideTest extends TestCase
     #[Test]
     public function 通常ログインボーナスはイベントに入っているときだけ期間を見る(): void
     {
-        DB::connection('mst')->table('mst_login_bonus')->insert($this->loginBonusRow('evtest_daily_in_event', 'daily'));
+        DB::connection('master')->table('mst_login_bonus')->insert($this->loginBonusRow('evtest_daily_in_event', 'daily'));
         $this->addEventContent(EventContentType::LOGIN_BONUS, 'evtest_daily_in_event');
         $this->refreshMstCache();
 
@@ -224,7 +224,7 @@ class EventPeriodOverrideTest extends TestCase
         $this->assertNull($repository->selectLoopDaysForActiveBonus());
 
         // イベントに入っていなければ、従来どおり期間を見ない（自身の期間が終わっていても有効）
-        DB::connection('mst')->table('mst_event_content')->where('content_mst_id', 'evtest_daily_in_event')->delete();
+        DB::connection('master')->table('mst_event_content')->where('content_mst_id', 'evtest_daily_in_event')->delete();
         $this->refreshMstCache();
         app()->forgetInstance(EventPeriodResolver::class);
         $this->assertSame('evtest_daily_in_event', app(LoginBonusRepositoryInterface::class)->selectActiveDailyBonus()['id'] ?? null);
@@ -237,7 +237,7 @@ class EventPeriodOverrideTest extends TestCase
 
     private function addEventContent(string $contentType, string $contentMstId): void
     {
-        DB::connection('mst')->table('mst_event_content')->insert([
+        DB::connection('master')->table('mst_event_content')->insert([
             'id' => MstEventContent::makeId(self::EVENT_ID, $contentType, $contentMstId),
             'mst_event_id' => self::EVENT_ID,
             'content_type' => $contentType,
@@ -247,7 +247,7 @@ class EventPeriodOverrideTest extends TestCase
 
     private function insertMission(string $id): void
     {
-        DB::connection('mst')->table('mst_mission')->insert([
+        DB::connection('master')->table('mst_mission')->insert([
             'id' => $id, 'trigger_type' => 'unit_level_up', 'target_value' => 3,
             'start_at' => self::OLD_START, 'end_at' => self::OLD_END,
         ]);
@@ -278,7 +278,7 @@ class EventPeriodOverrideTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        $mst = DB::connection('mst');
+        $mst = DB::connection('master');
         $mst->table('mst_event_content')->where('mst_event_id', self::EVENT_ID)->delete();
         $mst->table('mst_event')->where('id', self::EVENT_ID)->delete();
         $mst->table('mst_mission')->where('id', 'like', 'evtest_%')->delete();

@@ -205,7 +205,7 @@ class StaminaServiceTest extends TestCase
      */
     private function useRecoveryInterval(int $seconds): void
     {
-        DB::connection('mst')->table('mst_config')->insert([
+        DB::connection('master')->table('mst_config')->insert([
             'deploy_key' => self::DEPLOY_KEY,
             'id' => MstConfigKey::StaminaRecoveryIntervalSeconds->value,
             'value' => (string) $seconds,
@@ -222,7 +222,7 @@ class StaminaServiceTest extends TestCase
 
     private function findStaminaRow(): ?object
     {
-        return DB::connection('trx1')->table('trx_stamina')
+        return DB::connection('shard1')->table('trx_stamina')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('type', StaminaConst::TYPE_NORMAL)
             ->first();
@@ -230,7 +230,7 @@ class StaminaServiceTest extends TestCase
 
     private function createLevelMaster(): void
     {
-        DB::connection('mst')->table('mst_player_level')->insert([
+        DB::connection('master')->table('mst_player_level')->insert([
             'id' => MstPlayerLevel::makeId(1),
             'deploy_key' => self::DEPLOY_KEY,
             'level' => 1,
@@ -243,7 +243,7 @@ class StaminaServiceTest extends TestCase
 
     private function createPlayer(): void
     {
-        DB::connection('sys')->table('sys_player')->insert([
+        DB::connection('system')->table('sys_player')->insert([
             'id' => $this->sysPlayerId,
             'uuid' => 'test-uuid-stamina',
             'my_id' => 'TEST0004',
@@ -262,7 +262,7 @@ class StaminaServiceTest extends TestCase
         float $recoveryRateMultiplier = 1.0,
         ?string $lastRecoveryAt = null
     ): void {
-        DB::connection('trx1')->table('trx_stamina')->insert([
+        DB::connection('shard1')->table('trx_stamina')->insert([
             'sys_player_id' => $this->sysPlayerId,
             'type' => StaminaConst::TYPE_NORMAL,
             'current_stamina' => $currentStamina,
@@ -275,11 +275,11 @@ class StaminaServiceTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_player_level')->delete();
-        DB::connection('mst')->table('mst_config')->delete();
+        DB::connection('master')->table('mst_player_level')->delete();
+        DB::connection('master')->table('mst_config')->delete();
         // 他のテストが読んだ mst_config のキャッシュ（Redis）を残さない
         app(MstConfigRepository::class)->clearCache();
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
-        DB::connection('trx1')->table('trx_stamina')->delete();
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
+        DB::connection('shard1')->table('trx_stamina')->delete();
     }
 }

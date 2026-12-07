@@ -41,7 +41,7 @@ class MasterCleanupServiceTest extends MasterVersionedTestCase
         $this->assertSame([$v[1]['mst_database'], $v[2]['mst_database'], $v[3]['mst_database']], array_column($result['dropped_list'], 'name'));
         foreach ([1, 2, 3] as $i) {
             $this->assertFalse($this->databaseExists($v[$i]['mst_database']));
-            $this->assertNotNull(DB::connection('sys')->table('sys_deploy_master')->where('id', $v[$i]['sys_deploy_master_id'])->value('mst_dropped_at'));
+            $this->assertNotNull(DB::connection('system')->table('sys_deploy_master')->where('id', $v[$i]['sys_deploy_master_id'])->value('mst_dropped_at'));
             $this->assertTrue(Storage::disk(MasterArtifactStore::DISK)->exists($v[$i]['artifact_dir'].'/manifest.json'));
         }
         foreach ([4, 5] as $i) {
@@ -82,7 +82,7 @@ class MasterCleanupServiceTest extends MasterVersionedTestCase
     {
         Config::set('master_deploy.keep_version_count', 0);
         $v = $this->buildFive();
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $v[1]['sys_deploy_master_id'])->update(['mst_database' => $this->baseDatabaseName()]);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $v[1]['sys_deploy_master_id'])->update(['mst_database' => $this->baseDatabaseName()]);
 
         $plan = $this->service()->run(['dry_run' => true]);
 
@@ -95,7 +95,7 @@ class MasterCleanupServiceTest extends MasterVersionedTestCase
     {
         Config::set('master_deploy.keep_version_count', 0);
         $v = $this->buildFive();
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $v[1]['sys_deploy_master_id'])->update(['mst_database' => 'other-env-master-1']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $v[1]['sys_deploy_master_id'])->update(['mst_database' => 'other-env-master-1']);
 
         $result = $this->service()->run(['dry_run' => false]);
 
@@ -114,12 +114,12 @@ class MasterCleanupServiceTest extends MasterVersionedTestCase
         $unknown = $this->createDatabase('orphan-unknown');
         $registered = $this->createDatabase('orphan-registered');
         $notListed = $this->createDatabase('not-listed');
-        $masterId = DB::connection('sys')->table('sys_deploy_master')->insertGetId([
+        $masterId = DB::connection('system')->table('sys_deploy_master')->insertGetId([
             'deploy_key' => 2026112299, 'hash' => str_repeat('a', 64), 'deploy_date' => '2026-11-23', 'deploy_count' => 99, 'status' => 'completed',
             'mst_database' => $registered, 'artifact_dir' => 'x', 'schema_fingerprint' => 'x', 'source_kind' => 'build',
         ]);
         // 予約済みの版として保持される（版の掃除の対象にならない）
-        DB::connection('sys')->table('sys_deploy')->insert(['deploy_key' => 2026112299, 'start_at' => '2026-11-24 00:00:00', 'sys_deploy_master_id' => $masterId, 'sys_deploy_asset_id' => 1, 'is_active' => 1]);
+        DB::connection('system')->table('sys_deploy')->insert(['deploy_key' => 2026112299, 'start_at' => '2026-11-24 00:00:00', 'sys_deploy_master_id' => $masterId, 'sys_deploy_asset_id' => 1, 'is_active' => 1]);
         $this->insertRun('failed', '2026-11-22 10:00:00', [$old, $registered], null);   // 26 時間前
         $this->insertRun('failed', '2026-11-23 06:00:00', [$recent], null);             // 6 時間前（猶予内）
         $this->insertRun('failed', '2026-11-22 10:00:00', [$unknown], 'register_unknown');
@@ -189,7 +189,7 @@ class MasterCleanupServiceTest extends MasterVersionedTestCase
         }
 
         // DROP が先・mst_dropped_at が後: 失敗した版は更新されず、再実行できる
-        $this->assertNull(DB::connection('sys')->table('sys_deploy_master')->where('id', $v[1]['sys_deploy_master_id'])->value('mst_dropped_at'));
+        $this->assertNull(DB::connection('system')->table('sys_deploy_master')->where('id', $v[1]['sys_deploy_master_id'])->value('mst_dropped_at'));
         $this->assertTrue($this->databaseExists($failName));
         $this->assertFalse($this->databaseExists($v[2]['mst_database']));
         $this->assertSame('failed', $this->lastRun()->status);

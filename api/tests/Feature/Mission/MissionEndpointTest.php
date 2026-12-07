@@ -243,7 +243,7 @@ class MissionEndpointTest extends TestCase
     {
         if ($exp > 0) {
             // アイテムを使わずに経験値だけ足したいときは、アイテムの効果量を変える
-            DB::connection('mst')->table('mst_item')->where('id', self::EXP_ITEM_ID)->update(['value' => $exp]);
+            DB::connection('master')->table('mst_item')->where('id', self::EXP_ITEM_ID)->update(['value' => $exp]);
             $this->refreshMstCache();
             $useCount = 1;
         }
@@ -311,29 +311,29 @@ class MissionEndpointTest extends TestCase
 
     private function createMaster(): void
     {
-        DB::connection('mst')->table('mst_unit')->insert([
+        DB::connection('master')->table('mst_unit')->insert([
             'id' => self::UNIT_ID, 'type' => 'attack', 'element' => 'light', 'rarity' => 'SSR',
         ]);
 
-        DB::connection('mst')->table('mst_unit_level')->insert([
+        DB::connection('master')->table('mst_unit_level')->insert([
             ['id' => MstUnitLevel::makeId('SSR', 1), 'rarity' => 'SSR', 'level' => 1, 'required_exp' => 0],
             ['id' => MstUnitLevel::makeId('SSR', 2), 'rarity' => 'SSR', 'level' => 2, 'required_exp' => 100],
             ['id' => MstUnitLevel::makeId('SSR', 3), 'rarity' => 'SSR', 'level' => 3, 'required_exp' => 250],
             ['id' => MstUnitLevel::makeId('SSR', 4), 'rarity' => 'SSR', 'level' => 4, 'required_exp' => 1000],
         ]);
 
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             ['id' => self::EXP_ITEM_ID, 'type' => 'material', 'effect' => 'unit_exp', 'value' => 100],
             ['id' => self::REWARD_ITEM_ID, 'type' => 'material', 'effect' => 'none', 'value' => 0],
         ]);
 
-        DB::connection('mst')->table('mst_tag')->insert([
+        DB::connection('master')->table('mst_tag')->insert([
             ['id' => 'tag_series_v_gundam', 'tag_category' => 'series', 'sort_order' => 1],
             ['id' => 'tag_series_wing', 'tag_category' => 'series', 'sort_order' => 2],
             ['id' => 'tag_type_gundam', 'tag_category' => 'chara_type', 'sort_order' => 3],
         ]);
 
-        DB::connection('mst')->table('mst_tag_content')->insert([
+        DB::connection('master')->table('mst_tag_content')->insert([
             ['id' => MstTagContent::makeId('tag_series_v_gundam', 'unit', self::UNIT_ID), 'mst_tag_id' => 'tag_series_v_gundam', 'content_type' => 'unit', 'content_mst_id' => self::UNIT_ID],
             ['id' => MstTagContent::makeId('tag_type_gundam', 'unit', self::UNIT_ID), 'mst_tag_id' => 'tag_type_gundam', 'content_type' => 'unit', 'content_mst_id' => self::UNIT_ID],
         ]);
@@ -347,7 +347,7 @@ class MissionEndpointTest extends TestCase
             'end_at' => $endAt,
             'sort_order' => $sortOrder,
         ];
-        DB::connection('mst')->table('mst_mission')->insert([
+        DB::connection('master')->table('mst_mission')->insert([
             $mission('mission_v_gundam_lv', 'tag_series_v_gundam', 2, 1),
             $mission('mission_gundam_type_lv', 'tag_type_gundam', 5, 2),
             $mission('mission_wing_lv', 'tag_series_wing', 1, 3),
@@ -355,7 +355,7 @@ class MissionEndpointTest extends TestCase
             $mission('mission_ended', 'tag_series_v_gundam', 1, 5, '2026-10-14 23:59:59'),
         ]);
 
-        DB::connection('mst')->table('mst_mission_content')->insert([
+        DB::connection('master')->table('mst_mission_content')->insert([
             'id' => MstMissionContent::makeId('mission_v_gundam_lv', 'item', self::REWARD_ITEM_ID),
             'mst_mission_id' => 'mission_v_gundam_lv',
             'content_type' => 'item',
@@ -367,13 +367,13 @@ class MissionEndpointTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_mission_content')->whereIn('mst_mission_id', self::MISSION_IDS)->delete();
-        DB::connection('mst')->table('mst_mission')->whereIn('id', self::MISSION_IDS)->delete();
-        DB::connection('mst')->table('mst_tag_content')->where('content_mst_id', self::UNIT_ID)->delete();
-        DB::connection('mst')->table('mst_tag')
+        DB::connection('master')->table('mst_mission_content')->whereIn('mst_mission_id', self::MISSION_IDS)->delete();
+        DB::connection('master')->table('mst_mission')->whereIn('id', self::MISSION_IDS)->delete();
+        DB::connection('master')->table('mst_tag_content')->where('content_mst_id', self::UNIT_ID)->delete();
+        DB::connection('master')->table('mst_tag')
             ->whereIn('id', ['tag_series_v_gundam', 'tag_series_wing', 'tag_type_gundam'])->delete();
-        DB::connection('mst')->table('mst_item')->whereIn('id', [self::EXP_ITEM_ID, self::REWARD_ITEM_ID])->delete();
-        DB::connection('mst')->table('mst_unit_level')->where('rarity', 'SSR')->delete();
-        DB::connection('mst')->table('mst_unit')->where('id', self::UNIT_ID)->delete();
+        DB::connection('master')->table('mst_item')->whereIn('id', [self::EXP_ITEM_ID, self::REWARD_ITEM_ID])->delete();
+        DB::connection('master')->table('mst_unit_level')->where('rarity', 'SSR')->delete();
+        DB::connection('master')->table('mst_unit')->where('id', self::UNIT_ID)->delete();
     }
 }

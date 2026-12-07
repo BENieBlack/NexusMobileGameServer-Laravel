@@ -311,7 +311,7 @@ class TrxEquipmentRepositoryTest extends TestCase
 
         $this->assertDatabaseHas('trx_equipment', [
             'id' => $trxEquipment->id,
-        ], 'trx1');
+        ], 'shard1');
     }
 
     /**
@@ -338,7 +338,7 @@ class TrxEquipmentRepositoryTest extends TestCase
             'mst_equipment_id' => 'equipment_flush_001',
             'grade' => 2,
             'level' => 3,
-        ], 'trx1');
+        ], 'shard1');
     }
 
     /**
@@ -366,6 +366,6 @@ class TrxEquipmentRepositoryTest extends TestCase
         $this->assertDatabaseHas('trx_equipment', [
             'id' => $trxEquipment->id,
             'level' => 10,
-        ], 'trx1');
+        ], 'shard1');
     }
 }

@@ -13,7 +13,7 @@ use Nexus\Core\Models\_BaseModel;
 abstract class _BaseTrx extends _BaseModel implements _BaseTrxInterface
 {
     /**
-     * データベース接続名（trx1, trx2など）
+     * データベース接続名（shard1, shard2など）
      *
      * 既定はnull。プレイヤーの割り当てシャードから解決するため、
      * ここで固定してしまうと全プレイヤーが同じシャードを向いてしまう。
@@ -26,7 +26,7 @@ abstract class _BaseTrx extends _BaseModel implements _BaseTrxInterface
     /**
      * 既定のデータベース接続名（シャードを解決できない場合の退避先）
      */
-    protected string $fallbackConnection = 'trx1';
+    protected string $fallbackConnection = 'shard1';
 
     /**
      * 使用するデータベース接続名を返す

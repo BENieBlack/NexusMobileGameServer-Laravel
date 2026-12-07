@@ -66,7 +66,7 @@
              テストの結果がローカルとCIで変わる。ここで固定し、
              別の境界での挙動はテスト側で setDayStartTime() して確かめる -->
         <env name="DAY_START_TIME" value="00:00:00"/>
-        <env name="DB_CONNECTION" value="mst"/>
+        <env name="DB_CONNECTION" value="master"/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
@@ -104,7 +104,7 @@
         <env name="DB_MASTER_PASSWORD" value="root"/>
 
         <!-- Shard DB Testing（trx_* と log_* が同じDBに入る）。
-             config/database.php は trx{N} の接続を DB_SHARD{N}_* から読む -->
+             config/database.php は shard{N} の接続を DB_SHARD{N}_* から読む -->
 
         <!-- Shard DB Testing - Node 1 -->
         <env name="DB_SHARD1_HOST" value="db-shard1"/>

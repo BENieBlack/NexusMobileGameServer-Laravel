@@ -67,7 +67,7 @@ class MasterVersionDatabase
     /** tool の `mst` 接続が指す DB（基底 DB） */
     public function baseDatabase(): string
     {
-        return (string) config('database.connections.mst.database');
+        return (string) config('database.connections.master.database');
     }
 
     /** 自環境の版の DB・作業用 DB の接頭辞（末尾のハイフンを含む） */
@@ -106,7 +106,7 @@ class MasterVersionDatabase
         if ($this->baseDatabase() !== $this->expectedBaseDatabase()) {
             throw new MasterDeployRunException(
                 MasterDeployRunException::BASE_DATABASE_MISMATCH,
-                "tool の mst 接続の database（{$this->baseDatabase()}）が {APP_NAME}-{APP_ENV}-master（{$this->expectedBaseDatabase()}）と一致しません。api と tool の APP_NAME・APP_ENV・DB_MASTER_DATABASE を揃えてください。",
+                "tool の master 接続の database（{$this->baseDatabase()}）が {APP_NAME}-{APP_ENV}-master（{$this->expectedBaseDatabase()}）と一致しません。api と tool の APP_NAME・APP_ENV・DB_MASTER_DATABASE を揃えてください。",
                 500,
             );
         }
@@ -116,13 +116,13 @@ class MasterVersionDatabase
 
     public function connection(): ConnectionInterface
     {
-        return DB::connection('mst');
+        return DB::connection('master');
     }
 
     /** 行データの読み取り専用の接続（STRINGIFY_FETCHES・EMULATE_PREPARES。値は MySQL が返す表記のままの文字列になる） */
     public function readConnection(): ConnectionInterface
     {
-        $config = (array) config('database.connections.mst');
+        $config = (array) config('database.connections.master');
         $options = (array) ($config['options'] ?? []);
         $options[PDO::ATTR_STRINGIFY_FETCHES] = true;
         $options[PDO::ATTR_EMULATE_PREPARES] = true;

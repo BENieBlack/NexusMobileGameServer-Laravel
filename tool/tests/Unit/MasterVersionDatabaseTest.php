@@ -21,7 +21,7 @@ class MasterVersionDatabaseTest extends TestCase
         parent::setUp();
         Config::set('app.name', 'nexus');
         Config::set('app.env', 'qa');
-        Config::set('database.connections.mst.database', 'nexus-qa-master');
+        Config::set('database.connections.master.database', 'nexus-qa-master');
     }
 
     #[Test]

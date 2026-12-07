@@ -11,7 +11,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 追加するテーブル | `sys_information`（sys DB・接続 `sys`）1 つだけ。mst・trx・log のテーブルは足さない |
+| 追加するテーブル | `sys_information`（sys DB・接続 `system`）1 つだけ。mst・trx・log のテーブルは足さない |
 | 名前 | `sys_information`（N1 の仮名のまま確定）。`sys_agreement` は流用しない（列の意味が違う。overview 4.1 節） |
 | カラム | `id`・`title`・`category`・`url`・`display_order`・`start_at`・`end_at`（null = 無期限）・`created_at`・`updated_at`（2 節） |
 | category | 列は `varchar(32)`・NOT NULL。値は PHP の enum `App\Domain\Information\Constants\InformationCategory`（`important` / `event` / `maintenance` / `bug`）。**DB の ENUM 型は使わない**（sys の規約。3 節） |
@@ -158,7 +158,7 @@ SELECT * FROM sys_information
 
 ## 7. シャード方針・排他
 
-- `sys_information` は sys DB（接続 `sys`。`_BaseSys` が固定。`.claude/database.md` 1 節）に置く。全員共通で、プレイヤーのシャード（`trxN`）には何も書かない・読まない。`ApiSession` のシャード解決（`sys_player_id`）は要らない。
+- `sys_information` は sys DB（接続 `system`。`_BaseSys` が固定。`.claude/database.md` 1 節）に置く。全員共通で、プレイヤーのシャード（`shardN`）には何も書かない・読まない。`ApiSession` のシャード解決（`sys_player_id`）は要らない。
 - シャードをまたぐ処理は無い。
 - **書き込みは API に無い**ので、行ロックも `executeWithTransaction()` による書き込みも要らない。運営が行を足す・直す操作は DB へ直接行う（トランザクション・排他の設計は対象外）。
 - 同じプレイヤーのリクエストの直列化（`player.lock`）は、読み取りの `list`・login にも掛かる（api.md 2 節。N11）。
@@ -184,7 +184,7 @@ SELECT * FROM sys_information
 | 項目 | 内容 |
 | --- | --- |
 | 置き場所 | `api/database/migrations/sys/2026_01_01_000001_create_information_tables.php`（新規ファイル。ファイル名は `.claude/database.md` 3 節の `create_{機能}_tables.php` に合わせる。S3 で作る） |
-| 流し方 | 既存の `make migrate`（`sys` グループ。`--database sys` で流す）。**接続名はマイグレーションに書かない**（規約。`Schema::create('sys_information', …)`）。`AppServiceProvider` が `database_path('migrations/sys')` を読み込んでいる（`api/app/Providers/AppServiceProvider.php`。読んだ）ので、パスの登録は要らない |
+| 流し方 | 既存の `make migrate`（`sys` グループ。`--database system` で流す）。**接続名はマイグレーションに書かない**（規約。`Schema::create('sys_information', …)`）。`AppServiceProvider` が `database_path('migrations/sys')` を読み込んでいる（`api/app/Providers/AppServiceProvider.php`。読んだ）ので、パスの登録は要らない |
 | 既存ファイルへの変更 | しない（新規ファイルを足すだけ）。`.claude/database.md` 3 節の「既存ファイルを書き換えてよい期間」は、既存の `create_*_tables.php` を直す話で、**新しいテーブルは新しいファイルで足す**ので、凍結前後どちらでも同じ手順 |
 | `down()` | `Schema::dropIfExists('sys_information')` |
 | データ移行 | なし（新しいテーブル。空で始まる） |

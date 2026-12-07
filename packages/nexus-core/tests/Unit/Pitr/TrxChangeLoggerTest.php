@@ -41,7 +41,7 @@ class TrxChangeLoggerTest extends TestCase
         $dto1 = new ChangeLog(
             uniqueRequestId: 'req-001',
             sysPlayerId: 1,
-            shardConnection: 'trx1',
+            shardConnection: 'shard1',
             tableName: 'trx_player',
             operation: 'INSERT',
             beforeData: null,
@@ -54,7 +54,7 @@ class TrxChangeLoggerTest extends TestCase
         $dto2 = new ChangeLog(
             uniqueRequestId: 'req-002',
             sysPlayerId: 2,
-            shardConnection: 'trx1',
+            shardConnection: 'shard1',
             tableName: 'trx_player',
             operation: 'UPDATE',
             beforeData: ['name' => 'Bob'],
@@ -69,7 +69,7 @@ class TrxChangeLoggerTest extends TestCase
         $tableMock = Mockery::mock();
 
         DB::shouldReceive('connection')
-            ->with('trx1')
+            ->with('shard1')
             ->once()
             ->andReturn($connectionMock);
 
@@ -87,7 +87,7 @@ class TrxChangeLoggerTest extends TestCase
                 // Verify first record
                 $this->assertEquals('req-001', $records[0]['unique_request_id']);
                 $this->assertEquals(1, $records[0]['sys_player_id']);
-                $this->assertEquals('trx1', $records[0]['shard_connection']);
+                $this->assertEquals('shard1', $records[0]['shard_connection']);
                 $this->assertEquals('trx_player', $records[0]['table_name']);
                 $this->assertEquals('INSERT', $records[0]['operation']);
                 $this->assertNull($records[0]['before_data']);
@@ -112,7 +112,7 @@ class TrxChangeLoggerTest extends TestCase
         $dto1 = new ChangeLog(
             uniqueRequestId: 'req-001',
             sysPlayerId: 1,
-            shardConnection: 'trx1',
+            shardConnection: 'shard1',
             tableName: 'trx_player',
             operation: 'INSERT',
             beforeData: null,
@@ -125,7 +125,7 @@ class TrxChangeLoggerTest extends TestCase
         $dto2 = new ChangeLog(
             uniqueRequestId: 'req-002',
             sysPlayerId: 2,
-            shardConnection: 'trx2', // Different shard
+            shardConnection: 'shard2', // Different shard
             tableName: 'trx_player',
             operation: 'INSERT',
             beforeData: null,
@@ -135,12 +135,12 @@ class TrxChangeLoggerTest extends TestCase
             apiEndpoint: '/api/test'
         );
 
-        // Mock DB connections for trx1
+        // Mock DB connections for shard1
         $connectionMock1 = Mockery::mock();
         $tableMock1 = Mockery::mock();
 
         DB::shouldReceive('connection')
-            ->with('trx1')
+            ->with('shard1')
             ->once()
             ->andReturn($connectionMock1);
 
@@ -153,17 +153,17 @@ class TrxChangeLoggerTest extends TestCase
             ->once()
             ->with(Mockery::on(function ($records) {
                 $this->assertCount(1, $records);
-                $this->assertEquals('trx1', $records[0]['shard_connection']);
+                $this->assertEquals('shard1', $records[0]['shard_connection']);
 
                 return true;
             }));
 
-        // Mock DB connections for trx2
+        // Mock DB connections for shard2
         $connectionMock2 = Mockery::mock();
         $tableMock2 = Mockery::mock();
 
         DB::shouldReceive('connection')
-            ->with('trx2')
+            ->with('shard2')
             ->once()
             ->andReturn($connectionMock2);
 
@@ -176,7 +176,7 @@ class TrxChangeLoggerTest extends TestCase
             ->once()
             ->with(Mockery::on(function ($records) {
                 $this->assertCount(1, $records);
-                $this->assertEquals('trx2', $records[0]['shard_connection']);
+                $this->assertEquals('shard2', $records[0]['shard_connection']);
 
                 return true;
             }));
@@ -193,7 +193,7 @@ class TrxChangeLoggerTest extends TestCase
         $dto = new ChangeLog(
             uniqueRequestId: 'req-001',
             sysPlayerId: 1,
-            shardConnection: 'trx1',
+            shardConnection: 'shard1',
             tableName: 'trx_player',
             operation: 'DELETE',
             beforeData: ['id' => 1, 'name' => 'Alice'],
@@ -208,7 +208,7 @@ class TrxChangeLoggerTest extends TestCase
         $tableMock = Mockery::mock();
 
         DB::shouldReceive('connection')
-            ->with('trx1')
+            ->with('shard1')
             ->once()
             ->andReturn($connectionMock);
 
@@ -240,7 +240,7 @@ class TrxChangeLoggerTest extends TestCase
         $dto = new ChangeLog(
             uniqueRequestId: 'req-001',
             sysPlayerId: 1,
-            shardConnection: 'trx1',
+            shardConnection: 'shard1',
             tableName: 'trx_player',
             operation: 'INSERT',
             beforeData: null,
@@ -256,7 +256,7 @@ class TrxChangeLoggerTest extends TestCase
         $tableMock = Mockery::mock();
 
         DB::shouldReceive('connection')
-            ->with('trx1')
+            ->with('shard1')
             ->once()
             ->andReturn($connectionMock);
 

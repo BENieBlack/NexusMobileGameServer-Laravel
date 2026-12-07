@@ -76,7 +76,7 @@ return [
             ]) : [],
         ],
 
-        'trx' => [
+        'shard1' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),
             'host' => env('DB_SHARD1_HOST', 'db-shard1'),
@@ -96,7 +96,7 @@ return [
             ]) : [],
         ],
 
-        'trx2' => [
+        'shard2' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),
             'host' => env('DB_SHARD2_HOST', 'db-shard2'),
@@ -116,7 +116,7 @@ return [
             ]) : [],
         ],
 
-        'trx3' => [
+        'shard3' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),
             'host' => env('DB_SHARD3_HOST', 'db-shard3'),
@@ -136,7 +136,7 @@ return [
             ]) : [],
         ],
 
-        'mst' => [
+        'master' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),
             'host' => env('DB_MASTER_HOST', 'db-master'),
@@ -156,7 +156,7 @@ return [
             ]) : [],
         ],
 
-        'sys' => [
+        'system' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),
             'host' => env('DB_SYSTEM_HOST', 'db-system'),

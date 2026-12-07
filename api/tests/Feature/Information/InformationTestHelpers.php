@@ -24,7 +24,7 @@ trait InformationTestHelpers
         ?string $endAt = null,
         string $url = '/information/rec-sample-information-1.html',
     ): int {
-        return (int) DB::connection('sys')->table('sys_information')->insertGetId([
+        return (int) DB::connection('system')->table('sys_information')->insertGetId([
             'title' => $title,
             'category' => $category instanceof InformationCategory ? $category->value : $category,
             'url' => $url,
@@ -37,7 +37,7 @@ trait InformationTestHelpers
     /** テーブルを空にする（テスト用 DB に他の行が残っていても、期待が崩れないように） */
     private function clearInformation(): void
     {
-        DB::connection('sys')->table('sys_information')->delete();
+        DB::connection('system')->table('sys_information')->delete();
     }
 
     /**

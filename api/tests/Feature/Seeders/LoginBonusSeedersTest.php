@@ -58,14 +58,14 @@ class LoginBonusSeedersTest extends TestCase
         $this->seed(MstLoginBonusSeeder::class);
 
         // 期待: 1 日目は content_quantity=100・amount=1、DTO の配布量は 100（積の 10000 ではない）
-        $day1 = (array) DB::connection('mst')->table('mst_login_bonus_content')
+        $day1 = (array) DB::connection('master')->table('mst_login_bonus_content')
             ->where('mst_login_bonus_id', 'daily_login')->where('day', 1)->first();
         $this->assertSame(100, (int) $day1['content_quantity']);
         $this->assertSame(1, (int) $day1['amount']);
         $this->assertSame(100, $this->toDto($day1)->getTotalQuantity());
 
         // 全日の amount が 1 で、配布量が content_quantity と一致する
-        $this->assertSame(0, DB::connection('mst')->table('mst_login_bonus_content')->where('amount', '!=', 1)->count());
+        $this->assertSame(0, DB::connection('master')->table('mst_login_bonus_content')->where('amount', '!=', 1)->count());
     }
 
     #[Test]
@@ -90,7 +90,7 @@ class LoginBonusSeedersTest extends TestCase
             $this->assertSame(1, (int) $rows[5]['content_quantity']);
 
             // 旧種別は残らない
-            $this->assertSame(0, DB::connection('mst')->table('mst_login_bonus_content')
+            $this->assertSame(0, DB::connection('master')->table('mst_login_bonus_content')
                 ->whereIn('content_type', ['diamond', 'stamina'])->count());
         }
     }
@@ -134,7 +134,7 @@ class LoginBonusSeedersTest extends TestCase
      */
     private function contentRows(): array
     {
-        return DB::connection('mst')->table('mst_login_bonus_content')
+        return DB::connection('master')->table('mst_login_bonus_content')
             ->orderBy('day')
             ->get(['day', 'content_type', 'content_mst_id', 'content_quantity', 'amount'])
             ->map(fn ($row): array => (array) $row)
@@ -158,12 +158,12 @@ class LoginBonusSeedersTest extends TestCase
 
     private function rowCount(string $table): int
     {
-        return DB::connection('mst')->table($table)->count();
+        return DB::connection('master')->table($table)->count();
     }
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_login_bonus')->delete();
+        DB::connection('master')->table('mst_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_login_bonus')->delete();
     }
 }

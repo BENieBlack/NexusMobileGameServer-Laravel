@@ -32,7 +32,7 @@ class RecordingInformationTest extends RecordingTestCase
 
     private function countMarked(): int
     {
-        return DB::connection('sys')->table('sys_information')->where('title', 'like', '[REC]%')->count();
+        return DB::connection('system')->table('sys_information')->where('title', 'like', '[REC]%')->count();
     }
 
     /**
@@ -52,9 +52,9 @@ class RecordingInformationTest extends RecordingTestCase
     public function 二回流しても18行のままでidは変わらない(): void
     {
         $this->runSeeder(RecordingInformationSeeder::class);
-        $first = DB::connection('sys')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
+        $first = DB::connection('system')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
         $this->runSeeder(RecordingInformationSeeder::class);
-        $second = DB::connection('sys')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
+        $second = DB::connection('system')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
 
         $this->assertCount(18, $first);
         $this->assertSame($first, $second);
@@ -106,7 +106,7 @@ class RecordingInformationTest extends RecordingTestCase
     {
         $this->runSeeder(RecordingInformationSeeder::class);
 
-        $rows = DB::connection('sys')->table('sys_information')->where('title', 'like', '[REC]%')->get();
+        $rows = DB::connection('system')->table('sys_information')->where('title', 'like', '[REC]%')->get();
 
         $this->assertEqualsCanonicalizing(
             ['important', 'event', 'maintenance', 'bug'],
@@ -125,7 +125,7 @@ class RecordingInformationTest extends RecordingTestCase
     {
         $this->runSeeder(RecordingInformationSeeder::class);
 
-        $urls = DB::connection('sys')->table('sys_information')->where('title', 'like', '[REC]%')->pluck('url');
+        $urls = DB::connection('system')->table('sys_information')->where('title', 'like', '[REC]%')->pluck('url');
 
         foreach ($urls as $url) {
             if (preg_match('#^https?://#', (string) $url) === 1) {
@@ -155,7 +155,7 @@ class RecordingInformationTest extends RecordingTestCase
         $this->runSeeder(RecordingResetSeeder::class);
 
         $this->assertSame(0, $this->countMarked());
-        $this->assertSame(1, DB::connection('sys')->table('sys_information')->where('id', $other)->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_information')->where('id', $other)->count());
     }
 
     #[Test]
@@ -166,11 +166,11 @@ class RecordingInformationTest extends RecordingTestCase
         $this->assertNotContains(RecordingInformationAddSeeder::TITLE, $before);
 
         $this->runSeeder(RecordingInformationAddSeeder::class);
-        $id = DB::connection('sys')->table('sys_information')->where('title', RecordingInformationAddSeeder::TITLE)->value('id');
+        $id = DB::connection('system')->table('sys_information')->where('title', RecordingInformationAddSeeder::TITLE)->value('id');
         $this->runSeeder(RecordingInformationAddSeeder::class);
 
         $this->assertSame(19, $this->countMarked());
-        $this->assertSame($id, DB::connection('sys')->table('sys_information')->where('title', RecordingInformationAddSeeder::TITLE)->value('id'));
+        $this->assertSame($id, DB::connection('system')->table('sys_information')->where('title', RecordingInformationAddSeeder::TITLE)->value('id'));
         // 先頭に出る（display_order 200）。他の 14 件は変わらない
         $after = $this->publishedTitles();
         $this->assertSame(RecordingInformationAddSeeder::TITLE, $after[0]);
@@ -213,13 +213,13 @@ class RecordingInformationTest extends RecordingTestCase
     public function サンプルは4カテゴリが1件ずつ公開され_二回流しても4行でリセットで消える(): void
     {
         $this->runSeeder(RecordingInformationSampleSeeder::class);
-        $first = DB::connection('sys')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
+        $first = DB::connection('system')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
         $this->runSeeder(RecordingInformationSampleSeeder::class);
-        $second = DB::connection('sys')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
+        $second = DB::connection('system')->table('sys_information')->orderBy('id')->pluck('title', 'id')->all();
 
         $this->assertCount(4, $first);
         $this->assertSame($first, $second);
-        $categories = DB::connection('sys')->table('sys_information')->pluck('category')->sort()->values()->all();
+        $categories = DB::connection('system')->table('sys_information')->pluck('category')->sort()->values()->all();
         $this->assertSame(['bug', 'event', 'important', 'maintenance'], $categories);
         foreach (RecordingInformationSampleSeeder::rows() as $row) {
             $this->assertFileExists(public_path($row['url']));
@@ -228,6 +228,6 @@ class RecordingInformationTest extends RecordingTestCase
         $this->assertNotContains(RecordingInformationSampleSeeder::class, RecordingSeeder::defaultScenarios());
 
         $this->runSeeder(RecordingResetSeeder::class);
-        $this->assertSame(0, DB::connection('sys')->table('sys_information')->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_information')->count());
     }
 }

@@ -251,7 +251,7 @@ class InAppPurchasePassServiceTest extends TestCase
      */
     private function findEffects(): Collection
     {
-        return DB::connection('trx1')->table('trx_in_app_purchase_effect')
+        return DB::connection('shard1')->table('trx_in_app_purchase_effect')
             ->where('sys_player_id', $this->sysPlayerId)
             ->orderBy('id')
             ->get();
@@ -259,7 +259,7 @@ class InAppPurchasePassServiceTest extends TestCase
 
     private function findEffect(int $id): object
     {
-        $row = DB::connection('trx1')->table('trx_in_app_purchase_effect')->where('id', $id)->first();
+        $row = DB::connection('shard1')->table('trx_in_app_purchase_effect')->where('id', $id)->first();
 
         $this->assertNotNull($row);
 
@@ -273,7 +273,7 @@ class InAppPurchasePassServiceTest extends TestCase
         bool $isActive = true,
         string $mstInAppPurchaseId = 'iap_test_1',
     ): int {
-        return DB::connection('trx1')->table('trx_in_app_purchase_effect')->insertGetId([
+        return DB::connection('shard1')->table('trx_in_app_purchase_effect')->insertGetId([
             'sys_player_id' => $this->sysPlayerId,
             'mst_in_app_purchase_id' => $mstInAppPurchaseId,
             'effect_type' => $effectType,
@@ -289,7 +289,7 @@ class InAppPurchasePassServiceTest extends TestCase
     private function createPassProduct(?int $effectDurationDays = 30, bool $withEffect = true): MstInAppPurchase
     {
         $id = 'iap_test_pass';
-        DB::connection('mst')->table('mst_in_app_purchase')->insert([
+        DB::connection('master')->table('mst_in_app_purchase')->insert([
             'id' => $id,
             'deploy_key' => self::DEPLOY_KEY,
             'type' => 'pass',
@@ -304,7 +304,7 @@ class InAppPurchasePassServiceTest extends TestCase
         ]);
 
         if ($withEffect) {
-            DB::connection('mst')->table('mst_in_app_purchase_effect')->insert([
+            DB::connection('master')->table('mst_in_app_purchase_effect')->insert([
                 'deploy_key' => self::DEPLOY_KEY,
                 'id' => MstInAppPurchaseEffect::makeId($id, 'exp_boost'),
                 'mst_in_app_purchase_id' => $id,
@@ -315,14 +315,14 @@ class InAppPurchasePassServiceTest extends TestCase
             ]);
         }
 
-        return MstInAppPurchase::on('mst')->findOrFail($id);
+        return MstInAppPurchase::on('master')->findOrFail($id);
     }
 
     private function cleanUp(): void
     {
-        DB::connection('trx1')->table('trx_in_app_purchase_effect')->delete();
-        DB::connection('mst')->table('mst_in_app_purchase_effect')->delete();
-        DB::connection('mst')->table('mst_in_app_purchase')->delete();
+        DB::connection('shard1')->table('trx_in_app_purchase_effect')->delete();
+        DB::connection('master')->table('mst_in_app_purchase_effect')->delete();
+        DB::connection('master')->table('mst_in_app_purchase')->delete();
         $this->refreshMstCache();
     }
 }

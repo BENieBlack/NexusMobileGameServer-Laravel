@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
- * MasterDeployLock（MySQL の GET_LOCK。sys 接続）のテスト
+ * MasterDeployLock（MySQL の GET_LOCK。system 接続）のテスト
  *
  * ロックは接続ごとなので、同じ sys の DB を指す 2 つ目の接続を作って「他のプロセス」にする。
  * ロック名は DB 名を含むテスト用の sys DB だけに効く（他の環境のロックとは衝突しない）。
@@ -20,23 +20,23 @@ class MasterDeployLockTest extends TestCase
     {
         parent::setUp();
 
-        $this->assertStringContainsString('testing', DB::connection('sys')->getDatabaseName());
-        Config::set('database.connections.sys_other', Config::get('database.connections.sys'));
-        DB::purge('sys_other');
+        $this->assertStringContainsString('testing', DB::connection('system')->getDatabaseName());
+        Config::set('database.connections.system_other', Config::get('database.connections.system'));
+        DB::purge('system_other');
     }
 
     protected function tearDown(): void
     {
-        DB::connection('sys')->selectOne('SELECT RELEASE_LOCK(?) AS r', [(new MasterDeployLock)->name()]);
-        DB::purge('sys_other');
-        DB::purge('sys');
+        DB::connection('system')->selectOne('SELECT RELEASE_LOCK(?) AS r', [(new MasterDeployLock)->name()]);
+        DB::purge('system_other');
+        DB::purge('system');
 
         parent::tearDown();
     }
 
     private function otherHolds(string $name): bool
     {
-        return (int) DB::connection('sys_other')->selectOne('SELECT GET_LOCK(?, 0) AS l', [$name])->l === 1;
+        return (int) DB::connection('system_other')->selectOne('SELECT GET_LOCK(?, 0) AS l', [$name])->l === 1;
     }
 
     #[Test]
@@ -44,7 +44,7 @@ class MasterDeployLockTest extends TestCase
     {
         $name = (new MasterDeployLock)->name();
 
-        $this->assertSame('nexus_master_deploy:'.DB::connection('sys')->getDatabaseName(), $name);
+        $this->assertSame('nexus_master_deploy:'.DB::connection('system')->getDatabaseName(), $name);
         $this->assertLessThanOrEqual(64, strlen($name));
     }
 
@@ -61,7 +61,7 @@ class MasterDeployLockTest extends TestCase
 
         $lock->release();
         $this->assertTrue($this->otherHolds($name));
-        DB::connection('sys_other')->selectOne('SELECT RELEASE_LOCK(?) AS r', [$name]);
+        DB::connection('system_other')->selectOne('SELECT RELEASE_LOCK(?) AS r', [$name]);
     }
 
     #[Test]
@@ -72,7 +72,7 @@ class MasterDeployLockTest extends TestCase
 
         $this->assertFalse($lock->acquire());
 
-        DB::connection('sys_other')->selectOne('SELECT RELEASE_LOCK(?) AS r', [$lock->name()]);
+        DB::connection('system_other')->selectOne('SELECT RELEASE_LOCK(?) AS r', [$lock->name()]);
     }
 
     #[Test]
@@ -84,7 +84,7 @@ class MasterDeployLockTest extends TestCase
         $this->assertTrue($this->otherHolds($lock->name()));
         $this->assertFalse($lock->isFree());
 
-        DB::connection('sys_other')->selectOne('SELECT RELEASE_LOCK(?) AS r', [$lock->name()]);
+        DB::connection('system_other')->selectOne('SELECT RELEASE_LOCK(?) AS r', [$lock->name()]);
         $this->assertTrue($lock->isFree());
     }
 }

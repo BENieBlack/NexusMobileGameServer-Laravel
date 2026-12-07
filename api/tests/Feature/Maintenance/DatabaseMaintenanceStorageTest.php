@@ -172,6 +172,6 @@ class DatabaseMaintenanceStorageTest extends TestCase
 
     private function table(): Builder
     {
-        return DB::connection('sys')->table('sys_maintenance');
+        return DB::connection('system')->table('sys_maintenance');
     }
 }

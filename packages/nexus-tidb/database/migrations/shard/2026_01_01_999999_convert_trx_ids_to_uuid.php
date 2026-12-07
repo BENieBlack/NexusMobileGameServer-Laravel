@@ -25,7 +25,7 @@ return new class extends Migration
             return;
         }
 
-        // migrate --database=trx2 のように対象が切り替わるため、
+        // migrate --database=shard2 のように対象が切り替わるため、
         // 実行時の既定接続を使う（固定するとシャードを取り違える）
         $connection = $this->getConnection() ?? DB::getDefaultConnection();
 
@@ -50,7 +50,7 @@ return new class extends Migration
             return;
         }
 
-        // migrate --database=trx2 のように対象が切り替わるため、
+        // migrate --database=shard2 のように対象が切り替わるため、
         // 実行時の既定接続を使う（固定するとシャードを取り違える）
         $connection = $this->getConnection() ?? DB::getDefaultConnection();
 

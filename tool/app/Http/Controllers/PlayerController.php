@@ -13,7 +13,7 @@ class PlayerController extends Controller
     {
         $playerId = (int) $request->input('player_id');
         $player = $playerId > 0
-            ? DB::connection('sys')->table('sys_player')->where('id', $playerId)->first()
+            ? DB::connection('system')->table('sys_player')->where('id', $playerId)->first()
             : null;
         $activeTab = $request->input('tab', 'info');
 
@@ -25,7 +25,7 @@ class PlayerController extends Controller
     public function list(Request $request): View
     {
         $query = trim((string) $request->input('q', ''));
-        $players = DB::connection('sys')->table('sys_player')
+        $players = DB::connection('system')->table('sys_player')
             ->when($query !== '', fn ($builder) => $builder
                 ->where('my_id', 'like', "%{$query}%")
                 ->orWhere('uuid', 'like', "%{$query}%"))
@@ -79,6 +79,6 @@ class PlayerController extends Controller
     {
         $count = max(1, (int) config('database.shard_count', 2));
 
-        return array_map(static fn (int $number): string => "trx{$number}", range(1, $count));
+        return array_map(static fn (int $number): string => "shard{$number}", range(1, $count));
     }
 }

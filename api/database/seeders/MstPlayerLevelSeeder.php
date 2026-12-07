@@ -50,7 +50,7 @@ class MstPlayerLevelSeeder extends Seeder
         _BaseMst::allowWrites();
 
         // 既存データをクリア
-        DB::connection('mst')->table('mst_player_level')->truncate();
+        DB::connection('master')->table('mst_player_level')->truncate();
 
         $levels = [];
 
@@ -65,7 +65,7 @@ class MstPlayerLevelSeeder extends Seeder
         }
 
         // バッチインサート
-        DB::connection('mst')->table('mst_player_level')->insert($levels);
+        DB::connection('master')->table('mst_player_level')->insert($levels);
 
         $this->command->info('プレイヤーレベル1〜'.self::MAX_LEVEL.'のマスターデータを作成しました。');
     }

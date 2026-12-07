@@ -60,7 +60,7 @@ class EquipmentLevelUpTest extends TestCase
         $afterLevel = 10;
 
         // 実行前の状態確認
-        $beforeEquipment = DB::connection('trx1')
+        $beforeEquipment = DB::connection('shard1')
             ->table('trx_equipment')
             ->where('id', $this->trxEquipmentId)
             ->first();
@@ -78,7 +78,7 @@ class EquipmentLevelUpTest extends TestCase
         $this->assertSame($afterLevel, $trxEquipments[0]->getLevel());
 
         // データベース確認
-        $afterEquipment = DB::connection('trx1')
+        $afterEquipment = DB::connection('shard1')
             ->table('trx_equipment')
             ->where('id', $this->trxEquipmentId)
             ->first();
@@ -95,7 +95,7 @@ class EquipmentLevelUpTest extends TestCase
         $afterLevel = 7;
 
         // 実行前のアイテム所持数
-        $beforeItem = DB::connection('trx1')
+        $beforeItem = DB::connection('shard1')
             ->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', self::EXP_ITEM_ID)
@@ -147,7 +147,7 @@ class EquipmentLevelUpTest extends TestCase
 
         $afterLevel = 7;
 
-        $beforeEquipment = DB::connection('trx1')
+        $beforeEquipment = DB::connection('shard1')
             ->table('trx_equipment')
             ->where('id', $this->trxEquipmentId)
             ->first();
@@ -157,7 +157,7 @@ class EquipmentLevelUpTest extends TestCase
         $result = $useCase->handle($this->sysPlayerId, $this->trxEquipmentId, self::EXP_ITEM_ID, $afterLevel);
 
         // ログ確認
-        $log = DB::connection('trx')
+        $log = DB::connection('shard1')
             ->table('log_action_equipment_levelup')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('trx_equipment_id', $this->trxEquipmentId)
@@ -174,13 +174,13 @@ class EquipmentLevelUpTest extends TestCase
      */
     private function cleanUpTestData(): void
     {
-        DB::connection('trx1')->table('trx_equipment')->where('id', $this->trxEquipmentId)->delete();
-        DB::connection('trx1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->delete();
-        DB::connection('mst')->table('mst_equipment__l10n')->where('mst_equipment_id', 'equipment_001')->delete();
-        DB::connection('mst')->table('mst_equipment')->where('id', 'equipment_001')->delete();
-        DB::connection('mst')->table('mst_equipment_level')->where('rarity', 'SR')->delete();
-        DB::connection('mst')->table('mst_item__l10n')->where('mst_item_id', self::EXP_ITEM_ID)->delete();
-        DB::connection('mst')->table('mst_item')->where('id', self::EXP_ITEM_ID)->delete();
+        DB::connection('shard1')->table('trx_equipment')->where('id', $this->trxEquipmentId)->delete();
+        DB::connection('shard1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->delete();
+        DB::connection('master')->table('mst_equipment__l10n')->where('mst_equipment_id', 'equipment_001')->delete();
+        DB::connection('master')->table('mst_equipment')->where('id', 'equipment_001')->delete();
+        DB::connection('master')->table('mst_equipment_level')->where('rarity', 'SR')->delete();
+        DB::connection('master')->table('mst_item__l10n')->where('mst_item_id', self::EXP_ITEM_ID)->delete();
+        DB::connection('master')->table('mst_item')->where('id', self::EXP_ITEM_ID)->delete();
 
         // 入れたマスターをキャッシュに残さない
         $this->refreshMstCache();
@@ -192,7 +192,7 @@ class EquipmentLevelUpTest extends TestCase
         $this->cleanUpTestData();
 
         // マスターデータ
-        DB::connection('mst')->table('mst_equipment')->insert([
+        DB::connection('master')->table('mst_equipment')->insert([
             'id' => 'equipment_001',
             'type' => 'Attack',
             'element' => 'Fire',
@@ -207,7 +207,7 @@ class EquipmentLevelUpTest extends TestCase
         ]);
 
         // 装備名の多言語データ
-        DB::connection('mst')->table('mst_equipment__l10n')->insert([
+        DB::connection('master')->table('mst_equipment__l10n')->insert([
             'mst_equipment_id' => 'equipment_001',
             'language' => 'ja',
             'name' => 'テスト装備',
@@ -216,7 +216,7 @@ class EquipmentLevelUpTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('mst')->table('mst_equipment_level')->insert([
+        DB::connection('master')->table('mst_equipment_level')->insert([
             ['id' => MstEquipmentLevel::makeId('SR', 1), 'rarity' => 'SR', 'level' => 1, 'required_exp' => 0, 'created_at' => now(), 'updated_at' => now()],
             ['id' => MstEquipmentLevel::makeId('SR', 2), 'rarity' => 'SR', 'level' => 2, 'required_exp' => 100, 'created_at' => now(), 'updated_at' => now()],
             ['id' => MstEquipmentLevel::makeId('SR', 3), 'rarity' => 'SR', 'level' => 3, 'required_exp' => 250, 'created_at' => now(), 'updated_at' => now()],
@@ -229,7 +229,7 @@ class EquipmentLevelUpTest extends TestCase
             ['id' => MstEquipmentLevel::makeId('SR', 10), 'rarity' => 'SR', 'level' => 10, 'required_exp' => 2000, 'created_at' => now(), 'updated_at' => now()],
         ]);
 
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             'id' => self::EXP_ITEM_ID,
             'type' => 'EquipmentEnhancement',
             'effect' => 'equipment_exp',
@@ -239,7 +239,7 @@ class EquipmentLevelUpTest extends TestCase
         ]);
 
         // アイテム名の多言語データ
-        DB::connection('mst')->table('mst_item__l10n')->insert([
+        DB::connection('master')->table('mst_item__l10n')->insert([
             'mst_item_id' => self::EXP_ITEM_ID,
             'language' => 'ja',
             'name' => '装備経験値ポーション',
@@ -249,7 +249,7 @@ class EquipmentLevelUpTest extends TestCase
         ]);
 
         // トランザクションデータ
-        DB::connection('trx1')->table('trx_equipment')->insert([
+        DB::connection('shard1')->table('trx_equipment')->insert([
             'id' => $this->trxEquipmentId,
             'sys_player_id' => $this->sysPlayerId,
             'mst_equipment_id' => 'equipment_001',
@@ -261,7 +261,7 @@ class EquipmentLevelUpTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('trx1')->table('trx_item')->insert([
+        DB::connection('shard1')->table('trx_item')->insert([
             'sys_player_id' => $this->sysPlayerId,
             'mst_item_id' => self::EXP_ITEM_ID,
             'free_amount' => 1000,

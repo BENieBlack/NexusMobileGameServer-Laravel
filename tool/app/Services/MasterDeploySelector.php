@@ -21,7 +21,7 @@ class MasterDeploySelector
      */
     public function candidates(string $at, ?int $excludeId = null, ?int $forceActiveId = null): array
     {
-        $query = DB::connection('sys')->table('sys_deploy as d')
+        $query = DB::connection('system')->table('sys_deploy as d')
             ->join('sys_deploy_master as m', 'm.id', '=', 'd.sys_deploy_master_id')
             ->where('d.start_at', '<=', $at)
             ->select([

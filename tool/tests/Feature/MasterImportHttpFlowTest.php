@@ -97,10 +97,10 @@ class MasterImportHttpFlowTest extends MasterVersionedTestCase
             ->assertOk()->assertJsonPath('cancelled.sys_deploy_id', (int) $c['sys_deploy_id'])->assertJsonPath('cache.invalidated', true);
         $this->postJson('/master-import/cancel-schedule', ['sys_deploy_id' => $c['sys_deploy_id']])->assertStatus(404)->assertJsonPath('code', 'schedule_not_found');
 
-        $before = DB::connection('sys')->table('sys_deploy')->count();
+        $before = DB::connection('system')->table('sys_deploy')->count();
         $this->postJson('/master-import/rollback', ['sys_deploy_master_id' => $a['sys_deploy_master_id'], 'dry_run' => true])
             ->assertOk()->assertJsonPath('dry_run', true)->assertJsonPath('deploy.start_at', '2026-11-23 12:00:01');
-        $this->assertSame($before, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame($before, DB::connection('system')->table('sys_deploy')->count());
 
         $this->postJson('/master-import/rollback', ['sys_deploy_master_id' => $a['sys_deploy_master_id']])
             ->assertOk()->assertJsonPath('deploy.sys_deploy_master_id', (int) $a['sys_deploy_master_id'])->assertJsonPath('deploy.previous_sys_deploy_id', (int) $b['sys_deploy_id']);

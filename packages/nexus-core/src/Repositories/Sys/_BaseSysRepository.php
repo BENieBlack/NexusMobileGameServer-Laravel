@@ -37,7 +37,7 @@ abstract class _BaseSysRepository extends _BaseRepository implements _BaseSysRep
     /**
      * データベース接続名
      */
-    protected string $connection = 'sys';
+    protected string $connection = 'system';
 
     /**
      * 自分の行を絞り込む列

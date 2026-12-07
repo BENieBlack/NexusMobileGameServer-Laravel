@@ -66,8 +66,8 @@ class ItemEndpointTest extends TestCase
         }
 
         if ($this->seededItems) {
-            DB::connection('mst')->table('mst_item')->delete();
-            DB::connection('mst')->table('mst_item__l10n')->delete();
+            DB::connection('master')->table('mst_item')->delete();
+            DB::connection('master')->table('mst_item__l10n')->delete();
         }
 
         $this->cleanUpMaster();
@@ -126,7 +126,7 @@ class ItemEndpointTest extends TestCase
     public function 無償ダイヤはアイテムとして使えず所持数は変わらない(): void
     {
         // サインアップの初期付与で free_diamond は 50 ある。effect が none のマスターを置く
-        DB::connection('mst')->table('mst_item')->insertOrIgnore(
+        DB::connection('master')->table('mst_item')->insertOrIgnore(
             ['id' => 'free_diamond', 'type' => 'currency', 'effect' => 'none', 'value' => 0]
         );
         $this->refreshMstCache();
@@ -205,12 +205,12 @@ class ItemEndpointTest extends TestCase
 
     private function createMaster(): void
     {
-        DB::connection('mst')->table('mst_player_level')->insert([
+        DB::connection('master')->table('mst_player_level')->insert([
             ['id' => MstPlayerLevel::makeId(1), 'level' => 1, 'required_exp' => 0, 'max_stamina' => 50, 'created_at' => now(), 'updated_at' => now()],
             ['id' => MstPlayerLevel::makeId(2), 'level' => 2, 'required_exp' => 100, 'max_stamina' => 55, 'created_at' => now(), 'updated_at' => now()],
         ]);
 
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             'id' => self::STAMINA_ITEM_ID,
             'type' => 'consumable',
             'effect' => 'stamina_recover',
@@ -222,8 +222,8 @@ class ItemEndpointTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_player_level')->whereIn('level', [1, 2])->delete();
-        DB::connection('mst')->table('mst_item')->where('id', self::STAMINA_ITEM_ID)->delete();
+        DB::connection('master')->table('mst_player_level')->whereIn('level', [1, 2])->delete();
+        DB::connection('master')->table('mst_item')->where('id', self::STAMINA_ITEM_ID)->delete();
     }
 
     private function createPlayerData(): void

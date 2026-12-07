@@ -21,9 +21,9 @@ class MstInAppPurchaseSeeder extends Seeder
         _BaseMst::allowWrites();
 
         // 既存データをクリア（外部キー制約がないため順序は自由）
-        DB::connection('mst')->table('mst_in_app_purchase_effect')->truncate();
-        DB::connection('mst')->table('mst_in_app_purchase_content')->truncate();
-        DB::connection('mst')->table('mst_in_app_purchase')->truncate();
+        DB::connection('master')->table('mst_in_app_purchase_effect')->truncate();
+        DB::connection('master')->table('mst_in_app_purchase_content')->truncate();
+        DB::connection('master')->table('mst_in_app_purchase')->truncate();
 
         // プラットフォーム商品IDを取得
         $appStoreDiamond100 = MstBillingPlatformProduct::where('billing_platform', 'app_store')

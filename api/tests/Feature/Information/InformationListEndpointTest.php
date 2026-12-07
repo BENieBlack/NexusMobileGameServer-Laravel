@@ -188,7 +188,7 @@ class InformationListEndpointTest extends TestCase
         $id = $this->insertInformation('取り下げる');
         $this->assertCount(1, $this->listInformation());
 
-        DB::connection('sys')->table('sys_information')->where('id', $id)->update(['end_at' => '2026-12-05 11:59:59']);
+        DB::connection('system')->table('sys_information')->where('id', $id)->update(['end_at' => '2026-12-05 11:59:59']);
 
         $this->assertSame([], $this->listInformation());
     }

@@ -32,8 +32,8 @@ class HomeTrxDiamondTest extends TestCase
 
     protected function tearDown(): void
     {
-        DB::connection('mst')->table('mst_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_login_bonus')->delete();
+        DB::connection('master')->table('mst_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_login_bonus')->delete();
 
         parent::tearDown();
     }

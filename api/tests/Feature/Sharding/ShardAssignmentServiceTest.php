@@ -175,7 +175,7 @@ class ShardAssignmentServiceTest extends TestCase
         $this->makeNode(1);
         $this->makeNode(9);
 
-        config(['database.pitr.active_trx_connections' => ['trx1']]);
+        config(['database.pitr.active_shard_connections' => ['shard1']]);
 
         $this->assertSame(1, $this->service->assign($this->sysPlayerId));
     }
@@ -228,7 +228,7 @@ class ShardAssignmentServiceTest extends TestCase
         $this->makeSharding();
         $this->makeNode(9);
 
-        config(['database.pitr.active_trx_connections' => ['trx1']]);
+        config(['database.pitr.active_shard_connections' => ['shard1']]);
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('No writable sharding node available');
@@ -265,7 +265,7 @@ class ShardAssignmentServiceTest extends TestCase
         string $strategy = SysSharding::STRATEGY_HASH,
         bool $isActive = true,
     ): void {
-        DB::connection('sys')->table('sys_sharding')->insert([
+        DB::connection('system')->table('sys_sharding')->insert([
             'name' => self::SHARDING_NAME,
             'target' => 'transaction',
             'strategy' => $strategy,
@@ -283,10 +283,10 @@ class ShardAssignmentServiceTest extends TestCase
         string $status = SysShardingNode::STATUS_ACTIVE,
         int $playerCount = 0,
     ): void {
-        $shardingId = DB::connection('sys')->table('sys_sharding')
+        $shardingId = DB::connection('system')->table('sys_sharding')
             ->where('name', self::SHARDING_NAME)->value('id');
 
-        DB::connection('sys')->table('sys_sharding_node')->insert([
+        DB::connection('system')->table('sys_sharding_node')->insert([
             'sys_sharding_id' => $shardingId ?? 0,
             'node_name' => "node{$nodeNo}",
             'node_no' => $nodeNo,
@@ -303,20 +303,20 @@ class ShardAssignmentServiceTest extends TestCase
 
     private function countAssignments(): int
     {
-        return DB::connection('sys')->table('sys_sharding_node_player')
+        return DB::connection('system')->table('sys_sharding_node_player')
             ->where('sys_player_id', $this->sysPlayerId)->count();
     }
 
     private function nodePlayerCount(int $nodeNo): int
     {
-        return (int) DB::connection('sys')->table('sys_sharding_node')
+        return (int) DB::connection('system')->table('sys_sharding_node')
             ->where('node_no', $nodeNo)->value('current_player_count');
     }
 
     private function cleanUp(): void
     {
-        DB::connection('sys')->table('sys_sharding_node_player')->delete();
-        DB::connection('sys')->table('sys_sharding_node')->delete();
-        DB::connection('sys')->table('sys_sharding')->delete();
+        DB::connection('system')->table('sys_sharding_node_player')->delete();
+        DB::connection('system')->table('sys_sharding_node')->delete();
+        DB::connection('system')->table('sys_sharding')->delete();
     }
 }

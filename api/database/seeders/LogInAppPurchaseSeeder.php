@@ -14,7 +14,7 @@ class LogInAppPurchaseSeeder extends Seeder
     {
         // log_* はプレイヤーと同じシャード DB にあり、ログ専用の接続は無い。
         // 読み元の log_action_api_access と同じ接続（trx）に書く
-        $connection = 'trx';
+        $connection = 'shard1';
 
         // 既存のデータを削除
         DB::connection($connection)->table('log_action_in_app_purchase')->truncate();

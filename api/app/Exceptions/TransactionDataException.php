@@ -5,7 +5,7 @@ namespace App\Exceptions;
 /**
  * TransactionDataException
  *
- * トランザクションデータ（trx1/trx2 database, sys database）が見つからない場合の例外クラス
+ * トランザクションデータ（shard1/shard2 database, sys database）が見つからない場合の例外クラス
  * 静的ファクトリーメソッドでリソースごとの例外を生成
  *
  * 使用例:

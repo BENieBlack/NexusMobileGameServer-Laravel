@@ -71,7 +71,7 @@ class MstLevelIdTest extends TestCase
     {
         $this->seed(MstPlayerLevelSeeder::class);
 
-        $rows = DB::connection('mst')->table('mst_player_level')->orderBy('level')->get();
+        $rows = DB::connection('master')->table('mst_player_level')->orderBy('level')->get();
         $this->assertCount(100, $rows);
         foreach ($rows as $row) {
             $this->assertSame((string) $row->level, $row->id);
@@ -83,7 +83,7 @@ class MstLevelIdTest extends TestCase
     {
         $this->seed(MstUnitLevelSeeder::class);
 
-        $rows = DB::connection('mst')->table('mst_unit_level')->get();
+        $rows = DB::connection('master')->table('mst_unit_level')->get();
         $this->assertCount(600, $rows);
         foreach ($rows as $row) {
             $this->assertSame($row->rarity.':'.$row->level, $row->id);
@@ -133,7 +133,7 @@ class MstLevelIdTest extends TestCase
         $this->insertLevelRow('mst_unit_level', 'UR:1', 'UR', 1);
         $this->insertLevelRow('mst_unit_level', 'C:1', 'C', 1);
 
-        $this->assertSame(2, DB::connection('mst')->table('mst_unit_level')->count());
+        $this->assertSame(2, DB::connection('master')->table('mst_unit_level')->count());
     }
 
     #[Test]
@@ -192,7 +192,7 @@ class MstLevelIdTest extends TestCase
 
     private function insertPlayerLevel(string $id, int $level, int $requiredExp = 0, int $maxStamina = 50): void
     {
-        DB::connection('mst')->table('mst_player_level')->insert([
+        DB::connection('master')->table('mst_player_level')->insert([
             'id' => $id,
             'level' => $level,
             'required_exp' => $requiredExp,
@@ -202,7 +202,7 @@ class MstLevelIdTest extends TestCase
 
     private function insertLevelRow(string $table, string $id, string $rarity, int $level, int $requiredExp = 0): void
     {
-        DB::connection('mst')->table($table)->insert([
+        DB::connection('master')->table($table)->insert([
             'id' => $id,
             'rarity' => $rarity,
             'level' => $level,
@@ -212,9 +212,9 @@ class MstLevelIdTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_player_level')->delete();
-        DB::connection('mst')->table('mst_unit_level')->delete();
-        DB::connection('mst')->table('mst_equipment_level')->delete();
+        DB::connection('master')->table('mst_player_level')->delete();
+        DB::connection('master')->table('mst_unit_level')->delete();
+        DB::connection('master')->table('mst_equipment_level')->delete();
         $this->refreshMstCache();
     }
 }

@@ -34,23 +34,23 @@ class VersionMasterBaseUrlTest extends TestCase
     private function clearDeployData(): void
     {
         foreach (['sys_deploy', 'sys_deploy_master_table', 'sys_deploy_master', 'sys_deploy_asset'] as $table) {
-            DB::connection('sys')->table($table)->delete();
+            DB::connection('system')->table($table)->delete();
         }
     }
 
     private function seedDeploy(): void
     {
-        $masterId = DB::connection('sys')->table('sys_deploy_master')->insertGetId([
+        $masterId = DB::connection('system')->table('sys_deploy_master')->insertGetId([
             'deploy_key' => 2026010101,
             'hash' => hash('sha256', 'master'),
-            ...SysDeployMasterColumns::for(2026010101, 'master', (string) config('database.connections.mst.database')),
+            ...SysDeployMasterColumns::for(2026010101, 'master', (string) config('database.connections.master.database')),
             'deploy_date' => '2026-01-01',
             'deploy_count' => 1,
             'status' => 'completed',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        $assetId = DB::connection('sys')->table('sys_deploy_asset')->insertGetId([
+        $assetId = DB::connection('system')->table('sys_deploy_asset')->insertGetId([
             'deploy_key' => 2026010101,
             'hash' => hash('sha256', 'asset'),
             'deploy_date' => '2026-01-01',
@@ -59,7 +59,7 @@ class VersionMasterBaseUrlTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        DB::connection('sys')->table('sys_deploy')->insert([
+        DB::connection('system')->table('sys_deploy')->insert([
             'deploy_key' => 2026010101,
             'start_at' => now()->subMinute(),
             'sys_deploy_master_id' => $masterId,
@@ -68,7 +68,7 @@ class VersionMasterBaseUrlTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        DB::connection('sys')->table('sys_deploy_master_table')->insert([
+        DB::connection('system')->table('sys_deploy_master_table')->insert([
             'sys_deploy_master_id' => $masterId,
             'table_name' => 'mst_item',
             'hash' => 'hash-mst_item',

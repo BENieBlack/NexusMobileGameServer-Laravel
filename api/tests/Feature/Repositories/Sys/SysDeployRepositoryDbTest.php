@@ -119,7 +119,7 @@ class SysDeployRepositoryDbTest extends TestCase
     {
         $masterIds = [];
         foreach (['a', 'b'] as $name) {
-            $masterIds[] = DB::connection('sys')->table('sys_deploy_master')->insertGetId($this->masterRow(9999999999, $name));
+            $masterIds[] = DB::connection('system')->table('sys_deploy_master')->insertGetId($this->masterRow(9999999999, $name));
         }
 
         $this->assertCount(2, array_unique($masterIds));
@@ -128,7 +128,7 @@ class SysDeployRepositoryDbTest extends TestCase
     #[Test]
     public function sys_deploy_masterとassetの_uniqu_eはdeploy_keyとhashの組(): void
     {
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $row = $this->masterRow(2026010101, 'a');
         $sys->table('sys_deploy_master')->insert($row);
 
@@ -144,7 +144,7 @@ class SysDeployRepositoryDbTest extends TestCase
     #[Test]
     public function mst_databaseは版ごとに一意(): void
     {
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $row = $this->masterRow(2026010101, 'a');
         $sys->table('sys_deploy_master')->insert($row);
 
@@ -158,7 +158,7 @@ class SysDeployRepositoryDbTest extends TestCase
     #[Test]
     public function 版の列の追加分を保存して読める(): void
     {
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $sys->table('sys_deploy_master')->insert($this->masterRow(2026010101, 'a'));
 
         $master = SysDeployMaster::query()->where('deploy_key', 2026010101)->firstOrFail();
@@ -190,7 +190,7 @@ class SysDeployRepositoryDbTest extends TestCase
     private function clearDeployData(): void
     {
         foreach (['sys_deploy', 'sys_deploy_master_table', 'sys_deploy_master', 'sys_deploy_asset'] as $table) {
-            DB::connection('sys')->table($table)->delete();
+            DB::connection('system')->table($table)->delete();
         }
     }
 
@@ -214,8 +214,8 @@ class SysDeployRepositoryDbTest extends TestCase
     private function insertDeploy(int $deployKey, ?string $startAt = null, bool $isActive = true): int
     {
         $name = (string) ++$this->seq;
-        $masterId = DB::connection('sys')->table('sys_deploy_master')->insertGetId($this->masterRow($deployKey, $name));
-        $assetId = DB::connection('sys')->table('sys_deploy_asset')->insertGetId([
+        $masterId = DB::connection('system')->table('sys_deploy_master')->insertGetId($this->masterRow($deployKey, $name));
+        $assetId = DB::connection('system')->table('sys_deploy_asset')->insertGetId([
             'deploy_key' => $deployKey,
             'hash' => hash('sha256', "asset-{$name}-{$deployKey}"),
             'deploy_date' => '2026-01-01',
@@ -225,7 +225,7 @@ class SysDeployRepositoryDbTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        return DB::connection('sys')->table('sys_deploy')->insertGetId([
+        return DB::connection('system')->table('sys_deploy')->insertGetId([
             'deploy_key' => $deployKey,
             'start_at' => $startAt ?? now()->subMinute(),
             'sys_deploy_master_id' => $masterId,

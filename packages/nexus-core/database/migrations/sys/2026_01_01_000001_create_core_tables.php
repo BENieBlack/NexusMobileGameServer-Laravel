@@ -87,7 +87,7 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('sys_sharding_id')->comment('シャーディング設定ID');
             $table->string('node_name', 50)->comment('ノード名（例: node1, node2）');
-            $table->unsignedTinyInteger('node_no')->comment('ノード番号（trx{node_no}で接続名を構築）');
+            $table->unsignedTinyInteger('node_no')->comment('ノード番号（shard{node_no}で接続名を構築）');
             $table->integer('weight')->default(100)->comment('負荷分散用の重み（大きいほど優先）');
             $table->enum('status', ['active', 'inactive', 'maintenance'])->default('active')->comment('ノードステータス');
             $table->boolean('is_writable')->default(true)->comment('書き込み可能かどうか');

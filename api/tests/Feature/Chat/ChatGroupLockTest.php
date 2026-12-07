@@ -43,9 +43,9 @@ class ChatGroupLockTest extends TestCase
 
     protected function tearDown(): void
     {
-        DB::connection('sys')->table('sys_chat_message')->delete();
-        DB::connection('sys')->table('sys_chat_room_member')->delete();
-        DB::connection('sys')->table('sys_chat_room')->delete();
+        DB::connection('system')->table('sys_chat_message')->delete();
+        DB::connection('system')->table('sys_chat_room_member')->delete();
+        DB::connection('system')->table('sys_chat_room')->delete();
 
         parent::tearDown();
     }
@@ -110,7 +110,7 @@ class ChatGroupLockTest extends TestCase
         $this->invite($roomId, $this->otherPlayerId)->assertOk();
 
         // 降格済みのオーナー（admin）は、ロック下の最新の役職で判定されて失敗する
-        DB::connection('sys')->table('sys_chat_room_member')
+        DB::connection('system')->table('sys_chat_room_member')
             ->where('chat_room_id', $roomId)->where('sys_player_id', $this->ownerPlayerId)
             ->update(['role' => 'admin']);
         $demoted = $this->changeRole($roomId, $this->otherPlayerId, 'admin');
@@ -118,7 +118,7 @@ class ChatGroupLockTest extends TestCase
         $this->assertSame('member', $this->memberRole($roomId, $this->otherPlayerId));
 
         // 外された実行者も同じ
-        DB::connection('sys')->table('sys_chat_room_member')
+        DB::connection('system')->table('sys_chat_room_member')
             ->where('chat_room_id', $roomId)->where('sys_player_id', $this->ownerPlayerId)->delete();
         $removed = $this->changeRole($roomId, $this->otherPlayerId, 'admin');
         $this->assertSame(GameErrorCode::CHAT_NO_ROLE_MANAGE_PERMISSION, $removed->json('error_code'));
@@ -148,7 +148,7 @@ class ChatGroupLockTest extends TestCase
     {
         $roomId = $this->makeGroupRoom();
         // member_count が実数とずれている状態から始めても、書き直しで実数に戻る
-        DB::connection('sys')->table('sys_chat_room')->where('id', $roomId)->update(['member_count' => 7]);
+        DB::connection('system')->table('sys_chat_room')->where('id', $roomId)->update(['member_count' => 7]);
 
         $this->invite($roomId, $this->otherPlayerId)->assertOk();
         $this->assertSame($this->countMembers($roomId), $this->findRoom($roomId)->member_count);
@@ -186,7 +186,7 @@ class ChatGroupLockTest extends TestCase
     {
         $now = date('Y-m-d H:i:s');
         for ($i = 0; $i < $count; $i++) {
-            DB::connection('sys')->table('sys_chat_room_member')->insert([
+            DB::connection('system')->table('sys_chat_room_member')->insert([
                 'chat_room_id' => $roomId,
                 'sys_player_id' => 900000 + $i,
                 'player_name' => 'dummy'.$i,
@@ -195,12 +195,12 @@ class ChatGroupLockTest extends TestCase
                 'updated_at' => $now,
             ]);
         }
-        DB::connection('sys')->table('sys_chat_room')->where('id', $roomId)->update(['member_count' => $count + 1]);
+        DB::connection('system')->table('sys_chat_room')->where('id', $roomId)->update(['member_count' => $count + 1]);
     }
 
     private function countMembers(int $roomId): int
     {
-        return DB::connection('sys')->table('sys_chat_room_member')->where('chat_room_id', $roomId)->count();
+        return DB::connection('system')->table('sys_chat_room_member')->where('chat_room_id', $roomId)->count();
     }
 
     private function makeGroupRoom(): int
@@ -241,13 +241,13 @@ class ChatGroupLockTest extends TestCase
 
     private function memberRole(int $roomId, int $playerId): string
     {
-        return (string) DB::connection('sys')->table('sys_chat_room_member')
+        return (string) DB::connection('system')->table('sys_chat_room_member')
             ->where('chat_room_id', $roomId)->where('sys_player_id', $playerId)->value('role');
     }
 
     private function findRoom(int $roomId): object
     {
-        $row = DB::connection('sys')->table('sys_chat_room')->where('id', $roomId)->first();
+        $row = DB::connection('system')->table('sys_chat_room')->where('id', $roomId)->first();
         $this->assertNotNull($row);
 
         return $row;

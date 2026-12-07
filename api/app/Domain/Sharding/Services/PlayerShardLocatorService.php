@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
  * プレイヤーの行が実際に入っているTrxDBシャードを探す
  *
  * 既存プレイヤーへ割り当てを作るときに使う。
- * 割り当てが無かった頃のデータはモデルの既定接続（trx1）に入っているため、
+ * 割り当てが無かった頃のデータはモデルの既定接続（shard1）に入っているため、
  * ハッシュで振り直すと今あるデータへ届かなくなる。
  */
 class PlayerShardLocatorService
@@ -34,7 +34,7 @@ class PlayerShardLocatorService
     {
         foreach ($this->trxConnections() as $connection) {
             if ($this->hasPlayerData($connection, $sysPlayerId)) {
-                return (int) substr($connection, 3);
+                return (int) substr($connection, strlen('shard'));
             }
         }
 
@@ -98,7 +98,7 @@ class PlayerShardLocatorService
     private function trxConnections(): array
     {
         /** @var list<string> $connections */
-        $connections = config('database.pitr.active_trx_connections', ['trx1']);
+        $connections = config('database.pitr.active_shard_connections', ['shard1']);
 
         return $connections;
     }

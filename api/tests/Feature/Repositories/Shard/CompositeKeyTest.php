@@ -118,9 +118,9 @@ class CompositeKeyTest extends TestCase
     private function insertTestData(): void
     {
         // 既存データをクリア
-        DB::connection('trx1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->delete();
+        DB::connection('shard1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->delete();
 
-        DB::connection('trx1')->table('trx_item')->insert([
+        DB::connection('shard1')->table('trx_item')->insert([
             [
                 'sys_player_id' => $this->sysPlayerId,
                 'mst_item_id' => 'item_001',

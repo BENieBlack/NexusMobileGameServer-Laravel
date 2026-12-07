@@ -639,7 +639,7 @@ public function getPlayerMe(Request $request, GetMeUseCase $useCase): JsonRespon
 
 #### Mst Model の特別なルール
 - `App\Models\Mst\` 配下のMstモデルは、マスターデータテーブルを扱う
-- **基底クラス**: `_BaseMst` を継承（`$connection = 'mst'` が設定済み）
+- **基底クラス**: `_BaseMst` を継承（`$connection = 'master'` が設定済み）
 - **$fillable**: `deploy_key` を**必ず最初**に配置する（統一ルール）
 - **deploy_key**: マスターデータのバージョン管理用カラム（例: `2026010101`。YYYYMMDDNN の 10 桁）
 
@@ -705,7 +705,7 @@ class MstUnitRepository extends _BaseMstRepository
 {
     public function selectAllWithL10n(string $locale): Collection
     {
-        return DB::connection('mst')
+        return DB::connection('master')
             ->table('mst_unit')
             ->leftJoin('mst_unit_l10n', function ($join) use ($locale) {
                 $join->on('mst_unit.id', '=', 'mst_unit_l10n.unit_id')

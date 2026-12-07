@@ -223,11 +223,11 @@ class TrxMailboxRepositoryFilterTest extends TestCase
 
     private function makeMailboxMaster(): void
     {
-        DB::connection('mst')->table('mst_message')->insert([
+        DB::connection('master')->table('mst_message')->insert([
             ['id' => 'message_filter_001'],
         ]);
 
-        DB::connection('mst')->table('mst_mailbox')->insert([
+        DB::connection('master')->table('mst_mailbox')->insert([
             [
                 'id' => self::SYSTEM_MAILBOX_ID,
                 'mst_message_id' => 'message_filter_001',
@@ -251,9 +251,9 @@ class TrxMailboxRepositoryFilterTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_mailbox')
+        DB::connection('master')->table('mst_mailbox')
             ->whereIn('id', [self::SYSTEM_MAILBOX_ID, self::BATTLE_MAILBOX_ID])->delete();
-        DB::connection('mst')->table('mst_message')->where('id', 'message_filter_001')->delete();
+        DB::connection('master')->table('mst_message')->where('id', 'message_filter_001')->delete();
         $this->refreshMstCache();
     }
 }

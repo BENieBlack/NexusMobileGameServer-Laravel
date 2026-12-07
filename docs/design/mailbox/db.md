@@ -128,7 +128,7 @@ erDiagram
 | --- | --- | --- |
 | trx（プレイヤーのシャード） | `trx_mailbox` | 読む（5 API）／書く（`open`・`receive`・`receive_all`・`lock`）。`is_delete` はバッチだけが書く |
 | mst | `mst_mailbox`・`mst_mailbox_content`・`mst_message`・`mst_message__l10n` | 読むだけ（一覧のとき展開。受け取りのとき添付を引く） |
-| log（trxN と同じ DB） | `log_change_trx_mailbox` | 共通の仕組みが書く |
+| log（shardN と同じ DB） | `log_change_trx_mailbox` | 共通の仕組みが書く |
 | trx | `trx_player` | 読むだけ（一覧でテンプレートの `{player.*}` 展開のために読む） |
 
 ## 4. シャード方針・排他に関わる DB の事実
@@ -140,7 +140,7 @@ erDiagram
 | 同じ行を書くもの | 本人の API（`open`・`receive`・`receive_all`・`lock`）と、期限切れバッチ `mailbox:delete-expired`（毎日 03:00・`routes/console.php`）。バッチは `player.lock` の**外**で動く |
 | 更新の仕方 | 更新は Repository のキューに積み、コミット前に `flush()` が**変わった列だけ**を UPDATE する（`OperationCollector` の `getDirty()`）。したがって、`receive` が `is_received`・`received_at` だけを書く間にバッチが `is_delete` を立てても、`is_delete` を巻き戻さない（読んだ） |
 | 行ロック | `lock` と バッチは `selectByIdForUpdate`（`FOR UPDATE`）で読み直してから判定・更新する（現行）。`open`・`receive` は**現行は行ロックなし**。変更後の扱いは [sequence.md](sequence.md) の 6 節と [api.md](api.md) の 9 節（N7 の既定案: `open`・`receive`・`receive_all`（ID 指定）も `FOR UPDATE` で読む。仮置き（人の確認待ち）） |
-| バッチ | 全シャード（`database.pitr.active_trx_connections`）を走査。候補は `is_delete = 0 AND is_protected = 0 AND expires_at IS NOT NULL AND expires_at <= 現在`。1 回の合計が `--limit`（既定 1,000）。行ごとに `FOR UPDATE` で再判定して `is_delete = 1`（論理削除）。**行は消さない**（`trx_mailbox` の物理削除は現行どこにも無い。増え続ける。未確認ではなく、読んだ範囲では物理削除の経路が見つからない） |
+| バッチ | 全シャード（`database.pitr.active_shard_connections`）を走査。候補は `is_delete = 0 AND is_protected = 0 AND expires_at IS NOT NULL AND expires_at <= 現在`。1 回の合計が `--limit`（既定 1,000）。行ごとに `FOR UPDATE` で再判定して `is_delete = 1`（論理削除）。**行は消さない**（`trx_mailbox` の物理削除は現行どこにも無い。増え続ける。未確認ではなく、読んだ範囲では物理削除の経路が見つからない） |
 | 期限の判定 | 一覧・一括は `expires_at` が NULL か未来なら期限内。`isExpired()` は `expires_at` が NULL なら偽（無期限）、そうでなければ `expires_at < 現在`（`ClockUtility::isPast`）。**境界**: 一覧の SQL は `expires_at > 現在` を期限内、`isExpired()` は `expires_at < 現在` を期限切れとするので、`expires_at` がちょうど現在と同じ秒のときだけ、どちらにも当たる（一覧からは消え、`isExpired()` は偽）。実害は 1 秒の窓。**変更後は期限の判定を `isExpired()` に統一し、一覧・未読数の SQL を `expires_at >= 現在` に揃える**（仮置き（人の確認待ち）。[api.md](api.md) 6.3.1。スキーマ・索引は変えない） |
 
 ## 5. マスターデータの扱い
@@ -179,7 +179,7 @@ erDiagram
 | 添付 | `mst_mailbox_content` | `gold`・`item`（既存の `mst_item`。`free_diamond` を含む）・`stamina` など。`content_quantity` が 1 以外の行を 1 つ（D1・N1 の確認用）。添付なしのメールも用意（`mst_mailbox_content` に行を作らない） |
 | 受信箱 | `trx_mailbox`（プレイヤーのシャード） | 未読・既読・受け取り済み・ロック済み・期限が近い（`expires_at` が数分後）・期限切れ（`expires_at` が過去で `is_delete = 0`。C1 の確認用）・論理削除済み（`is_delete = 1`。C2 の確認用）・無期限（`expires_at` NULL） |
 
-- **id の規則**: mst の id は安定した文字列（接頭辞 `rec_mail_` など）。`mst_mailbox_content.id` は `MstMailboxContent::makeId` で作る。冪等のため `updateOrInsert`（mst は `mst` 接続。`RecordingLoginBonusSeeder` と同じ）。
-- **録画用の版（`7777777777`）の DB への入れ方（S3 で確かめた）**: artisan の `mst` 接続は基底 DB を指し、`RecordingLoginBonusSeeder` と同じく基底 DB へ書く。基底 DB に入れた行は、build した版の DB には入らない（tool の `MasterVersionDatabase::createFromBase` が複製するのは表定義だけで、行は `loadFolded` が build の折り畳み結果＝シートの採用行から入れる）。API は版の DB を読むので（`CurrentMasterVersion`）、API から見えるのは、いまの版が基底 DB のときだけ（いまの開発 DB は最新の版が基底 DB を指す）。いまの版が別の DB のときは、その版の mst DB へ別途入れる必要がある（シーダーはやらない）。
+- **id の規則**: mst の id は安定した文字列（接頭辞 `rec_mail_` など）。`mst_mailbox_content.id` は `MstMailboxContent::makeId` で作る。冪等のため `updateOrInsert`（mst は `master` 接続。`RecordingLoginBonusSeeder` と同じ）。
+- **録画用の版（`7777777777`）の DB への入れ方（S3 で確かめた）**: artisan の `master` 接続は基底 DB を指し、`RecordingLoginBonusSeeder` と同じく基底 DB へ書く。基底 DB に入れた行は、build した版の DB には入らない（tool の `MasterVersionDatabase::createFromBase` が複製するのは表定義だけで、行は `loadFolded` が build の折り畳み結果＝シートの採用行から入れる）。API は版の DB を読むので（`CurrentMasterVersion`）、API から見えるのは、いまの版が基底 DB のときだけ（いまの開発 DB は最新の版が基底 DB を指す）。いまの版が別の DB のときは、その版の mst DB へ別途入れる必要がある（シーダーはやらない）。
 - **trx の入れ方**: 対象プレイヤー（`RECORDING_PLAYER_MY_ID` の方式。`RecordingLoginBonusProgressSeeder` と同じ）のシャードへ書く。`trx_mailbox.id` は AUTO_INCREMENT なので、冪等のためには `sender_name` や `custom_params` にマーカーを入れる、または `mst_mailbox_id`（録画用の接頭辞）で既存行を探して作り直す。方式は S3 で決める。
 - リセット（`RecordingResetSeeder`）に、録画用の接頭辞のメールの削除を足す（S3）。

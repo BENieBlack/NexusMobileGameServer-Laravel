@@ -46,7 +46,7 @@ class RewardTrackMilestoneRepositoryAdapter implements RewardTrackMilestoneRepos
     private function selectMilestoneIdList(string $mstRewardTrackId): array
     {
         /** @var list<string> $ids */
-        $ids = DB::connection('mst')
+        $ids = DB::connection('master')
             ->table('mst_reward_track_milestone')
             ->where('mst_reward_track_id', $mstRewardTrackId)
             ->pluck('id')

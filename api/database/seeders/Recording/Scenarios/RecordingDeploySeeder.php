@@ -89,7 +89,7 @@ class RecordingDeploySeeder extends RecordingScenarioSeeder
             return;
         }
 
-        $connection = DB::connection('sys');
+        $connection = DB::connection('system');
         $changedDeployIds = [];
 
         // 登録は (deploy_key, hash) で引く。build が作った行があれば再利用し、無い（sys だけ消えた）ときだけ build と同じ形で入れる
@@ -178,7 +178,7 @@ class RecordingDeploySeeder extends RecordingScenarioSeeder
     /** 録画用の版の mst DB 名（{基底 DB}-7777777777-{hash 先頭 16 文字}。db.md 4.2。tool の MasterVersionDatabase::versionName と同じ） */
     public static function mstDatabaseName(string $manifestHash): string
     {
-        return config('database.connections.mst.database').'-'.self::DEPLOY_KEY.'-'.substr($manifestHash, 0, 16);
+        return config('database.connections.master.database').'-'.self::DEPLOY_KEY.'-'.substr($manifestHash, 0, 16);
     }
 
     /** 成果物の置き場（tool の master_artifact disk を api-php にマウントした先。RecordingResetSeeder も使う） */
@@ -251,22 +251,22 @@ class RecordingDeploySeeder extends RecordingScenarioSeeder
     }
 
     /**
-     * 版の DB が実在し、繋がるか。mst 接続の設定の database 違いの別接続で試す
-     * （information_schema を mst 接続で引くと、トランザクションのスナップショットに作ったばかりの DB が見えないことがある）
+     * 版の DB が実在し、繋がるか。master 接続の設定の database 違いの別接続で試す
+     * （information_schema を master 接続で引くと、トランザクションのスナップショットに作ったばかりの DB が見えないことがある）
      */
     private function mstDatabaseExists(string $name): bool
     {
-        config(['database.connections.mst_probe' => array_merge((array) config('database.connections.mst'), ['database' => $name])]);
-        DB::purge('mst_probe');
+        config(['database.connections.master_probe' => array_merge((array) config('database.connections.master'), ['database' => $name])]);
+        DB::purge('master_probe');
 
         try {
-            DB::connection('mst_probe')->getPdo();
+            DB::connection('master_probe')->getPdo();
 
             return true;
         } catch (\Throwable) {
             return false;
         } finally {
-            DB::purge('mst_probe');
+            DB::purge('master_probe');
         }
     }
 
@@ -276,7 +276,7 @@ class RecordingDeploySeeder extends RecordingScenarioSeeder
      */
     private function hasReservedDeploy(string $now): bool
     {
-        return DB::connection('sys')->table('sys_deploy')
+        return DB::connection('system')->table('sys_deploy')
             ->where('start_at', '>', $now)
             ->exists();
     }

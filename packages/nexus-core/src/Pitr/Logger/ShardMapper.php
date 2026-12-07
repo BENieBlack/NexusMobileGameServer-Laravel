@@ -21,12 +21,12 @@ class ShardMapper
     public static function resolveLogConnection(string $trxConnection): string
     {
         // ログは対応するtrxシャードと同じDBへ保存する。
-        if (preg_match('/^trx(\d+)$/', $trxConnection, $matches)) {
+        if (preg_match('/^shard(\d+)$/', $trxConnection, $matches)) {
             $shardNumber = (int) $matches[1];
             $maxShards = self::getMaxShardCount();
 
             if ($shardNumber >= 1 && $shardNumber <= $maxShards) {
-                return "trx{$shardNumber}";
+                return "shard{$shardNumber}";
             }
         }
 
@@ -43,13 +43,13 @@ class ShardMapper
      */
     public static function resolveTrxConnection(string $logConnection): string
     {
-        // 動的シャーディング: trx1 -> trx1, trx2 -> trx2, ...
-        if (preg_match('/^trx(\d+)$/', $logConnection, $matches)) {
+        // 動的シャーディング: shard1 -> shard1, shard2 -> shard2, ...
+        if (preg_match('/^shard(\d+)$/', $logConnection, $matches)) {
             $shardNumber = (int) $matches[1];
             $maxShards = self::getMaxShardCount();
 
             if ($shardNumber >= 1 && $shardNumber <= $maxShards) {
-                return "trx{$shardNumber}";
+                return "shard{$shardNumber}";
             }
         }
 
@@ -67,7 +67,7 @@ class ShardMapper
         $connections = [];
 
         for ($i = 1; $i <= $maxShards; $i++) {
-            $connections[] = "trx{$i}";
+            $connections[] = "shard{$i}";
         }
 
         return $connections;
@@ -84,7 +84,7 @@ class ShardMapper
         $connections = [];
 
         for ($i = 1; $i <= $maxShards; $i++) {
-            $connections[] = "trx{$i}";
+            $connections[] = "shard{$i}";
         }
 
         return $connections;
@@ -99,7 +99,7 @@ class ShardMapper
     public static function isValidTrxConnection(string $trxConnection): bool
     {
         // 動的シャーディング
-        if (preg_match('/^trx(\d+)$/', $trxConnection, $matches)) {
+        if (preg_match('/^shard(\d+)$/', $trxConnection, $matches)) {
             $shardNumber = (int) $matches[1];
             $maxShards = self::getMaxShardCount();
 
@@ -118,7 +118,7 @@ class ShardMapper
     public static function isValidLogConnection(string $logConnection): bool
     {
         // 動的シャーディング
-        if (preg_match('/^trx(\d+)$/', $logConnection, $matches)) {
+        if (preg_match('/^shard(\d+)$/', $logConnection, $matches)) {
             $shardNumber = (int) $matches[1];
             $maxShards = self::getMaxShardCount();
 

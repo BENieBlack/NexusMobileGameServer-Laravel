@@ -476,7 +476,7 @@ class GachaDrawTest extends TestCase
      */
     private function changeSingleDrawCost(string $costType, string $costMstId): void
     {
-        DB::connection('mst')->table('mst_gacha_cost')
+        DB::connection('master')->table('mst_gacha_cost')
             ->where('id', $this->testGachaId.'_cost_1')
             ->update(['cost_type' => $costType, 'cost_mst_id' => $costMstId]);
         $this->refreshMstCache();

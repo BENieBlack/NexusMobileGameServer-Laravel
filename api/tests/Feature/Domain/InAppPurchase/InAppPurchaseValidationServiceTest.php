@@ -231,7 +231,7 @@ class InAppPurchaseValidationServiceTest extends TestCase
         $this->makePlatformProduct(self::APP_STORE_PRODUCT_ID, 'app_store', $appStorePriceMicros, $currency);
         $this->makePlatformProduct(self::GOOGLE_PLAY_PRODUCT_ID, 'google_play', $googlePlayPriceMicros, $currency);
 
-        DB::connection('mst')->table('mst_in_app_purchase')->insert([
+        DB::connection('master')->table('mst_in_app_purchase')->insert([
             'id' => self::PRODUCT_ID,
             'type' => 'diamond',
             'paid_diamond_amount' => 100,
@@ -250,7 +250,7 @@ class InAppPurchaseValidationServiceTest extends TestCase
 
     private function makePlatformProduct(int $id, string $platform, ?int $priceMicros, ?string $currency): void
     {
-        DB::connection('mst')->table('mst_billing_platform_product')->insert([
+        DB::connection('master')->table('mst_billing_platform_product')->insert([
             'id' => $id,
             'platform_product_id' => 'store.'.self::PRODUCT_ID,
             'billing_platform' => $platform,
@@ -284,8 +284,8 @@ class InAppPurchaseValidationServiceTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_in_app_purchase')->where('id', self::PRODUCT_ID)->delete();
-        DB::connection('mst')->table('mst_billing_platform_product')
+        DB::connection('master')->table('mst_in_app_purchase')->where('id', self::PRODUCT_ID)->delete();
+        DB::connection('master')->table('mst_billing_platform_product')
             ->whereIn('id', [self::APP_STORE_PRODUCT_ID, self::GOOGLE_PLAY_PRODUCT_ID])->delete();
         $this->refreshMstCache();
     }

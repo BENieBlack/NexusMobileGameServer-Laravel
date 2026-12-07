@@ -53,15 +53,15 @@ trait RefreshMultipleDatabases
     protected function connectionsToMigrate(): array
     {
         $connections = [
-            'sys' => null,
-            'mst' => null,
+            'system' => null,
+            'master' => null,
         ];
 
         // Add dynamic sharded connections
         $shardCount = (int) env('DB_SHARD_COUNT', 2);
 
         for ($i = 1; $i <= $shardCount; $i++) {
-            $connections["trx{$i}"] = null;
+            $connections["shard{$i}"] = null;
         }
 
         return $connections;
@@ -164,14 +164,14 @@ trait RefreshMultipleDatabases
      */
     protected function restoreBaselineDeploy(): void
     {
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
 
         // 基底 DB を指す版が有効（is_active・掃除済みでない）かで判定する。別の版だけ残っている状態も復元の対象
         $hasBaseline = $sys->table('sys_deploy as d')
             ->join('sys_deploy_master as m', 'm.id', '=', 'd.sys_deploy_master_id')
             ->where('d.is_active', true)
             ->whereNull('m.mst_dropped_at')
-            ->where('m.mst_database', (string) config('database.connections.mst.database'))
+            ->where('m.mst_database', (string) config('database.connections.master.database'))
             ->exists();
 
         if (! $hasBaseline) {
@@ -185,7 +185,7 @@ trait RefreshMultipleDatabases
     protected function seedSystemData(): void
     {
         $this->artisan('db:seed', [
-            '--database' => 'sys',
+            '--database' => 'system',
             '--class' => 'Database\\Seeders\\SysDeploySeeder',
             '--force' => true,
         ]);
@@ -233,8 +233,8 @@ trait RefreshMultipleDatabases
     protected function migrationTargets(): array
     {
         $targets = [
-            ['sys', $this->migrationPaths('sys')],
-            ['mst', $this->migrationPaths('mst')],
+            ['system', $this->migrationPaths('sys')],
+            ['master', $this->migrationPaths('mst')],
         ];
 
         $shardPaths = $this->migrationPaths('shard');
@@ -243,7 +243,7 @@ trait RefreshMultipleDatabases
         // trx と log は同じシャードDBに同居している（migrate:fresh は DB 内の全テーブルを落とすため、
         // 分けて流せない）。マイグレーションも shard ディレクトリ 1 つにまとめてある
         for ($i = 1; $i <= $shardCount; $i++) {
-            $targets[] = ["trx{$i}", $shardPaths];
+            $targets[] = ["shard{$i}", $shardPaths];
         }
 
         return $targets;
@@ -285,9 +285,9 @@ trait RefreshMultipleDatabases
     }
 
     /**
-     * 2 つ目の mst DB を指す接続 mst_alt を登録し、スキーマを最新にして返す
+     * 2 つ目の mst DB を指す接続 master_alt を登録し、スキーマを最新にして返す
      *
-     * mst_alt は mst 接続の設定の database 違い。全テストのマイグレーション（runMigrations）には入れず、
+     * master_alt は master 接続の設定の database 違い。全テストのマイグレーション（runMigrations）には入れず、
      * 使うテストだけがここで流す（DB が無い既存の開発者環境で、他のテストを巻き込んで落とさないため）。
      * スキーマはマイグレーションの指紋が変わったときと、表が無いときだけ作り直す。
      * DB が無いときは、作り方を添えて失敗させる。
@@ -296,14 +296,14 @@ trait RefreshMultipleDatabases
     {
         $database = $this->altMstDatabaseName();
 
-        config(['database.connections.mst_alt' => array_merge(
-            (array) config('database.connections.mst'),
+        config(['database.connections.master_alt' => array_merge(
+            (array) config('database.connections.master'),
             ['database' => $database],
         )]);
-        DB::purge('mst_alt');
+        DB::purge('master_alt');
 
         try {
-            DB::connection('mst_alt')->getPdo();
+            DB::connection('master_alt')->getPdo();
         } catch (\Throwable $e) {
             $this->fail(
                 "2 つ目の mst DB（{$database}）がありません。docker compose down -v で DB を作り直すか、"
@@ -322,11 +322,11 @@ trait RefreshMultipleDatabases
 
         $upToDate = file_exists($flagFile)
             && file_get_contents($flagFile) === $fingerprint
-            && DB::connection('mst_alt')->getSchemaBuilder()->hasTable('mst_config');
+            && DB::connection('master_alt')->getSchemaBuilder()->hasTable('mst_config');
 
         if (! $upToDate) {
             $this->artisan('migrate:fresh', [
-                '--database' => 'mst_alt',
+                '--database' => 'master_alt',
                 '--path' => $this->migrationPaths('mst'),
                 '--force' => true,
             ]);

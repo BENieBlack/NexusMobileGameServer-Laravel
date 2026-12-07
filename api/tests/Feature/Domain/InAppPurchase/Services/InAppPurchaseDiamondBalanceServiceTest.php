@@ -59,7 +59,7 @@ class InAppPurchaseDiamondBalanceServiceTest extends TestCase
     {
         // Clear all test data
         foreach (['trx_diamond', 'trx_diamond_balance', 'trx_item'] as $table) {
-            DB::connection('trx1')->table($table)->delete();
+            DB::connection('shard1')->table($table)->delete();
         }
 
         ApiSession::clearForTest();
@@ -75,7 +75,7 @@ class InAppPurchaseDiamondBalanceServiceTest extends TestCase
 
         $this->assertSame(500, $this->paidAmount($this->platform));
         // addPaidDiamond は購入単位の行を作らない（運営調整などの経路）
-        $this->assertSame(0, DB::connection('trx1')->table('trx_diamond_balance')->where('sys_player_id', $this->sysPlayerId)->count());
+        $this->assertSame(0, DB::connection('shard1')->table('trx_diamond_balance')->where('sys_player_id', $this->sysPlayerId)->count());
     }
 
     #[Test]
@@ -118,7 +118,7 @@ class InAppPurchaseDiamondBalanceServiceTest extends TestCase
         $this->queryManager->execAllQuery();
 
         $this->assertSame(0, $this->freeAmount());  // 0 になっても行は消さない
-        $this->assertSame(1, DB::connection('trx1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'free_diamond')->count());
+        $this->assertSame(1, DB::connection('shard1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'free_diamond')->count());
         $this->assertSame(300, $this->paidAmount($this->platform));
         $this->assertSame(300, $this->balances($this->platform)[0]->current_amount);  // paid_amount と連動
     }
@@ -146,7 +146,7 @@ class InAppPurchaseDiamondBalanceServiceTest extends TestCase
         $this->diamondBalanceService->consumeDiamond($this->sysPlayerId, 100, isPaidOnly: true);
         $this->queryManager->execAllQuery();
 
-        $this->assertSame(0, DB::connection('trx1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->count());
+        $this->assertSame(0, DB::connection('shard1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->count());
         $this->assertSame(400, $this->paidAmount($this->platform));
     }
 
@@ -306,10 +306,10 @@ class InAppPurchaseDiamondBalanceServiceTest extends TestCase
     public function balanceの合計がpaid_amountに満たないデータ不整合は例外で全体を巻き戻す(): void
     {
         // 不整合: paid_amount は 500 だが balance は 300 しかない（運営の直書きなど）
-        DB::connection('trx1')->table('trx_diamond')->insert([
+        DB::connection('shard1')->table('trx_diamond')->insert([
             'sys_player_id' => $this->sysPlayerId, 'platform' => $this->platform, 'paid_amount' => 500,
         ]);
-        DB::connection('trx1')->table('trx_diamond_balance')->insert([
+        DB::connection('shard1')->table('trx_diamond_balance')->insert([
             'sys_player_id' => $this->sysPlayerId, 'platform' => $this->platform, 'billing_platform' => 'AppStore',
             'current_amount' => 300, 'purchase_amount' => 300, 'unit_price' => 1.00,
         ]);
@@ -339,14 +339,14 @@ class InAppPurchaseDiamondBalanceServiceTest extends TestCase
     {
         $this->seedPaidDiamond($this->sysPlayerId, $this->platform, 100);
         $this->openSession();
-        DB::connection('trx1')->table('log_change_trx')->where('sys_player_id', $this->sysPlayerId)->delete();
+        DB::connection('shard1')->table('log_change_trx')->where('sys_player_id', $this->sysPlayerId)->delete();
 
         $this->diamondBalanceService->consumeDiamond($this->sysPlayerId, 40, isPaidOnly: true);
         $this->queryManager->execAllQuery();
 
         // trx_diamond_balance の専用ログ表（log_change_trx_diamond_balance）には書き込む処理が無く、
         // 実際の記録はこの汎用ログ。current_amount の変更が JSON に出る
-        $log = DB::connection('trx1')->table('log_change_trx')
+        $log = DB::connection('shard1')->table('log_change_trx')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('table_name', 'trx_diamond_balance')
             ->first();
@@ -354,7 +354,7 @@ class InAppPurchaseDiamondBalanceServiceTest extends TestCase
         $this->assertSame('UPDATE', $log->operation);
         $this->assertSame(60, json_decode($log->after_data, true)['current_amount']);
 
-        DB::connection('trx1')->table('log_change_trx')->where('sys_player_id', $this->sysPlayerId)->delete();
+        DB::connection('shard1')->table('log_change_trx')->where('sys_player_id', $this->sysPlayerId)->delete();
     }
 
     #[Test]
@@ -445,7 +445,7 @@ class InAppPurchaseDiamondBalanceServiceTest extends TestCase
 
     private function freeAmount(): int
     {
-        return (int) DB::connection('trx1')->table('trx_item')
+        return (int) DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'free_diamond')
             ->value('free_amount');
@@ -453,7 +453,7 @@ class InAppPurchaseDiamondBalanceServiceTest extends TestCase
 
     private function paidAmount(string $platform): int
     {
-        return (int) DB::connection('trx1')->table('trx_diamond')
+        return (int) DB::connection('shard1')->table('trx_diamond')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('platform', $platform)
             ->value('paid_amount');
@@ -464,7 +464,7 @@ class InAppPurchaseDiamondBalanceServiceTest extends TestCase
      */
     private function balances(string $platform): array
     {
-        return DB::connection('trx1')->table('trx_diamond_balance')
+        return DB::connection('shard1')->table('trx_diamond_balance')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('platform', $platform)
             ->orderBy('id')

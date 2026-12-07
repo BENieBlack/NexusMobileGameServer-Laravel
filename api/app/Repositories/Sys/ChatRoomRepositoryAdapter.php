@@ -24,7 +24,7 @@ use NexusChat\DataTransferObjects\ChatRoom;
  */
 class ChatRoomRepositoryAdapter implements ChatRoomRepositoryInterface
 {
-    private const CONNECTION = 'sys';
+    private const CONNECTION = 'system';
 
     private const TABLE = 'sys_chat_room';
 

@@ -29,7 +29,7 @@ use Tests\TestCase;
  *
  * mst は実物の MySQL（db-master）で動かす。名前が衝突しないよう、このテストだけの使い捨ての `APP_NAME`（nxt + 乱数）で
  * 基底 DB `{app}-testing-master` を作り、版の DB・作業用 DB もその接頭辞で作る。終了時に接頭辞の DB を全部消す。
- * tool・sys 接続は SQLite のメモリに差し替え（tol_master_deploy_run と sys_* は最小の列で作る）、シートの API・ロック・
+ * tool・system 接続は SQLite のメモリに差し替え（tol_master_deploy_run と sys_* は最小の列で作る）、シートの API・ロック・
  * schedule キャッシュはモック、成果物の置き場は Storage::fake。
  */
 class MasterBuildRunnerTest extends TestCase
@@ -53,7 +53,7 @@ class MasterBuildRunnerTest extends TestCase
     {
         parent::setUp();
 
-        $this->originalMstDatabase = (string) config('database.connections.mst.database');
+        $this->originalMstDatabase = (string) config('database.connections.master.database');
         $this->appName = 'nxt'.bin2hex(random_bytes(3));
         Config::set('app.name', $this->appName);
         Config::set('app.env', 'testing');
@@ -65,11 +65,11 @@ class MasterBuildRunnerTest extends TestCase
         Config::set('master_deploy.schedule_ttl', 60);
 
         // 後始末用の接続（基底 DB を消した後でも使えるよう、元のテスト用 DB を指す）
-        Config::set('database.connections.build_test_admin', [...(array) config('database.connections.mst'), 'database' => $this->originalMstDatabase]);
+        Config::set('database.connections.build_test_admin', [...(array) config('database.connections.master'), 'database' => $this->originalMstDatabase]);
 
         $this->createBaseDatabase();
 
-        foreach (['tool', 'sys'] as $name) {
+        foreach (['tool', 'system'] as $name) {
             Config::set("database.connections.{$name}", ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']);
             DB::purge($name);
         }
@@ -111,11 +111,11 @@ class MasterBuildRunnerTest extends TestCase
             }
         } finally {
             DB::purge('build_test_admin');
-            DB::purge('mst');
+            DB::purge('master');
             DB::purge('mst_artifact_read');
             DB::purge('tool');
-            DB::purge('sys');
-            Config::set('database.connections.mst.database', $this->originalMstDatabase);
+            DB::purge('system');
+            Config::set('database.connections.master.database', $this->originalMstDatabase);
         }
         parent::tearDown();
     }
@@ -141,18 +141,18 @@ class MasterBuildRunnerTest extends TestCase
 
         // 版の DB: 畳み後の行だけ（a は新しい deploy_key の行が勝つ。c は T より大きいので入らない）。行の無い表は空の表（R33）
         $db = $deploy['mst_database'];
-        $this->assertSame(['a', 'b'], DB::connection('mst')->table("{$db}.mst_item")->orderBy('id')->pluck('id')->all());
-        $a = DB::connection('mst')->table("{$db}.mst_item")->where('id', 'a')->first();
+        $this->assertSame(['a', 'b'], DB::connection('master')->table("{$db}.mst_item")->orderBy('id')->pluck('id')->all());
+        $a = DB::connection('master')->table("{$db}.mst_item")->where('id', 'a')->first();
         $this->assertSame('A2', $a->name);
         $this->assertSame('R', $a->rarity);
         $this->assertSame('2026060101', (string) $a->deploy_key);
-        $b = DB::connection('mst')->table("{$db}.mst_item")->where('id', 'b')->first();
+        $b = DB::connection('master')->table("{$db}.mst_item")->where('id', 'b')->first();
         $this->assertNull($b->price, 'NULL 可の列の空文字は NULL');
         $this->assertSame('1970-01-01 00:00:00', $a->created_at);
-        $this->assertSame(2, DB::connection('mst')->table("{$db}.mst_item__l10n")->count());
-        $this->assertSame(0, DB::connection('mst')->table("{$db}.mst_empty")->count());
+        $this->assertSame(2, DB::connection('master')->table("{$db}.mst_item__l10n")->count());
+        $this->assertSame(0, DB::connection('master')->table("{$db}.mst_empty")->count());
         // 基底 DB は変えない
-        $this->assertSame(0, DB::connection('mst')->table('mst_item')->count());
+        $this->assertSame(0, DB::connection('master')->table('mst_item')->count());
 
         // 作業用 DB は捨てられ、版の DB だけが残る
         $this->assertSame([$db], $this->databaseList());
@@ -191,16 +191,16 @@ class MasterBuildRunnerTest extends TestCase
         $this->assertSame([2026010101, 2026060101, 2026112201], $digestKeys);
 
         // sys
-        $master = DB::connection('sys')->table('sys_deploy_master')->first();
+        $master = DB::connection('system')->table('sys_deploy_master')->first();
         $this->assertSame($deploy['hash'], $master->hash);
         $this->assertSame($db, $master->mst_database);
         $this->assertSame($dir, $master->artifact_dir);
         $this->assertSame('build', $master->source_kind);
         $this->assertSame('master_build', $master->deployed_by);
         $this->assertNull($master->mst_dropped_at);
-        $this->assertSame(3, DB::connection('sys')->table('sys_deploy_master_table')->count());
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy_asset')->count());
-        $sysDeploy = DB::connection('sys')->table('sys_deploy')->first();
+        $this->assertSame(3, DB::connection('system')->table('sys_deploy_master_table')->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy_asset')->count());
+        $sysDeploy = DB::connection('system')->table('sys_deploy')->first();
         $this->assertSame(self::KEY, (int) $sysDeploy->deploy_key);
         $this->assertSame('2026-11-23 12:00:00', $sysDeploy->start_at);
         $this->assertSame(1, (int) $sysDeploy->is_active);
@@ -231,10 +231,10 @@ class MasterBuildRunnerTest extends TestCase
         $database = $result['deploy']['mst_database'];
         $base = $this->appName.'-testing-master';
         $this->assertSame(
-            DB::connection('mst')->table($base.'.migrations')->orderBy('id')->get(['id', 'migration', 'batch'])->map(fn ($r) => (array) $r)->all(),
-            DB::connection('mst')->table($database.'.migrations')->orderBy('id')->get(['id', 'migration', 'batch'])->map(fn ($r) => (array) $r)->all(),
+            DB::connection('master')->table($base.'.migrations')->orderBy('id')->get(['id', 'migration', 'batch'])->map(fn ($r) => (array) $r)->all(),
+            DB::connection('master')->table($database.'.migrations')->orderBy('id')->get(['id', 'migration', 'batch'])->map(fn ($r) => (array) $r)->all(),
         );
-        $this->assertCount(2, DB::connection('mst')->table($database.'.migrations')->get());
+        $this->assertCount(2, DB::connection('master')->table($database.'.migrations')->get());
         $this->assertNotContains('migrations', (new MasterVersionDatabase)->listTables($database));
     }
 
@@ -248,7 +248,7 @@ class MasterBuildRunnerTest extends TestCase
             $databases->schemaFingerprint($this->appName.'-testing-master'),
             $databases->schemaFingerprint($result['deploy']['mst_database']),
         );
-        $this->assertSame($databases->schemaFingerprint($this->appName.'-testing-master'), $result['artifact'] ? DB::connection('sys')->table('sys_deploy_master')->value('schema_fingerprint') : null);
+        $this->assertSame($databases->schemaFingerprint($this->appName.'-testing-master'), $result['artifact'] ? DB::connection('system')->table('sys_deploy_master')->value('schema_fingerprint') : null);
     }
 
     #[Test]
@@ -262,8 +262,8 @@ class MasterBuildRunnerTest extends TestCase
         $this->assertFalse($second['deploy']['is_new']);
         $this->assertTrue($second['deploy']['database_reused']);
         $this->assertTrue($second['artifact']['reused']);
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy_master')->count());
-        $this->assertSame(2, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy_master')->count());
+        $this->assertSame(2, DB::connection('system')->table('sys_deploy')->count());
         $this->assertNotSame($first['deploy']['sys_deploy_id'], $second['deploy']['sys_deploy_id']);
         $this->assertSame([$first['deploy']['mst_database']], $this->databaseList());
         // 再利用した DB は、この run が作ったものではない
@@ -280,10 +280,10 @@ class MasterBuildRunnerTest extends TestCase
         $this->assertNotSame($first['deploy']['hash'], $second['deploy']['hash']);
         $this->assertNotSame($first['deploy']['mst_database'], $second['deploy']['mst_database']);
         $this->assertTrue($second['deploy']['is_new']);
-        $this->assertSame(2, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(2, DB::connection('system')->table('sys_deploy_master')->count());
         $this->assertCount(2, $this->databaseList());
         // 他の sys_deploy を無効にしない
-        $this->assertSame([1, 1], DB::connection('sys')->table('sys_deploy')->orderBy('id')->pluck('is_active')->map(fn ($v) => (int) $v)->all());
+        $this->assertSame([1, 1], DB::connection('system')->table('sys_deploy')->orderBy('id')->pluck('is_active')->map(fn ($v) => (int) $v)->all());
     }
 
     #[Test]
@@ -317,9 +317,9 @@ class MasterBuildRunnerTest extends TestCase
         $this->assertSame('fixed', $result['deploy']['mode']);
         $this->assertSame(9999999999, $result['deploy']['deploy_key']);
         $this->assertSame('fixed', $this->run1()->mode);
-        $this->assertSame(0, (int) DB::connection('sys')->table('sys_deploy_master')->value('deploy_count'));
+        $this->assertSame(0, (int) DB::connection('system')->table('sys_deploy_master')->value('deploy_count'));
         // 9999999999 は予約帯。T 以下の行は全部入る
-        $this->assertSame(3, DB::connection('mst')->table($result['deploy']['mst_database'].'.mst_item')->count());
+        $this->assertSame(3, DB::connection('master')->table($result['deploy']['mst_database'].'.mst_item')->count());
     }
 
     // ---- 失敗時の途中の DB の孤児管理 ----
@@ -339,7 +339,7 @@ class MasterBuildRunnerTest extends TestCase
         $this->assertSame('load_failed', $run->error_code);
         $summary = json_decode($run->summary, true);
         $this->assertSame([], $summary['created_database_list'], '捨てたものは一覧から外れる');
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy_master')->count());
         $this->assertSame([], Storage::disk(MasterArtifactStore::DISK)->allFiles());
     }
 
@@ -362,7 +362,7 @@ class MasterBuildRunnerTest extends TestCase
         $this->assertSame('store', $run->phase);
         $this->assertNotNull($run->mst_database, '作る直前に書いた名前が残る');
         $this->assertSame([], json_decode($run->summary, true)['created_database_list']);
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy_master')->count());
     }
 
     #[Test]
@@ -370,8 +370,8 @@ class MasterBuildRunnerTest extends TestCase
     {
         // 1 回目の build の DB を孤児（sys に行が無い DB）にする
         $first = $this->runner()->run();
-        DB::connection('sys')->table('sys_deploy_master')->delete();
-        DB::connection('sys')->table('sys_deploy')->delete();
+        DB::connection('system')->table('sys_deploy_master')->delete();
+        DB::connection('system')->table('sys_deploy')->delete();
         Storage::disk(MasterArtifactStore::DISK)->deleteDirectory($first['deploy']['artifact_dir']);
 
         $store = new class extends MasterArtifactStore
@@ -398,14 +398,14 @@ class MasterBuildRunnerTest extends TestCase
     {
         $first = $this->runner()->run();
         $name = $first['deploy']['mst_database'];
-        DB::connection('sys')->table('sys_deploy_master')->delete();
-        DB::connection('sys')->table('sys_deploy')->delete();
-        DB::connection('mst')->table("{$name}.mst_item")->where('id', 'a')->update(['name' => '改ざん']);
+        DB::connection('system')->table('sys_deploy_master')->delete();
+        DB::connection('system')->table('sys_deploy')->delete();
+        DB::connection('master')->table("{$name}.mst_item")->where('id', 'a')->update(['name' => '改ざん']);
 
         $this->expectRunError(MasterDeployRunException::MST_DATABASE_COLLISION);
 
         $this->assertSame([$name], $this->databaseList());
-        $this->assertSame('改ざん', DB::connection('mst')->table("{$name}.mst_item")->where('id', 'a')->value('name'));
+        $this->assertSame('改ざん', DB::connection('master')->table("{$name}.mst_item")->where('id', 'a')->value('name'));
     }
 
     #[Test]
@@ -414,12 +414,12 @@ class MasterBuildRunnerTest extends TestCase
         $first = $this->runner()->run();
         $name = $first['deploy']['mst_database'];
         // sys には行があるが、DB の中身が成果物と合わない（往復検査の不一致）
-        DB::connection('mst')->table("{$name}.mst_item")->where('id', 'b')->delete();
+        DB::connection('master')->table("{$name}.mst_item")->where('id', 'b')->delete();
 
         $this->expectRunError(MasterDeployRunException::MST_DATABASE_COLLISION);
 
         $this->assertSame([$name], $this->databaseList(), 'この run が作った名前ではないので DROP しない');
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy_master')->count());
     }
 
     #[Test]
@@ -428,8 +428,8 @@ class MasterBuildRunnerTest extends TestCase
         $first = $this->runner()->run();
         $name = $first['deploy']['mst_database'];
         // 掃除（DB を DROP して mst_dropped_at を入れる）の再現
-        DB::connection('mst')->statement('DROP DATABASE `'.$name.'`');
-        DB::connection('sys')->table('sys_deploy_master')->update(['mst_dropped_at' => '2026-11-23 11:00:00']);
+        DB::connection('master')->statement('DROP DATABASE `'.$name.'`');
+        DB::connection('system')->table('sys_deploy_master')->update(['mst_dropped_at' => '2026-11-23 11:00:00']);
 
         $second = $this->runner()->run();
 
@@ -437,8 +437,8 @@ class MasterBuildRunnerTest extends TestCase
         $this->assertFalse($second['deploy']['database_reused']);
         $this->assertSame($name, $second['deploy']['mst_database']);
         $this->assertSame([$name], $this->databaseList());
-        $this->assertNull(DB::connection('sys')->table('sys_deploy_master')->value('mst_dropped_at'));
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertNull(DB::connection('system')->table('sys_deploy_master')->value('mst_dropped_at'));
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy_master')->count());
         $this->assertSame([$name], json_decode((string) $this->run1()->summary, true)['created_database_list']);
     }
 
@@ -448,8 +448,8 @@ class MasterBuildRunnerTest extends TestCase
         // 1 回目の build で成果物を作り、完全な hash だけ違う（先頭 16 文字は同じ）manifest に差し替える
         $first = $this->runner()->run();
         $dir = $first['deploy']['artifact_dir'];
-        DB::connection('sys')->table('sys_deploy_master')->delete();
-        DB::connection('sys')->table('sys_deploy')->delete();
+        DB::connection('system')->table('sys_deploy_master')->delete();
+        DB::connection('system')->table('sys_deploy')->delete();
         $disk = Storage::disk(MasterArtifactStore::DISK);
         $manifest = json_decode($disk->get("{$dir}/manifest.json"), true);
         $manifest['hash'] = substr($manifest['hash'], 0, 16).str_repeat('0', 48);
@@ -613,8 +613,8 @@ class MasterBuildRunnerTest extends TestCase
     #[Test]
     public function mst接続のdatabaseが_ap_p_nam_e_ap_p_en_v_masterでなければbase_database_mismatch(): void
     {
-        Config::set('database.connections.mst.database', $this->originalMstDatabase);
-        DB::purge('mst');
+        Config::set('database.connections.master.database', $this->originalMstDatabase);
+        DB::purge('master');
         $this->lock->shouldNotReceive('acquire');
 
         $this->expectRunError(MasterDeployRunException::BASE_DATABASE_MISMATCH);
@@ -649,7 +649,7 @@ class MasterBuildRunnerTest extends TestCase
         $result = $this->runner()->run(['start_at' => '2026-11-23 11:00:00']);
 
         $this->assertSame('2026-11-23 11:00:00', $result['deploy']['start_at']);
-        $this->assertSame('2026-11-23 11:00:00', DB::connection('sys')->table('sys_deploy')->value('start_at'));
+        $this->assertSame('2026-11-23 11:00:00', DB::connection('system')->table('sys_deploy')->value('start_at'));
     }
 
     #[Test]
@@ -662,7 +662,7 @@ class MasterBuildRunnerTest extends TestCase
         $this->assertContains('already_registered', array_column($second['build']['warning_list'], 'code'));
         $this->assertFalse($second['deploy']['is_new']);
         $this->assertSame($first['deploy']['sys_deploy_id'], $second['deploy']['sys_deploy_id']);
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy')->count());
 
         // 新しい版（別の内容）を、より前の start_at で登録すると shadowed
         $this->sheets['tables']['mst_item']['entries'][] = $this->entry('mst_item', 'e', '2026112201', ['name' => 'E', 'price' => '1', 'rarity' => 'C']);
@@ -680,7 +680,7 @@ class MasterBuildRunnerTest extends TestCase
         $this->assertSame(1, $error->extra['error_total']);
         $this->assertSame([], $this->databaseList());
         $this->assertSame([], Storage::disk(MasterArtifactStore::DISK)->allFiles());
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy_master')->count());
         $run = $this->run1();
         $this->assertSame('failed', $run->status);
         $this->assertSame('validate', $run->phase);
@@ -717,7 +717,7 @@ class MasterBuildRunnerTest extends TestCase
         $this->assertSame(0, DB::connection('tool')->table('tol_master_deploy_run')->count());
         $this->assertSame([], $this->databaseList());
         $this->assertSame([], Storage::disk(MasterArtifactStore::DISK)->allFiles());
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy_master')->count());
     }
 
     #[Test]
@@ -828,8 +828,8 @@ class MasterBuildRunnerTest extends TestCase
         $admin->statement("CREATE TABLE `{$base}`.migrations (id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, migration VARCHAR(255) NOT NULL, batch INT NOT NULL)");
         $admin->statement("INSERT INTO `{$base}`.migrations (migration, batch) VALUES ('2026_01_01_000001_create_a', 1), ('2026_02_01_000001_add_b', 2)");
 
-        Config::set('database.connections.mst.database', $base);
-        DB::purge('mst');
+        Config::set('database.connections.master.database', $base);
+        DB::purge('master');
         DB::purge('mst_artifact_read');
     }
 
@@ -860,7 +860,7 @@ class MasterBuildRunnerTest extends TestCase
             $t->dateTime('created_at')->nullable();
             $t->dateTime('updated_at')->nullable();
         });
-        Schema::connection('sys')->create('sys_deploy_master', function ($t) {
+        Schema::connection('system')->create('sys_deploy_master', function ($t) {
             $t->id();
             $t->bigInteger('deploy_key');
             $t->string('hash', 64);
@@ -880,7 +880,7 @@ class MasterBuildRunnerTest extends TestCase
             $t->unique(['deploy_key', 'hash']);
             $t->unique('mst_database');
         });
-        Schema::connection('sys')->create('sys_deploy_asset', function ($t) {
+        Schema::connection('system')->create('sys_deploy_asset', function ($t) {
             $t->id();
             $t->bigInteger('deploy_key');
             $t->string('hash', 64);
@@ -894,7 +894,7 @@ class MasterBuildRunnerTest extends TestCase
             $t->dateTime('updated_at')->nullable();
             $t->unique(['deploy_key', 'hash']);
         });
-        Schema::connection('sys')->create('sys_deploy', function ($t) {
+        Schema::connection('system')->create('sys_deploy', function ($t) {
             $t->id();
             $t->bigInteger('deploy_key');
             $t->dateTime('start_at');
@@ -904,7 +904,7 @@ class MasterBuildRunnerTest extends TestCase
             $t->dateTime('created_at')->nullable();
             $t->dateTime('updated_at')->nullable();
         });
-        Schema::connection('sys')->create('sys_deploy_master_table', function ($t) {
+        Schema::connection('system')->create('sys_deploy_master_table', function ($t) {
             $t->unsignedBigInteger('sys_deploy_master_id');
             $t->string('table_name', 128);
             $t->string('hash', 64);

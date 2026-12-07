@@ -25,19 +25,19 @@ class ShardMapperTest extends TestCase
     }
 
     #[Test]
-    public function get_log_connection_returns_trx1_for_trx1(): void
+    public function get_log_connection_returns_shard1_for_shard1(): void
     {
-        $result = ShardMapper::resolveLogConnection('trx1');
+        $result = ShardMapper::resolveLogConnection('shard1');
 
-        $this->assertEquals('trx1', $result);
+        $this->assertEquals('shard1', $result);
     }
 
     #[Test]
-    public function get_log_connection_returns_trx2_for_trx2(): void
+    public function get_log_connection_returns_shard2_for_shard2(): void
     {
-        $result = ShardMapper::resolveLogConnection('trx2');
+        $result = ShardMapper::resolveLogConnection('shard2');
 
-        $this->assertEquals('trx2', $result);
+        $this->assertEquals('shard2', $result);
     }
 
     #[Test]
@@ -46,8 +46,8 @@ class ShardMapperTest extends TestCase
         // DB_SHARD_COUNT=4の場合
         putenv('DB_SHARD_COUNT=4');
 
-        $this->assertEquals('trx3', ShardMapper::resolveLogConnection('trx3'));
-        $this->assertEquals('trx4', ShardMapper::resolveLogConnection('trx4'));
+        $this->assertEquals('shard3', ShardMapper::resolveLogConnection('shard3'));
+        $this->assertEquals('shard4', ShardMapper::resolveLogConnection('shard4'));
 
         // 元に戻す
         putenv('DB_SHARD_COUNT=2');
@@ -66,25 +66,25 @@ class ShardMapperTest extends TestCase
     public function get_log_connection_throws_exception_for_out_of_range_shard(): void
     {
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Unknown trx connection: trx99');
+        $this->expectExceptionMessage('Unknown trx connection: shard99');
 
-        ShardMapper::resolveLogConnection('trx99');
+        ShardMapper::resolveLogConnection('shard99');
     }
 
     #[Test]
-    public function get_trx_connection_returns_trx1_for_trx1(): void
+    public function get_trx_connection_returns_shard1_for_shard1(): void
     {
-        $result = ShardMapper::resolveTrxConnection('trx1');
+        $result = ShardMapper::resolveTrxConnection('shard1');
 
-        $this->assertEquals('trx1', $result);
+        $this->assertEquals('shard1', $result);
     }
 
     #[Test]
-    public function get_trx_connection_returns_trx2_for_trx2(): void
+    public function get_trx_connection_returns_shard2_for_shard2(): void
     {
-        $result = ShardMapper::resolveTrxConnection('trx2');
+        $result = ShardMapper::resolveTrxConnection('shard2');
 
-        $this->assertEquals('trx2', $result);
+        $this->assertEquals('shard2', $result);
     }
 
     #[Test]
@@ -93,8 +93,8 @@ class ShardMapperTest extends TestCase
         // DB_SHARD_COUNT=4の場合
         putenv('DB_SHARD_COUNT=4');
 
-        $this->assertEquals('trx3', ShardMapper::resolveTrxConnection('trx3'));
-        $this->assertEquals('trx4', ShardMapper::resolveTrxConnection('trx4'));
+        $this->assertEquals('shard3', ShardMapper::resolveTrxConnection('shard3'));
+        $this->assertEquals('shard4', ShardMapper::resolveTrxConnection('shard4'));
 
         // 元に戻す
         putenv('DB_SHARD_COUNT=2');
@@ -114,7 +114,7 @@ class ShardMapperTest extends TestCase
     {
         $result = ShardMapper::allLogConnections();
 
-        $this->assertEquals(['trx1', 'trx2'], $result);
+        $this->assertEquals(['shard1', 'shard2'], $result);
     }
 
     #[Test]
@@ -125,7 +125,7 @@ class ShardMapperTest extends TestCase
 
         $result = ShardMapper::allLogConnections();
 
-        $this->assertEquals(['trx1', 'trx2', 'trx3', 'trx4'], $result);
+        $this->assertEquals(['shard1', 'shard2', 'shard3', 'shard4'], $result);
 
         // 元に戻す
         putenv('DB_SHARD_COUNT=2');
@@ -136,7 +136,7 @@ class ShardMapperTest extends TestCase
     {
         $result = ShardMapper::allTrxConnections();
 
-        $this->assertEquals(['trx1', 'trx2'], $result);
+        $this->assertEquals(['shard1', 'shard2'], $result);
     }
 
     #[Test]
@@ -147,7 +147,7 @@ class ShardMapperTest extends TestCase
 
         $result = ShardMapper::allTrxConnections();
 
-        $this->assertEquals(['trx1', 'trx2', 'trx3', 'trx4'], $result);
+        $this->assertEquals(['shard1', 'shard2', 'shard3', 'shard4'], $result);
 
         // 元に戻す
         putenv('DB_SHARD_COUNT=2');
@@ -156,8 +156,8 @@ class ShardMapperTest extends TestCase
     #[Test]
     public function is_valid_trx_connection_returns_true_for_valid_connections(): void
     {
-        $this->assertTrue(ShardMapper::isValidTrxConnection('trx1'));
-        $this->assertTrue(ShardMapper::isValidTrxConnection('trx2'));
+        $this->assertTrue(ShardMapper::isValidTrxConnection('shard1'));
+        $this->assertTrue(ShardMapper::isValidTrxConnection('shard2'));
     }
 
     #[Test]
@@ -166,9 +166,9 @@ class ShardMapperTest extends TestCase
         // DB_SHARD_COUNT=4の場合
         putenv('DB_SHARD_COUNT=4');
 
-        $this->assertTrue(ShardMapper::isValidTrxConnection('trx3'));
-        $this->assertTrue(ShardMapper::isValidTrxConnection('trx4'));
-        $this->assertFalse(ShardMapper::isValidTrxConnection('trx5'));
+        $this->assertTrue(ShardMapper::isValidTrxConnection('shard3'));
+        $this->assertTrue(ShardMapper::isValidTrxConnection('shard4'));
+        $this->assertFalse(ShardMapper::isValidTrxConnection('shard5'));
 
         // 元に戻す
         putenv('DB_SHARD_COUNT=2');
@@ -179,14 +179,14 @@ class ShardMapperTest extends TestCase
     {
         $this->assertFalse(ShardMapper::isValidTrxConnection('invalid'));
         $this->assertFalse(ShardMapper::isValidTrxConnection('log1'));
-        $this->assertFalse(ShardMapper::isValidTrxConnection('trx99'));
+        $this->assertFalse(ShardMapper::isValidTrxConnection('shard99'));
     }
 
     #[Test]
     public function is_valid_log_connection_returns_true_for_valid_connections(): void
     {
-        $this->assertTrue(ShardMapper::isValidLogConnection('trx1'));
-        $this->assertTrue(ShardMapper::isValidLogConnection('trx2'));
+        $this->assertTrue(ShardMapper::isValidLogConnection('shard1'));
+        $this->assertTrue(ShardMapper::isValidLogConnection('shard2'));
     }
 
     #[Test]
@@ -195,8 +195,8 @@ class ShardMapperTest extends TestCase
         // DB_SHARD_COUNT=4の場合
         putenv('DB_SHARD_COUNT=4');
 
-        $this->assertTrue(ShardMapper::isValidLogConnection('trx3'));
-        $this->assertTrue(ShardMapper::isValidLogConnection('trx4'));
+        $this->assertTrue(ShardMapper::isValidLogConnection('shard3'));
+        $this->assertTrue(ShardMapper::isValidLogConnection('shard4'));
         $this->assertFalse(ShardMapper::isValidLogConnection('log5'));
 
         // 元に戻す
@@ -208,6 +208,6 @@ class ShardMapperTest extends TestCase
     {
         $this->assertFalse(ShardMapper::isValidLogConnection('invalid'));
         $this->assertFalse(ShardMapper::isValidLogConnection('log1'));
-        $this->assertFalse(ShardMapper::isValidLogConnection('trx99'));
+        $this->assertFalse(ShardMapper::isValidLogConnection('shard99'));
     }
 }

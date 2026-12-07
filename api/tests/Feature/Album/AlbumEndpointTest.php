@@ -53,7 +53,7 @@ class AlbumEndpointTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['trx1', 'trx2'] as $connection) {
+        foreach (['shard1', 'shard2'] as $connection) {
             DB::connection($connection)->table('trx_album')
                 ->where('sys_player_id', $this->sysPlayerId)->delete();
         }
@@ -276,12 +276,12 @@ class AlbumEndpointTest extends TestCase
 
     private function createMaster(): void
     {
-        DB::connection('mst')->table('mst_unit')->insert([
+        DB::connection('master')->table('mst_unit')->insert([
             ['id' => 'unit_knight_001', 'type' => 'attack', 'element' => 'fire', 'rarity' => 'R', 'is_album_target' => true],
             ['id' => 'unit_mage_002', 'type' => 'attack', 'element' => 'water', 'rarity' => 'SR', 'is_album_target' => true],
         ]);
 
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             // 収集対象のアイテム
             ['id' => 'item_collectible_001', 'type' => 'material', 'effect' => 'none', 'value' => 0, 'is_album_target' => true],
             // 消耗品はアルバムに載せない
@@ -297,8 +297,8 @@ class AlbumEndpointTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_unit')->delete();
-        DB::connection('mst')->table('mst_item')->delete();
-        DB::connection('mst')->table('mst_equipment')->delete();
+        DB::connection('master')->table('mst_unit')->delete();
+        DB::connection('master')->table('mst_item')->delete();
+        DB::connection('master')->table('mst_equipment')->delete();
     }
 }

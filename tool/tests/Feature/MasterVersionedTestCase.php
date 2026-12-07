@@ -21,7 +21,7 @@ use Tests\TestCase;
  *
  * mst は実物の MySQL（db-master）で動かす。名前が衝突しないよう、テストごとに使い捨ての `APP_NAME`（nxt + 乱数）で基底 DB
  * `{app}-{env}-master` を作り、版の DB・作業用 DB もその接頭辞で作る。終了時に接頭辞の DB を全部消す。
- * tool・sys 接続は SQLite のメモリに差し替え、ロック・schedule キャッシュはモック、成果物の置き場は Storage::fake。
+ * tool・system 接続は SQLite のメモリに差し替え、ロック・schedule キャッシュはモック、成果物の置き場は Storage::fake。
  * 版の成果物は、実物の MasterBuildRunner（シートはモック）で作る。
  */
 abstract class MasterVersionedTestCase extends TestCase
@@ -48,7 +48,7 @@ abstract class MasterVersionedTestCase extends TestCase
     {
         parent::setUp();
 
-        $this->originalMstDatabase = (string) config('database.connections.mst.database');
+        $this->originalMstDatabase = (string) config('database.connections.master.database');
         $this->appName = 'nxt'.bin2hex(random_bytes(3));
         Config::set('app.name', $this->appName);
         Config::set('app.env', $this->envName());
@@ -63,10 +63,10 @@ abstract class MasterVersionedTestCase extends TestCase
         Config::set('master_deploy.keep_version_count', 3);
         Config::set('master_deploy.orphan_grace_hours', 24);
 
-        Config::set('database.connections.build_test_admin', [...(array) config('database.connections.mst'), 'database' => $this->originalMstDatabase]);
+        Config::set('database.connections.build_test_admin', [...(array) config('database.connections.master'), 'database' => $this->originalMstDatabase]);
         $this->createBaseDatabase();
 
-        foreach (['tool', 'sys'] as $name) {
+        foreach (['tool', 'system'] as $name) {
             Config::set("database.connections.{$name}", ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']);
             DB::purge($name);
         }
@@ -93,11 +93,11 @@ abstract class MasterVersionedTestCase extends TestCase
             }
         } finally {
             DB::purge('build_test_admin');
-            DB::purge('mst');
+            DB::purge('master');
             DB::purge('mst_artifact_read');
             DB::purge('tool');
-            DB::purge('sys');
-            Config::set('database.connections.mst.database', $this->originalMstDatabase);
+            DB::purge('system');
+            Config::set('database.connections.master.database', $this->originalMstDatabase);
         }
         parent::tearDown();
     }
@@ -175,7 +175,7 @@ abstract class MasterVersionedTestCase extends TestCase
             $admin->statement('DROP DATABASE IF EXISTS `'.str_replace('`', '``', (string) $row->name).'`');
         }
         foreach (['sys_deploy', 'sys_deploy_master', 'sys_deploy_asset', 'sys_deploy_master_table'] as $table) {
-            DB::connection('sys')->table($table)->delete();
+            DB::connection('system')->table($table)->delete();
         }
         DB::connection('tool')->table('tol_master_deploy_run')->delete();
         foreach (Storage::disk(MasterArtifactStore::DISK)->directories() as $directory) {
@@ -242,8 +242,8 @@ abstract class MasterVersionedTestCase extends TestCase
         $admin->statement("CREATE TABLE `{$base}`.migrations (id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, migration VARCHAR(255) NOT NULL, batch INT NOT NULL)");
         $admin->statement("INSERT INTO `{$base}`.migrations (migration, batch) VALUES ('2026_01_01_000001_create_a', 1), ('2026_02_01_000001_add_b', 2)");
 
-        Config::set('database.connections.mst.database', $base);
-        DB::purge('mst');
+        Config::set('database.connections.master.database', $base);
+        DB::purge('master');
         DB::purge('mst_artifact_read');
     }
 
@@ -274,7 +274,7 @@ abstract class MasterVersionedTestCase extends TestCase
             $t->dateTime('created_at')->nullable();
             $t->dateTime('updated_at')->nullable();
         });
-        Schema::connection('sys')->create('sys_deploy_master', function ($t) {
+        Schema::connection('system')->create('sys_deploy_master', function ($t) {
             $t->id();
             $t->bigInteger('deploy_key');
             $t->string('hash', 64);
@@ -294,7 +294,7 @@ abstract class MasterVersionedTestCase extends TestCase
             $t->unique(['deploy_key', 'hash']);
             $t->unique('mst_database');
         });
-        Schema::connection('sys')->create('sys_deploy_asset', function ($t) {
+        Schema::connection('system')->create('sys_deploy_asset', function ($t) {
             $t->id();
             $t->bigInteger('deploy_key');
             $t->string('hash', 64);
@@ -308,7 +308,7 @@ abstract class MasterVersionedTestCase extends TestCase
             $t->dateTime('updated_at')->nullable();
             $t->unique(['deploy_key', 'hash']);
         });
-        Schema::connection('sys')->create('sys_deploy', function ($t) {
+        Schema::connection('system')->create('sys_deploy', function ($t) {
             $t->id();
             $t->bigInteger('deploy_key');
             $t->dateTime('start_at');
@@ -318,7 +318,7 @@ abstract class MasterVersionedTestCase extends TestCase
             $t->dateTime('created_at')->nullable();
             $t->dateTime('updated_at')->nullable();
         });
-        Schema::connection('sys')->create('sys_deploy_master_table', function ($t) {
+        Schema::connection('system')->create('sys_deploy_master_table', function ($t) {
             $t->unsignedBigInteger('sys_deploy_master_id');
             $t->string('table_name', 128);
             $t->string('hash', 64);

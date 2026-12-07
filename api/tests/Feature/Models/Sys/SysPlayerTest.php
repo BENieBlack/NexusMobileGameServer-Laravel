@@ -188,7 +188,7 @@ class SysPlayerTest extends TestCase
     {
         $levels = [1 => [0, 50], 2 => [100, 60], 3 => [250, 70], 4 => [400, 80], 5 => [600, 90]];
 
-        DB::connection('mst')->table('mst_player_level')->insert(
+        DB::connection('master')->table('mst_player_level')->insert(
             array_map(
                 fn (int $level, array $spec) => [
                     'id' => MstPlayerLevel::makeId($level),
@@ -208,7 +208,7 @@ class SysPlayerTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_player_level')->delete();
+        DB::connection('master')->table('mst_player_level')->delete();
         $this->refreshMstCache();
     }
 }

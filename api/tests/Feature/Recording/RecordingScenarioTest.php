@@ -48,7 +48,7 @@ class RecordingScenarioTest extends RecordingTestCase
         }
         $this->assertSame(3, $this->countAgreements(markedOnly: true));
         $this->assertSame(1, $this->countMaintenance(markedOnly: true));
-        $this->assertSame(1, DB::connection('sys')->table('sys_maintenance')->where('title', 'like', '[REC]%')->where('is_active', true)->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_maintenance')->where('title', 'like', '[REC]%')->where('is_active', true)->count());
     }
 
     #[Test]
@@ -59,7 +59,7 @@ class RecordingScenarioTest extends RecordingTestCase
         $this->app->forgetInstance(MaintenanceService::class);
         config(['maintenance.cache.enabled' => true]);
         $service = $this->app->make(MaintenanceService::class);
-        DB::connection('sys')->table('sys_maintenance')->update(['is_active' => false]);
+        DB::connection('system')->table('sys_maintenance')->update(['is_active' => false]);
         $this->assertFalse($service->isUnderMaintenance());
 
         // On → 503 になる（この判定でキャッシュに載る）
@@ -89,7 +89,7 @@ class RecordingScenarioTest extends RecordingTestCase
         $this->assertSame($before + 3, $this->countAgreements(markedOnly: false));
         $this->assertSame(
             ['rec-future', 'rec-optional', 'rec-required'],
-            DB::connection('sys')->table('sys_agreement')->where('version', 'like', 'rec-%')->orderBy('version')->pluck('version')->all(),
+            DB::connection('system')->table('sys_agreement')->where('version', 'like', 'rec-%')->orderBy('version')->pluck('version')->all(),
         );
     }
 
@@ -97,28 +97,28 @@ class RecordingScenarioTest extends RecordingTestCase
     public function ログインボーナスは作られ無効から有効に戻り行数は変わらない(): void
     {
         $this->runSeeder(RecordingLoginBonusSeeder::class);
-        $bonusCount = DB::connection('mst')->table('mst_login_bonus')->count();
-        $contentCount = DB::connection('mst')->table('mst_login_bonus_content')->count();
+        $bonusCount = DB::connection('master')->table('mst_login_bonus')->count();
+        $contentCount = DB::connection('master')->table('mst_login_bonus_content')->count();
 
         // 2回目: 行数は変わらない
         $this->runSeeder(RecordingLoginBonusSeeder::class);
-        $this->assertSame($bonusCount, DB::connection('mst')->table('mst_login_bonus')->count());
-        $this->assertSame($contentCount, DB::connection('mst')->table('mst_login_bonus_content')->count());
-        $this->assertSame(7, DB::connection('mst')->table('mst_login_bonus_content')->where('mst_login_bonus_id', 'daily_login')->distinct()->count('day'));
+        $this->assertSame($bonusCount, DB::connection('master')->table('mst_login_bonus')->count());
+        $this->assertSame($contentCount, DB::connection('master')->table('mst_login_bonus_content')->count());
+        $this->assertSame(7, DB::connection('master')->table('mst_login_bonus_content')->where('mst_login_bonus_id', 'daily_login')->distinct()->count('day'));
 
         // 無効化 → 有効に戻す
         $this->runSeeder(RecordingLoginBonusDisabledSeeder::class);
         $this->assertFalse($this->dailyLoginIsActive());
         $this->runSeeder(RecordingLoginBonusSeeder::class);
         $this->assertTrue($this->dailyLoginIsActive());
-        $this->assertSame($bonusCount, DB::connection('mst')->table('mst_login_bonus')->count());
+        $this->assertSame($bonusCount, DB::connection('master')->table('mst_login_bonus')->count());
     }
 
     #[Test]
     public function ログインボーナスは他の行を消さない(): void
     {
         // 前提: 別のログインボーナスが1件ある
-        DB::connection('mst')->table('mst_login_bonus')->updateOrInsert(['id' => 'other_bonus'], [
+        DB::connection('master')->table('mst_login_bonus')->updateOrInsert(['id' => 'other_bonus'], [
             'type' => 'daily', 'loop_days' => 7, 'priority' => 0, 'is_active' => true,
         ]);
 
@@ -126,14 +126,14 @@ class RecordingScenarioTest extends RecordingTestCase
         $this->runSeeder(RecordingLoginBonusDisabledSeeder::class);
         $this->runSeeder(RecordingResetSeeder::class);
 
-        $this->assertTrue(DB::connection('mst')->table('mst_login_bonus')->where('id', 'other_bonus')->exists());
+        $this->assertTrue(DB::connection('master')->table('mst_login_bonus')->where('id', 'other_bonus')->exists());
     }
 
     #[Test]
     public function メンテナンスを有効にして解除できマーカー行だけを触る(): void
     {
         // 前提: 運営が入れた本物の（マーカーなし）メンテナンスが1件ある
-        DB::connection('sys')->table('sys_maintenance')->insert([
+        DB::connection('system')->table('sys_maintenance')->insert([
             'title' => '本物のメンテナンス', 'message' => 'm', 'start_at' => '2020-01-01 00:00:00', 'end_at' => null, 'is_active' => false,
         ]);
         $before = $this->countMaintenance(markedOnly: false);
@@ -154,17 +154,17 @@ class RecordingScenarioTest extends RecordingTestCase
         $this->runSeeder(RecordingMaintenanceOffSeeder::class);
         $this->assertSame(
             0,
-            DB::connection('sys')->table('sys_maintenance')->where('title', 'like', '[REC]%')->where('is_active', true)->count(),
+            DB::connection('system')->table('sys_maintenance')->where('title', 'like', '[REC]%')->where('is_active', true)->count(),
         );
         $this->assertSame($before + 1, $this->countMaintenance(markedOnly: false));
-        $this->assertFalse((bool) DB::connection('sys')->table('sys_maintenance')->where('title', '本物のメンテナンス')->value('is_active'));
+        $this->assertFalse((bool) DB::connection('system')->table('sys_maintenance')->where('title', '本物のメンテナンス')->value('is_active'));
     }
 
     #[Test]
     public function デプロイは版の成果物とdbがあれば登録し2回流しても増えず本物の有効なデプロイを残す(): void
     {
         // 前提: 配信ファイルを持たない本物の有効なデプロイ（基本シードと同じ形）と、build が作った録画用の版
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $version = $this->prepareRecordingVersion();
         $realActive = $sys->table('sys_deploy')->where('is_active', true)->count();
 
@@ -194,7 +194,7 @@ class RecordingScenarioTest extends RecordingTestCase
     public function デプロイは有効なデプロイが無くても登録でき_version_apiが成功する(): void
     {
         $this->prepareRecordingVersion();
-        DB::connection('sys')->table('sys_deploy')->update(['is_active' => false]);
+        DB::connection('system')->table('sys_deploy')->update(['is_active' => false]);
 
         $this->runSeeder(RecordingDeploySeeder::class);
 
@@ -205,7 +205,7 @@ class RecordingScenarioTest extends RecordingTestCase
     public function 運営ツールの10桁のdeploy_keyの有効なデプロイがあっても録画用を登録し本物はリセットでも消さない(): void
     {
         $this->prepareRecordingVersion();
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $realKey = 2026112201;
         $this->assertLessThan(RecordingDeploySeeder::DEPLOY_KEY, $realKey);
         $sys->table('sys_deploy')->insert([
@@ -226,7 +226,7 @@ class RecordingScenarioTest extends RecordingTestCase
     #[Test]
     public function リセットは本物のsys_deployが録画用のmasterを共有していても本物の行を消さない(): void
     {
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $this->runSeeder(RecordingDeploySeeder::class);
         $recMasterId = $sys->table('sys_deploy_master')->where('deploy_key', RecordingDeploySeeder::DEPLOY_KEY)->value('id');
         $this->assertNotNull($recMasterId);
@@ -249,25 +249,25 @@ class RecordingScenarioTest extends RecordingTestCase
     public function リセットはマーカー行だけを消し非マーカー行を残す(): void
     {
         // 前提: 非マーカーの規約・メンテナンス・デプロイと、全シナリオの投入
-        DB::connection('sys')->table('sys_agreement')->insert([
+        DB::connection('system')->table('sys_agreement')->insert([
             'version' => '1.0.0', 'title' => '本物の規約', 'url' => 'https://example.com', 'is_required' => true, 'published_at' => '2020-01-01 00:00:00',
         ]);
-        DB::connection('sys')->table('sys_maintenance')->insert([
+        DB::connection('system')->table('sys_maintenance')->insert([
             'title' => '本物のメンテナンス', 'message' => 'm', 'start_at' => '2020-01-01 00:00:00', 'end_at' => null, 'is_active' => false,
         ]);
-        DB::connection('sys')->table('sys_deploy')->update(['is_active' => false]);
+        DB::connection('system')->table('sys_deploy')->update(['is_active' => false]);
         // 本物のデプロイの配信ファイル（別ディレクトリ）が、リセットで残ることも確かめる
         mkdir($this->masterDataDir.'/'.str_repeat('b', 64), 0755, true);
         file_put_contents($this->masterDataDir.'/'.str_repeat('b', 64).'/real.sqlite', 'x');
         $this->runSeeder(RecordingSeeder::class);
         $this->runSeeder(RecordingMaintenanceOnSeeder::class);
         $this->runSeeder(RecordingLoginBonusDisabledSeeder::class);
-        $realAgreements = DB::connection('sys')->table('sys_agreement')->where('version', 'not like', 'rec-%')->count();
-        $realMaintenance = DB::connection('sys')->table('sys_maintenance')->where('title', 'not like', '[REC]%')->count();
-        $realDeploys = DB::connection('sys')->table('sys_deploy')->where('deploy_key', '!=', RecordingDeploySeeder::DEPLOY_KEY)->count();
+        $realAgreements = DB::connection('system')->table('sys_agreement')->where('version', 'not like', 'rec-%')->count();
+        $realMaintenance = DB::connection('system')->table('sys_maintenance')->where('title', 'not like', '[REC]%')->count();
+        $realDeploys = DB::connection('system')->table('sys_deploy')->where('deploy_key', '!=', RecordingDeploySeeder::DEPLOY_KEY)->count();
 
-        $recMasterId = DB::connection('sys')->table('sys_deploy_master')->where('deploy_key', RecordingDeploySeeder::DEPLOY_KEY)->value('id');
-        $this->assertGreaterThan(0, DB::connection('sys')->table('sys_deploy_master_table')->where('sys_deploy_master_id', $recMasterId)->count());
+        $recMasterId = DB::connection('system')->table('sys_deploy_master')->where('deploy_key', RecordingDeploySeeder::DEPLOY_KEY)->value('id');
+        $this->assertGreaterThan(0, DB::connection('system')->table('sys_deploy_master_table')->where('sys_deploy_master_id', $recMasterId)->count());
 
         // 操作（2回流しても同じ）
         $this->runSeeder(RecordingResetSeeder::class);
@@ -276,14 +276,14 @@ class RecordingScenarioTest extends RecordingTestCase
         // 期待: マーカー行は無くなり、非マーカー行は残り、daily_login は有効
         $this->assertSame(0, $this->countAgreements(markedOnly: true));
         $this->assertSame(0, $this->countMaintenance(markedOnly: true));
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy')->where('deploy_key', RecordingDeploySeeder::DEPLOY_KEY)->count());
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy_master')->where('deploy_key', RecordingDeploySeeder::DEPLOY_KEY)->count());
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy_asset')->where('deploy_key', RecordingDeploySeeder::DEPLOY_KEY)->count());
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy_master_table')->where('sys_deploy_master_id', $recMasterId)->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy')->where('deploy_key', RecordingDeploySeeder::DEPLOY_KEY)->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy_master')->where('deploy_key', RecordingDeploySeeder::DEPLOY_KEY)->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy_asset')->where('deploy_key', RecordingDeploySeeder::DEPLOY_KEY)->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy_master_table')->where('sys_deploy_master_id', $recMasterId)->count());
         $this->assertSame([$this->masterDataDir.'/'.str_repeat('b', 64)], glob($this->masterDataDir.'/*') ?: []);
-        $this->assertSame($realAgreements, DB::connection('sys')->table('sys_agreement')->count());
+        $this->assertSame($realAgreements, DB::connection('system')->table('sys_agreement')->count());
         $this->assertSame($realMaintenance, $this->countMaintenance(markedOnly: false));
-        $this->assertSame($realDeploys, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame($realDeploys, DB::connection('system')->table('sys_deploy')->count());
         $this->assertTrue($this->dailyLoginIsActive());
     }
 
@@ -302,6 +302,6 @@ class RecordingScenarioTest extends RecordingTestCase
 
     private function dailyLoginIsActive(): bool
     {
-        return (bool) DB::connection('mst')->table('mst_login_bonus')->where('id', 'daily_login')->value('is_active');
+        return (bool) DB::connection('master')->table('mst_login_bonus')->where('id', 'daily_login')->value('is_active');
     }
 }

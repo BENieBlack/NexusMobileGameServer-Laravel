@@ -30,7 +30,7 @@ class DatabaseMaintenanceStorage implements MaintenanceStorageInterface
      */
     public function __construct(array $config = [])
     {
-        $this->connection = $config['connection'] ?? 'sys';
+        $this->connection = $config['connection'] ?? 'system';
         $this->table = $config['table'] ?? 'sys_maintenance';
     }
 

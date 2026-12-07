@@ -154,7 +154,7 @@ class NotificationRepositoryAdapter implements NotificationRepositoryInterface
 
     private function connection(): string
     {
-        return ApiSession::resolveConnectionName('trx');
+        return ApiSession::resolveConnectionName('shard');
     }
 
     private function connectionFor(int $playerId): string

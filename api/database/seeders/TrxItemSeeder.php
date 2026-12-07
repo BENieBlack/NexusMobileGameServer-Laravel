@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 class TrxItemSeeder extends Seeder
 {
-    // 接続名は DB_SHARD_COUNT に従う全シャード（trx1, trx2 のハードコードをやめた）
+    // 接続名は DB_SHARD_COUNT に従う全シャード（shard1, shard2 のハードコードをやめた）
     use UsesShardConnections;
 
     /**
@@ -17,7 +17,7 @@ class TrxItemSeeder extends Seeder
     public function run(): void
     {
         // マスターアイテムを取得
-        $masterItems = DB::connection('mst')->table('mst_item')->pluck('id')->toArray();
+        $masterItems = DB::connection('master')->table('mst_item')->pluck('id')->toArray();
 
         if (empty($masterItems)) {
             $this->command->warn('⚠️  TrxItemSeeder: No master items found. Run MstItemSeeder first.');
@@ -26,7 +26,7 @@ class TrxItemSeeder extends Seeder
         }
 
         // sys_playerテーブルから全プレイヤーを取得
-        $players = DB::connection('sys')->table('sys_player')->get();
+        $players = DB::connection('system')->table('sys_player')->get();
 
         if ($players->isEmpty()) {
             $this->command->warn('⚠️  TrxItemSeeder: No players found. Run SysPlayerSeeder first.');
@@ -35,13 +35,13 @@ class TrxItemSeeder extends Seeder
         }
 
         // sys_sharding_node_playerからプレイヤーのシャード割り当てを取得
-        $playerShardMap = DB::connection('sys')
+        $playerShardMap = DB::connection('system')
             ->table('sys_sharding_node_player')
             ->get()
             ->keyBy('sys_player_id');
 
         // シャード番号を取得
-        $shardNodes = DB::connection('sys')
+        $shardNodes = DB::connection('system')
             ->table('sys_sharding_node')
             ->pluck('node_no', 'id');
 
@@ -69,7 +69,7 @@ class TrxItemSeeder extends Seeder
                 continue;
             }
 
-            $connection = "trx{$nodeNo}";
+            $connection = "shard{$nodeNo}";
 
             // 各プレイヤーに5〜10種類のアイテムを付与
             $itemCount = rand(5, 10);

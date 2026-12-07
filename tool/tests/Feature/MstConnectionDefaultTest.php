@@ -6,7 +6,7 @@ use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
 /**
- * tool の mst 接続の既定 database は {APP_NAME}-{APP_ENV}-master（api と同じ。db.md 4.1・P16）。
+ * tool の master 接続の既定 database は {APP_NAME}-{APP_ENV}-master（api と同じ。db.md 4.1・P16）。
  * phpunit.xml が DB_MASTER_DATABASE を固定するので、設定ファイルだけを別プロセスで読んで確かめる。
  */
 class MstConnectionDefaultTest extends TestCase
@@ -34,7 +34,7 @@ class MstConnectionDefaultTest extends TestCase
         $code = 'require '.var_export(base_path('vendor/autoload.php'), true).';'
             .'new \\Illuminate\\Foundation\\Application('.var_export(base_path(), true).');'
             .'$c = require '.var_export(config_path('database.php'), true).';'
-            .'echo $c["connections"]["mst"]["database"];';
+            .'echo $c["connections"]["master"]["database"];';
 
         // false は親プロセスの環境変数（phpunit.xml の固定値）を子に引き継がないための指定
         $process = new Process([PHP_BINARY, '-r', $code], null, $env + ['DB_MASTER_DATABASE' => false, 'DB_URL' => false]);

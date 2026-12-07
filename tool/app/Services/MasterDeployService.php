@@ -49,7 +49,7 @@ class MasterDeployService
     public function registerBuild(array $input, ?CarbonInterface $now = null): array
     {
         $now = ($now ?? now())->copy()->utc();
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $sys->beginTransaction();
         try {
             $result = $this->registerBuildInTransaction($input, $now);
@@ -83,7 +83,7 @@ class MasterDeployService
      */
     private function registerBuildInTransaction(array $input, CarbonInterface $now): array
     {
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $nowStr = $now->format('Y-m-d H:i:s');
         $deployKey = (int) $input['deploy_key'];
         $hash = (string) $input['hash'];
@@ -191,7 +191,7 @@ class MasterDeployService
     {
         $nowStr = $now->format('Y-m-d H:i:s');
 
-        return (int) DB::connection('sys')->table('sys_deploy_asset')->insertGetId([
+        return (int) DB::connection('system')->table('sys_deploy_asset')->insertGetId([
             'deploy_key' => $deployKey,
             'hash' => $hash,
             'deploy_date' => $now->format('Y-m-d'),

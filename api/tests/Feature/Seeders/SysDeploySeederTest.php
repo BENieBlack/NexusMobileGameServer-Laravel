@@ -10,7 +10,7 @@ use Tests\RefreshMultipleDatabases;
 use Tests\TestCase;
 
 /**
- * SysDeploySeeder は開発の基底 DB（mst 接続）を 1 つの版として登録する（設計: db.md 3.1・11.1）。
+ * SysDeploySeeder は開発の基底 DB（master 接続）を 1 つの版として登録する（設計: db.md 3.1・11.1）。
  * シーダーは truncate する（暗黙コミット）ので、トランザクションで包まない。
  */
 class SysDeploySeederTest extends TestCase
@@ -24,8 +24,8 @@ class SysDeploySeederTest extends TestCase
     {
         $this->seed(SysDeploySeeder::class);
 
-        $sys = DB::connection('sys');
-        $baseDatabase = (string) config('database.connections.mst.database');
+        $sys = DB::connection('system');
+        $baseDatabase = (string) config('database.connections.master.database');
 
         $latest = (new SysDeployRepository)->buildLatestDownloadableQuery()->first();
         $this->assertNotNull($latest);

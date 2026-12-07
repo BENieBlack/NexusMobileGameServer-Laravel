@@ -31,7 +31,7 @@ class RewardTrackServiceTest extends TestCase
 {
     use MockeryPHPUnitIntegration;
 
-    private const CONNECTION = 'trx1';
+    private const CONNECTION = 'shard1';
 
     private RewardTrackMasterRepositoryInterface $masterRepository;
 

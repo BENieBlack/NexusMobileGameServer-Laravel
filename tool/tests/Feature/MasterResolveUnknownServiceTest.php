@@ -99,7 +99,7 @@ class MasterResolveUnknownServiceTest extends MasterVersionedTestCase
     {
         $name = $this->createDatabase('unknown-4');
         $runId = $this->insertUnknownRun($name, [$name]);
-        Schema::connection('sys')->drop('sys_deploy_master');
+        Schema::connection('system')->drop('sys_deploy_master');
 
         $this->expectError(MasterDeployRunException::SYS_UNREADABLE, $runId);
 

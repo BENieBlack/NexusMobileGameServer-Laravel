@@ -93,7 +93,7 @@ return [
         ],
 
         // Master DB connection
-        'mst' => [
+        'master' => [
             'driver' => 'mysql',
             'url' => env('DB_MASTER_URL'),
             'host' => env('DB_MASTER_HOST', 'db-master'),
@@ -116,17 +116,17 @@ return [
         // 動的シャーディング: shard DB
         // ========================================
         // DB_SHARD_COUNT環境変数でシャード数を指定（デフォルト: 2）
-        // 例: DB_SHARD_COUNT=4 の場合、trx1, trx2, trx3, trx4 を生成
+        // 例: DB_SHARD_COUNT=4 の場合、shard1, shard2, shard3, shard4 を生成
         ...(function () {
             $shardCount = (int) env('DB_SHARD_COUNT', 2);
             $connections = [];
 
             for ($i = 1; $i <= $shardCount; $i++) {
-                $connections["trx{$i}"] = [
+                $connections["shard{$i}"] = [
                     'driver' => 'mysql',
                     // DB_SHARD_* はシャード共通のベース。ホストとDB名にはシャード番号を付ける
                     // （DB_SHARD_HOST=db-shard → db-shard1, db-shard2, ...）
-                    // シャードごとに変える場合のみ DB_TRX{N}_* で上書きする
+                    // シャードごとに変える場合のみ DB_SHARD{N}_* で上書きする
                     'host' => env("DB_SHARD{$i}_HOST") ?? env('DB_SHARD_HOST', 'db-shard').$i,
                     'port' => env("DB_SHARD{$i}_PORT") ?? env('DB_SHARD_PORT', '3306'),
                     'database' => env("DB_SHARD{$i}_DATABASE") ?: (env('DB_SHARD_DATABASE') ?: env('APP_NAME', 'laravel').'-'.env('APP_ENV', 'local').'-shard'),
@@ -144,7 +144,7 @@ return [
         })(),
 
         // システムDB接続
-        'sys' => [
+        'system' => [
             'driver' => 'mysql',
             'host' => env('DB_SYSTEM_HOST', 'db-system'),
             'port' => env('DB_SYSTEM_PORT', '3306'),
@@ -166,24 +166,6 @@ return [
             'database' => env('DB_ADMIN_DATABASE') ?: env('APP_NAME', 'laravel').'-'.env('APP_ENV', 'local').'-admin',
             'username' => env('DB_ADMIN_USERNAME', 'root'),
             'password' => env('DB_ADMIN_PASSWORD', 'root'),
-            'charset' => 'utf8mb4',
-            'collation' => 'utf8mb4_unicode_ci',
-            'prefix' => '',
-            'strict' => true,
-            'engine' => null,
-        ],
-
-        // ========================================
-        // テスト用エイリアス接続
-        // ========================================
-        // テストコードの互換性のため、trxという名前でtrx1を参照
-        'trx' => [
-            'driver' => 'mysql',
-            'host' => env('DB_SHARD1_HOST') ?? env('DB_SHARD_HOST', 'db-shard').'1',
-            'port' => env('DB_SHARD1_PORT') ?? env('DB_SHARD_PORT', '3306'),
-            'database' => env('DB_SHARD1_DATABASE') ?: (env('DB_SHARD_DATABASE') ?: env('APP_NAME', 'laravel').'-'.env('APP_ENV', 'local').'-shard'),
-            'username' => env('DB_SHARD1_USERNAME') ?? env('DB_SHARD_USERNAME', 'root'),
-            'password' => env('DB_SHARD1_PASSWORD') ?? env('DB_SHARD_PASSWORD', 'root'),
             'charset' => 'utf8mb4',
             'collation' => 'utf8mb4_unicode_ci',
             'prefix' => '',
@@ -263,16 +245,16 @@ return [
     |
     | TrxDB故障時のポイントインタイムリカバリー設定
     | shard_count: TrxDB/LogDBのシャード数（DB_SHARD_COUNTと同期）
-    | active_trx_connections: トランザクションで使用するTrxDB接続のリスト
+    | active_shard_connections: トランザクションで使用するTrxDB接続のリスト
     |
     */
     'pitr' => [
         'shard_count' => (int) env('DB_SHARD_COUNT', 2),
-        'active_trx_connections' => (function () {
+        'active_shard_connections' => (function () {
             $shardCount = (int) env('DB_SHARD_COUNT', 2);
             $connections = [];
             for ($i = 1; $i <= $shardCount; $i++) {
-                $connections[] = "trx{$i}";
+                $connections[] = "shard{$i}";
             }
 
             return $connections;

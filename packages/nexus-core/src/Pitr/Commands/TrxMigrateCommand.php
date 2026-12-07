@@ -10,9 +10,9 @@ use Nexus\Core\Pitr\Support\ShardMigrationPaths;
 /**
  * TrxMigrateCommand
  *
- * すべてのシャード（trx1, trx2, ...）に対してマイグレーションを実行
+ * すべてのシャード（shard1, shard2, ...）に対してマイグレーションを実行
  * trx と log は同じシャードDBに同居しているので、両方のテーブルをこの1回で作る
- * 動的シャーディング対応（DB_SHARD_COUNTに応じてtrx1, trx2, ...に実行）
+ * 動的シャーディング対応（DB_SHARD_COUNTに応じてshard1, shard2, ...に実行）
  */
 class TrxMigrateCommand extends Command
 {

@@ -315,7 +315,7 @@ class RewardTrackEndpointTest extends TestCase
 
     private function makeMaster(): void
     {
-        DB::connection('mst')->table('mst_reward_track')->insert([
+        DB::connection('master')->table('mst_reward_track')->insert([
             'id' => self::TRACK_ID,
             'progress_type' => 'point',
             'start_at' => now()->subDay(),
@@ -326,7 +326,7 @@ class RewardTrackEndpointTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('mst')->table('mst_reward_track_line')->insert([
+        DB::connection('master')->table('mst_reward_track_line')->insert([
             [
                 'id' => self::FREE_LINE_ID,
                 'mst_reward_track_id' => self::TRACK_ID,
@@ -349,7 +349,7 @@ class RewardTrackEndpointTest extends TestCase
             ],
         ]);
 
-        DB::connection('mst')->table('mst_reward_track_milestone')->insert([
+        DB::connection('master')->table('mst_reward_track_milestone')->insert([
             [
                 'id' => self::MILESTONE_10,
                 'mst_reward_track_id' => self::TRACK_ID,
@@ -370,7 +370,7 @@ class RewardTrackEndpointTest extends TestCase
             ],
         ]);
 
-        DB::connection('mst')->table('mst_reward_track_content')->insert([
+        DB::connection('master')->table('mst_reward_track_content')->insert([
             [
                 'id' => implode(':', [self::MILESTONE_10, self::FREE_LINE_ID, 'gold', 'gold']),
                 'mst_reward_track_milestone_id' => self::MILESTONE_10,
@@ -406,13 +406,13 @@ class RewardTrackEndpointTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_reward_track_content')
+        DB::connection('master')->table('mst_reward_track_content')
             ->whereIn('mst_reward_track_milestone_id', [self::MILESTONE_10, self::MILESTONE_20])->delete();
-        DB::connection('mst')->table('mst_reward_track_milestone')
+        DB::connection('master')->table('mst_reward_track_milestone')
             ->where('mst_reward_track_id', self::TRACK_ID)->delete();
-        DB::connection('mst')->table('mst_reward_track_line')
+        DB::connection('master')->table('mst_reward_track_line')
             ->where('mst_reward_track_id', self::TRACK_ID)->delete();
-        DB::connection('mst')->table('mst_reward_track')->where('id', self::TRACK_ID)->delete();
+        DB::connection('master')->table('mst_reward_track')->where('id', self::TRACK_ID)->delete();
 
         $this->refreshMstCache();
     }

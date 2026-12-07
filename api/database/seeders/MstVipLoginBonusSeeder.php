@@ -65,8 +65,8 @@ class MstVipLoginBonusSeeder extends Seeder
         _BaseMst::allowWrites();
 
         // 既存データをクリア
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->truncate();
-        DB::connection('mst')->table('mst_vip_login_bonus')->truncate();
+        DB::connection('master')->table('mst_vip_login_bonus_content')->truncate();
+        DB::connection('master')->table('mst_vip_login_bonus')->truncate();
 
         $now = ClockUtility::nowToString();
 
@@ -74,7 +74,7 @@ class MstVipLoginBonusSeeder extends Seeder
             $bonusId = "vip_login_lv{$vipLevel}";
 
             // VIPログインボーナス設定を作成
-            DB::connection('mst')->table('mst_vip_login_bonus')->insert([
+            DB::connection('master')->table('mst_vip_login_bonus')->insert([
                 'id' => $bonusId,
                 'vip_level' => $vipLevel,
                 'loop_days' => self::LOOP_DAYS,
@@ -95,7 +95,7 @@ class MstVipLoginBonusSeeder extends Seeder
                 $content['id'] = MstVipLoginBonusContent::makeId($bonusId, $content['day'], $content['content_type'], $content['content_mst_id']);
             }
             unset($content);
-            DB::connection('mst')->table('mst_vip_login_bonus_content')->insert($contents);
+            DB::connection('master')->table('mst_vip_login_bonus_content')->insert($contents);
 
             $this->command->info("VIPレベル{$vipLevel}のログインボーナスを作成しました。");
         }

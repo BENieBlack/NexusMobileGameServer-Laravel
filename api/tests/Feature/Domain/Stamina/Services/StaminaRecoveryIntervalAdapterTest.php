@@ -81,7 +81,7 @@ class StaminaRecoveryIntervalAdapterTest extends TestCase
         $this->insertInterval('600');
         $this->assertSame(600, app(StaminaRecoveryIntervalProviderInterface::class)->findRecoveryIntervalSeconds());
 
-        DB::connection('mst')->table('mst_config')->update(['value' => '900']);
+        DB::connection('master')->table('mst_config')->update(['value' => '900']);
         app(MstConfigRepository::class)->clearCache();
         // scoped インスタンスの破棄は、リクエストの終わりに相当する
         $this->app->forgetScopedInstances();
@@ -91,7 +91,7 @@ class StaminaRecoveryIntervalAdapterTest extends TestCase
 
     private function insertInterval(string $value): void
     {
-        DB::connection('mst')->table('mst_config')->insert([
+        DB::connection('master')->table('mst_config')->insert([
             'deploy_key' => 2026010101,
             'id' => MstConfigKey::StaminaRecoveryIntervalSeconds->value,
             'value' => $value,
@@ -103,7 +103,7 @@ class StaminaRecoveryIntervalAdapterTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_config')->delete();
+        DB::connection('master')->table('mst_config')->delete();
         app(MstConfigRepository::class)->clearCache();
     }
 }

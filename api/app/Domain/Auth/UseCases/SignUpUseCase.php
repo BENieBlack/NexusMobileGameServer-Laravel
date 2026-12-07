@@ -77,7 +77,7 @@ class SignUpUseCase extends _BaseUseCase
             // 初期データ（trx_diamond・trx_wallet・trx_item・trx_stamina）を付与する。
             // sign_up は未認証で ApiSession にプレイヤーIDが無く、trx の書き込み先シャードを
             // 解決できないので、付与の前に新規プレイヤーを載せる。
-            // assign() は sys へ即時 INSERT 済みなので、同じトランザクションの sys 接続から読める。
+            // assign() は sys へ即時 INSERT 済みなので、同じトランザクションの system 接続から読める。
             // 付与は直接呼びで、失敗の例外は握りつぶされず executeWithTransaction まで届き、
             // 全接続がロールバックされる（sys_player も残らない）。
             // 10004（既存デバイス）は上で throw 済みなので、再送で二重付与はしない

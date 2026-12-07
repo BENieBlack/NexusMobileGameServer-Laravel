@@ -71,7 +71,7 @@ class MasterCacheInvalidatorTest extends MasterVersionedTestCase
         }
         $this->assertTrue($store->has('mst:db:mst_item:all'));
         $this->assertTrue($store->has('sys:sys_deploy:id:999'));
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy')->count());
     }
 
     #[Test]

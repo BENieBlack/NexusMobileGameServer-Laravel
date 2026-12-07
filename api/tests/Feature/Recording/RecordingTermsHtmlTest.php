@@ -27,7 +27,7 @@ class RecordingTermsHtmlTest extends RecordingTestCase
         $this->runSeeder(RecordingAgreementMultiSeeder::class);
 
         // 操作
-        $urls = DB::connection('sys')->table('sys_agreement')->where('version', 'like', 'rec-%')->pluck('url');
+        $urls = DB::connection('system')->table('sys_agreement')->where('version', 'like', 'rec-%')->pluck('url');
 
         // 期待: 相対パス（/legal/...）で、public_path() に実在する
         $this->assertCount(5, $urls);
@@ -41,7 +41,7 @@ class RecordingTermsHtmlTest extends RecordingTestCase
     public function 古いurlの行も流し直すとurlが更新される(): void
     {
         // 前提: 以前のダミー URL のままの行がある
-        DB::connection('sys')->table('sys_agreement')->insert([
+        DB::connection('system')->table('sys_agreement')->insert([
             'version' => 'rec-required', 'title' => '[REC] old', 'url' => 'https://example.com/recording/terms',
             'is_required' => true, 'published_at' => '2020-01-01 00:00:00',
         ]);
@@ -50,7 +50,7 @@ class RecordingTermsHtmlTest extends RecordingTestCase
 
         $this->assertSame(
             '/legal/terms-of-service-1.0.0.html',
-            DB::connection('sys')->table('sys_agreement')->where('version', 'rec-required')->value('url'),
+            DB::connection('system')->table('sys_agreement')->where('version', 'rec-required')->value('url'),
         );
         $this->assertSame(3, $this->countAgreements(markedOnly: true));
     }

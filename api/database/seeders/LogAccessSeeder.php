@@ -15,7 +15,7 @@ class LogAccessSeeder extends Seeder
     {
         // log_* はプレイヤーと同じシャード DB にあり、ログ専用の接続は無い。
         // 他の Log 系シーダーと同じく、シャード 1 の別名接続 trx を使う
-        $connection = 'trx';
+        $connection = 'shard1';
 
         // 既存のデータを削除
         DB::connection($connection)->table('log_action_api_access')->truncate();

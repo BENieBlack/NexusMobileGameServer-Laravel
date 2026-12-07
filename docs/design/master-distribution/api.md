@@ -389,7 +389,7 @@ api 側:
 
 | コマンド | 内容 |
 | --- | --- |
-| `php artisan mst:migrate-versions`（`api/`。db.md 4.8。**凍結後に使う**。凍結前は版の DB を作り直すので不要） | `sys_deploy_master` の `mst_dropped_at IS NULL` の全 DB に、`mst` 接続の database を差し替えて同じマイグレーションを流し、`schema_fingerprint` を更新する。`--dry-run`（対象の版と現在の指紋の一覧だけ）。1 つの版で失敗しても**止めず最後まで流し**、失敗した版を一覧で出して終了コード 1 にする（失敗した版は指紋が更新されないので、巻き戻し・復元が `schema_mismatch` で拒否される。**仮置き**）。リリース手順の一部（`make migrate` の後）。**tool の build・import が走っている間に流さない**ため、tool と同じ `MasterDeployLock` の名前（`nexus_master_deploy:{sys の DB 名}`）を取る（**仮置き**。api に同じロックを置く部品が要る） |
+| `php artisan mst:migrate-versions`（`api/`。db.md 4.8。**凍結後に使う**。凍結前は版の DB を作り直すので不要） | `sys_deploy_master` の `mst_dropped_at IS NULL` の全 DB に、`master` 接続の database を差し替えて同じマイグレーションを流し、`schema_fingerprint` を更新する。`--dry-run`（対象の版と現在の指紋の一覧だけ）。1 つの版で失敗しても**止めず最後まで流し**、失敗した版を一覧で出して終了コード 1 にする（失敗した版は指紋が更新されないので、巻き戻し・復元が `schema_mismatch` で拒否される。**仮置き**）。リリース手順の一部（`make migrate` の後）。**tool の build・import が走っている間に流さない**ため、tool と同じ `MasterDeployLock` の名前（`nexus_master_deploy:{sys の DB 名}`）を取る（**仮置き**。api に同じロックを置く部品が要る） |
 
 終了コード（tool の `master:*` 共通。**仮置き**。旧は成功 0・検証 2・排他 3・それ以外 1 で、**4 を足した**）:
 
@@ -406,7 +406,7 @@ api 側:
 ## 11. 排他・失敗時の整合・タイムアウト
 
 ### 11.1 排他
-- 旧のとおり **MySQL の名前付きロック**（`GET_LOCK`）を `sys` 接続で取る（`MasterDeployLock`。名前は `nexus_master_deploy:{sys の DB 名}`、64 文字を超えたらハッシュで縮める。**タイムアウト 0**。`finally` で `RELEASE_LOCK`）。プロセスが落ちて接続が切れれば自動で外れる。
+- 旧のとおり **MySQL の名前付きロック**（`GET_LOCK`）を `system` 接続で取る（`MasterDeployLock`。名前は `nexus_master_deploy:{sys の DB 名}`、64 文字を超えたらハッシュで縮める。**タイムアウト 0**。`finally` で `RELEASE_LOCK`）。プロセスが落ちて接続が切れれば自動で外れる。
 - **ロックの対象の操作**: build・import・finalize（dry_run を除く）・rollback・cancel-schedule・deactivate・activate・cleanup（dry_run を除く）・`master:resolve-unknown`・`mst:migrate-versions`（db.md 6.6。dry-run は除く）。**ロックを取らない**: build の `dry_run`・finalize の `dry_run`・verify-sheet・rollback の `dry_run`・cleanup の `dry_run`・target・artifact-list・clear-cache。**import の `dry_run` はロックを取る**（一時の DB を作るため。7 節）。
 - ロックを取る順序: **環境設定の検査（role・本番ガード。build・import はさらに `base_database_mismatch`・`mst_database_name_too_long`）→ ロック → `tol_master_deploy_run` の `running` を作る（phase `lock`）→ 本処理**。ロックが取れて `running` の行が残っていれば `aborted` に直す（前のプロセスが落ちた跡）。**`dry_run` は実行記録を書かない**（db.md 5.1）。
 - **操作ごとの実行記録の `kind` と phase**（db.md 5.2・12.1）: build = `lock`・`read`・`validate`・`fold`・`work_db`・`artifact`・`version_db`・`store`・`register`・`done`。import = `lock`・`pull`・`verify`・`check`・`version_db`・`check_rows`・`store`・`register`・`done`。**rollback = `lock`・`check`・`version_db`（復元するときだけ）・`register`・`done`**。cancel_schedule・finalize = `lock`・`check`・`register`・`done`。**deactivate（activate も同じ kind）= `lock`・`check`・`version_db`（activate が復元するときだけ）・`register`・`done`**。cleanup = `lock`・`check`・`drop`・`done`。`master:resolve-unknown` は**新しい run を作らず、既存の run を更新する**（`kind` は足さない）。`failed`・`aborted` で `mst_database` が残るものは孤児の候補（**`register_unknown` かつ `summary.resolved` が無い run は除く**。db.md 4.7）。
@@ -424,7 +424,7 @@ build は Google API の呼び出しを全タブ分行い、import は成果物�
 | 場所 | 変更 |
 | --- | --- |
 | 「いまの版」の選び方（`SysDeployRepository`・`SysDeploy`） | `start_at <= 現在` の行のうち **`start_at` が最新**、同点は **`deploy_key` が大きい方**、それも同じなら **`id` が大きい方**（決定。db.md 3.3）。**`is_active` は見る**（**決定**。R39。緊急停止専用。止めるのは `master:deactivate` だけ。db.md 3.3・3.6。条件は 1 か所にまとめる）。本番（`APP_ENV=production`）は `deploy_key >= 7000000000`（`DeployKeyConst::RESERVED_FLOOR`）を選ばない（決定。Q7）。`SysDeploy::selectLatestDownloadable()`（static）も同じ並び・同じガードにそろえて、テストで固定する（呼び出し元は無いが削除しない。規約）。`selectByDeployKey()` の `orderByDesc('id')`・`parseDeployKey()` の `count` の 2 桁は**実装済み**（S3-1・#31） |
-| 版の固定と mst 接続（**仮置き**。R22。db.md 8.1） | ミドルウェア `ResolveMasterVersion`（仮称）が**リクエストの冒頭**で `CurrentMasterVersion`（リクエスト単位の `scoped` サービス）に版を決めさせ、`mst` 接続の `database` を、決めた版の `sys_deploy_master.mst_database` に差し替えて `DB::purge('mst')` する。接続名・モデル・Repository の記述は変えない。**リクエストの途中で `start_at` を過ぎても、そのリクエストは同じ版を使い続ける** |
+| 版の固定と master 接続（**仮置き**。R22。db.md 8.1） | ミドルウェア `ResolveMasterVersion`（仮称）が**リクエストの冒頭**で `CurrentMasterVersion`（リクエスト単位の `scoped` サービス）に版を決めさせ、`master` 接続の `database` を、決めた版の `sys_deploy_master.mst_database` に差し替えて `DB::purge('master')` する。接続名・モデル・Repository の記述は変えない。**リクエストの途中で `start_at` を過ぎても、そのリクエストは同じ版を使い続ける** |
 | 版が無いとき | `start_at` が未来の行しか無い・本番で予約帯しか無い・選んだ版の DB が掃除済み（`mst_dropped_at` が NULL でない）→ **HTTP 299 の `error_code` 99999**（`SystemDataException::deploy()`。`GameErrorCode::INTERNAL_ERROR`。ログに残す）。**基底 DB・古い版にフォールバックしない**。形は変えない |
 | `/auth/version`（`VersionService`） | **判定は変えない**。「最新の `sys_deploy.id`」は `CurrentMasterVersion` の版の `id`。応答の `master.hash`・`master.tables`・`sys_deploy_id`・`latest_deploy_key` は、その版の `deployMaster`・`sys_deploy_master_table` から組む（形は同じ）。mst の表は読まないので、このルートでは接続の差し替えは起きない（版は解決する。**mst を読まないルートでミドルウェアを外すか**は db.md 8.1 の**未確認**を引き継ぐ） |
 | 切り替え予定の一覧のキャッシュ（db.md 8.3） | キー `sys:sys_deploy:schedule`。値は「`start_at > t0` のすべての行」と「`start_at <= t0` のうち 3.3 の並びで先頭の 1 行」。リクエストでは、一覧から**今回のリクエスト時刻（`ApiSession::getNow()`）**で `start_at <=` の行を絞り、3.3 の並びで先頭を選ぶ（PHP の比較）。**TTL は 60 秒**（`schedule_ttl`）。`start_at` をまたいでも切り替えは遅れない（TTL に依存しない）。登録・巻き戻し・予約の取り消しの後に tool が `forget`（ベストエフォート） |
@@ -510,7 +510,7 @@ build は Google API の呼び出しを全タブ分行い、import は成果物�
 | `fixed_key_invalid` | 500 | 4 | build | `fixed_key` が許可リスト（`7777777777`・`8888888888`・`9999999999`）に無い | なし |
 | `deploy_key_not_configured` | 500 | 4 | build | `fixed_key` と `explicit_key` が両方ある、またはどちらも無い（db.md 7.2） | なし |
 | `reserved_key_forbidden` | 403 | 4 | build・import・rollback・finalize | build: `explicit_key` が予約帯。import（I2）: production・staging で予約帯の成果物。rollback: 本番で予約帯の版。finalize: 予約キー・予約帯の成果物 | なし（import は DB を作る前） |
-| `base_database_mismatch` | 500 | 4 | build・import | tool の `mst` 接続の database が `{APP_NAME}-{APP_ENV}-master` と一致しない（db.md 4.1。db.md 6.6 のとおり build・import だけ） | なし（ロックの前） |
+| `base_database_mismatch` | 500 | 4 | build・import | tool の `master` 接続の database が `{APP_NAME}-{APP_ENV}-master` と一致しない（db.md 4.1。db.md 6.6 のとおり build・import だけ） | なし（ロックの前） |
 | `mst_database_name_too_long` | 500 | 4 | build・import | `len(APP_NAME) + len(env)` が 28 文字を超える（db.md 4.2。build・import だけ） | なし（ロックの前） |
 | `upstream_not_configured` | 500 | 4 | import・artifact-list | 上流の disk が未設定（7.2） | なし |
 | `sheet_not_configured` | 422 | 4 | build・finalize | スプレッドシートのディレクトリ・認証情報が未設定 | なし |

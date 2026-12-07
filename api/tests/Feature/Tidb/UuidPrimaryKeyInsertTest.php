@@ -163,13 +163,13 @@ class UuidPrimaryKeyInsertTest extends TestCase
     /**
      * TiDBモードにして、書き込み先の trx_mailbox.id をUUIDが入る型に作り替える
      *
-     * TiDBではプレイヤーの割り当てに関係なく単一接続（trx1）へ書く。
-     * プレイヤーの割り当て先で列を作り替えると、trx2 に割り当てられたときに書き込み先とずれる
+     * TiDBではプレイヤーの割り当てに関係なく単一接続（shard1）へ書く。
+     * プレイヤーの割り当て先で列を作り替えると、shard2 に割り当てられたときに書き込み先とずれる
      */
     private function enableTidb(): void
     {
         TidbMode::fakeForTest(true);
-        $this->connection = ApiSession::resolveConnectionName('trx');
+        $this->connection = ApiSession::resolveConnectionName('shard');
         $this->makeIdColumnString();
     }
 

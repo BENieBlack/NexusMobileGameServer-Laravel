@@ -114,7 +114,7 @@ class MasterDeployTargetServiceTest extends MasterVersionedTestCase
 
         // a の DB を消して掃除済みにする: 成果物が残っていれば復元できる
         $this->dropDatabase($a['mst_database']);
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:30:00']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:30:00']);
         $this->assertSame('needs_restore', $this->service()->build(true)['version_list'][1]['rollback_state']);
 
         // 成果物も消すと復元できない
@@ -131,7 +131,7 @@ class MasterDeployTargetServiceTest extends MasterVersionedTestCase
         $a = $this->buildVersion(2026112201, 'a', '2026-11-23 10:00:00');
         $this->buildVersion(2026112202, 'b', '2026-11-23 11:00:00');
         // 巻き戻しの直後を再現: a を指す行が現在 + 1 秒にある
-        DB::connection('sys')->table('sys_deploy')->insert([
+        DB::connection('system')->table('sys_deploy')->insert([
             'deploy_key' => 2026112201, 'start_at' => '2026-11-23 12:00:01', 'sys_deploy_master_id' => $a['sys_deploy_master_id'],
             'sys_deploy_asset_id' => 1, 'is_active' => 1,
         ]);
@@ -141,7 +141,7 @@ class MasterDeployTargetServiceTest extends MasterVersionedTestCase
         $byMaster = array_column($list, null, 'sys_deploy_master_id');
         $this->assertSame('ok', $byMaster[(int) $a['sys_deploy_master_id']]['rollback_state']);
         // 別の版（b）を戻し先にする場合は、a を指す近い予約が数えられる
-        $this->assertSame('blocked_by_scheduled', $byMaster[(int) DB::connection('sys')->table('sys_deploy_master')->where('deploy_key', 2026112202)->value('id')]['rollback_state']);
+        $this->assertSame('blocked_by_scheduled', $byMaster[(int) DB::connection('system')->table('sys_deploy_master')->where('deploy_key', 2026112202)->value('id')]['rollback_state']);
     }
 
     #[Test]
@@ -149,7 +149,7 @@ class MasterDeployTargetServiceTest extends MasterVersionedTestCase
     {
         $a = $this->buildVersion(2026112201, 'a', '2026-11-23 10:00:00');
         $b = $this->buildVersion(2026112202, 'b', '2026-11-23 11:00:00');
-        DB::connection('sys')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->update(['is_active' => 0]);
+        DB::connection('system')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->update(['is_active' => 0]);
 
         $target = $this->service()->build(true);
 
@@ -271,7 +271,7 @@ class MasterDeployTargetServiceTest extends MasterVersionedTestCase
     public function 現行のスキーマと違う版はschema_stale_versionとschema_mismatch(): void
     {
         $a = $this->buildVersion(2026112201, 'a', '2026-11-23 10:00:00');
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['schema_fingerprint' => str_repeat('0', 64)]);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['schema_fingerprint' => str_repeat('0', 64)]);
 
         $target = $this->service()->build(true);
 

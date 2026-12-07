@@ -230,7 +230,7 @@ sequenceDiagram
 
 | 処理 | 範囲 | 失敗時 |
 | --- | --- | --- |
-| ガチャ・交換 | `executeWithTransaction` の 1 つ。コストの消費（`trx_item`・`trx_diamond`・`trx_diamond_balance`）と景品の付与・履歴・ログが同じトランザクション。同じプレイヤーのシャード（`trxN`）に収まる（`sys` も同時に開始される。読んだ） | すべて巻き戻る |
+| ガチャ・交換 | `executeWithTransaction` の 1 つ。コストの消費（`trx_item`・`trx_diamond`・`trx_diamond_balance`）と景品の付与・履歴・ログが同じトランザクション。同じプレイヤーのシャード（`shardN`）に収まる（`sys` も同時に開始される。読んだ） | すべて巻き戻る |
 | 購入 | レシート検証（外部 API）は**トランザクションの外**。付与・VIP ポイント・課金ログが 1 つのトランザクション | 検証失敗は書き込みなし。付与の失敗はロールバックし、失敗ログだけ別に書く（既存。`writeFailedPurchaseLog`） |
 | 付与（ログインボーナス・メール・ミッションなど） | 各 UseCase の `executeWithTransaction` の中 | すべて巻き戻る |
 | platform の不一致 | トランザクションの前 | 何も起きない |

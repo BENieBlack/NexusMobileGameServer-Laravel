@@ -19,13 +19,13 @@ class TrxPlayerSeeder extends Seeder
         $connections = $this->shardConnections();
 
         if (empty($connections)) {
-            $this->command->error('⚠️  No shard connections configured (database.pitr.active_trx_connections)');
+            $this->command->error('⚠️  No shard connections configured (database.pitr.active_shard_connections)');
 
             return;
         }
 
         // sys_playerテーブルから全プレイヤーを取得
-        $players = DB::connection('sys')->table('sys_player')->get();
+        $players = DB::connection('system')->table('sys_player')->get();
 
         if ($players->isEmpty()) {
             $this->command->warn('⚠️  TrxPlayerSeeder: No players found. Run SysPlayerSeeder first.');
@@ -34,7 +34,7 @@ class TrxPlayerSeeder extends Seeder
         }
 
         // sys_sharding_node_playerからプレイヤーのシャード割り当てを取得
-        $playerShardMap = DB::connection('sys')
+        $playerShardMap = DB::connection('system')
             ->table('sys_sharding_node_player')
             ->get()
             ->keyBy('sys_player_id');
@@ -48,7 +48,7 @@ class TrxPlayerSeeder extends Seeder
         }
 
         // シャード番号を取得
-        $shardNodes = DB::connection('sys')
+        $shardNodes = DB::connection('system')
             ->table('sys_sharding_node')
             ->pluck('node_no', 'id');
 
@@ -73,7 +73,7 @@ class TrxPlayerSeeder extends Seeder
                 continue;
             }
 
-            $connection = "trx{$nodeNo}";
+            $connection = "shard{$nodeNo}";
 
             // trx_playerレコードを作成
             DB::connection($connection)->table('trx_player')->insert([

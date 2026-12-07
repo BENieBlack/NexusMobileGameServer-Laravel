@@ -49,7 +49,7 @@ class MailboxRowLockTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['trx1', 'trx2'] as $connection) {
+        foreach (['shard1', 'shard2'] as $connection) {
             DB::connection($connection)->table('trx_mailbox')
                 ->where('sys_player_id', $this->sysPlayerId)->delete();
         }
@@ -180,9 +180,9 @@ class MailboxRowLockTest extends TestCase
     }
 
     #[Test]
-    public function trx2のシャードの行もそのシャードの接続でロックして削除する(): void
+    public function shard2のシャードの行もそのシャードの接続でロックして削除する(): void
     {
-        $mailbox = $this->makeMailbox('2026-03-15 11:59:59', connection: 'trx2');
+        $mailbox = $this->makeMailbox('2026-03-15 11:59:59', connection: 'shard2');
 
         $connections = [];
         DB::listen(function (QueryExecuted $query) use (&$connections) {
@@ -194,8 +194,8 @@ class MailboxRowLockTest extends TestCase
         $this->artisan('mailbox:delete-expired')->assertExitCode(0);
 
         // 行のあるシャードの接続でロックを取り、その接続へ書く
-        $this->assertSame(['trx2'], $connections);
-        $this->assertTrue((bool) DB::connection('trx2')->table('trx_mailbox')->where('id', $mailbox->id)->first()->is_delete);
+        $this->assertSame(['shard2'], $connections);
+        $this->assertTrue((bool) DB::connection('shard2')->table('trx_mailbox')->where('id', $mailbox->id)->first()->is_delete);
     }
 
     /** trx_mailbox への FOR UPDATE 付き SELECT か */
@@ -235,7 +235,7 @@ class MailboxRowLockTest extends TestCase
     /** テストのプレイヤーが割り当てられているシャード接続（バッチ・UseCase が見る接続） */
     private function shard(): string
     {
-        return ApiSession::resolveConnectionName('trx');
+        return ApiSession::resolveConnectionName('shard');
     }
 
     private function findRow(int $id): ?object

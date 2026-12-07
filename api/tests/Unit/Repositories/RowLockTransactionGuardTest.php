@@ -24,20 +24,20 @@ class RowLockTransactionGuardTest extends TestCase
     public function test_sys_row_lock_outside_transaction_throws_unified_message(): void
     {
         $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('行ロックはトランザクションの中で呼ぶこと（接続: sys）');
+        $this->expectExceptionMessage('行ロックはトランザクションの中で呼ぶこと（接続: system）');
 
-        $this->outsideTransaction('sys', fn () => (new SysPlayerRepository)->selectByIdForUpdate(1));
+        $this->outsideTransaction('system', fn () => (new SysPlayerRepository)->selectByIdForUpdate(1));
     }
 
     public function test_trx_row_lock_outside_transaction_throws_unified_message(): void
     {
         $repository = new TrxMailboxRepository;
-        $repository->setConnection('trx1');
+        $repository->setConnection('shard1');
 
         $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('行ロックはトランザクションの中で呼ぶこと（接続: trx1）');
+        $this->expectExceptionMessage('行ロックはトランザクションの中で呼ぶこと（接続: shard1）');
 
-        $this->outsideTransaction('trx1', fn () => $repository->selectByIdForUpdate(1));
+        $this->outsideTransaction('shard1', fn () => $repository->selectByIdForUpdate(1));
     }
 
     public function test_row_lock_inside_transaction_replaces_cached_model(): void
@@ -50,9 +50,9 @@ class RowLockTransactionGuardTest extends TestCase
         $repository = new SysGuildApplyRepository;
         $repository->setModel($apply);
 
-        DB::connection('sys')->table('sys_guild_apply')->where('id', $apply->id)->update(['status' => GuildApplyStatus::ACCEPTED]);
+        DB::connection('system')->table('sys_guild_apply')->where('id', $apply->id)->update(['status' => GuildApplyStatus::ACCEPTED]);
 
-        DB::connection('sys')->transaction(function () use ($repository, $apply): void {
+        DB::connection('system')->transaction(function () use ($repository, $apply): void {
             $locked = $repository->selectByIdForUpdate($apply->id);
 
             $this->assertSame(GuildApplyStatus::ACCEPTED, $locked?->status);

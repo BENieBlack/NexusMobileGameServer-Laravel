@@ -123,7 +123,7 @@ class PlayerLevelServiceTest extends TestCase
         $this->assertSame(50, $result['before_max_stamina']);
         $this->assertSame(55, $result['after_max_stamina']);
 
-        $player = DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->first();
+        $player = DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->first();
         $this->assertSame(2, $player->level);
         $this->assertSame(100, (int) $player->level_exp);
 
@@ -224,7 +224,7 @@ class PlayerLevelServiceTest extends TestCase
 
     private function findStamina(): ?object
     {
-        return DB::connection('trx1')->table('trx_stamina')
+        return DB::connection('shard1')->table('trx_stamina')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('type', StaminaConst::TYPE_NORMAL)
             ->first();
@@ -246,12 +246,12 @@ class PlayerLevelServiceTest extends TestCase
             ];
         }
 
-        DB::connection('mst')->table('mst_player_level')->insert($rows);
+        DB::connection('master')->table('mst_player_level')->insert($rows);
     }
 
     private function createPlayer(int $level, int $levelExp): void
     {
-        DB::connection('sys')->table('sys_player')->insert([
+        DB::connection('system')->table('sys_player')->insert([
             'id' => $this->sysPlayerId,
             'uuid' => 'test-uuid-player-level',
             'my_id' => 'TEST0003',
@@ -267,7 +267,7 @@ class PlayerLevelServiceTest extends TestCase
 
     private function createStamina(int $currentStamina, ?string $lastRecoveryAt = null): void
     {
-        DB::connection('trx1')->table('trx_stamina')->insert([
+        DB::connection('shard1')->table('trx_stamina')->insert([
             'sys_player_id' => $this->sysPlayerId,
             'type' => StaminaConst::TYPE_NORMAL,
             'current_stamina' => $currentStamina,
@@ -280,8 +280,8 @@ class PlayerLevelServiceTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_player_level')->delete();
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
-        DB::connection('trx1')->table('trx_stamina')->delete();
+        DB::connection('master')->table('mst_player_level')->delete();
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
+        DB::connection('shard1')->table('trx_stamina')->delete();
     }
 }

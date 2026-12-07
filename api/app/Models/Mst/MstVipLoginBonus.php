@@ -23,7 +23,7 @@ use Nexus\Core\Utilities\ClockUtility;
  */
 class MstVipLoginBonus extends _BaseMst
 {
-    protected $connection = 'mst';
+    protected $connection = 'master';
 
     protected $table = 'mst_vip_login_bonus';
 

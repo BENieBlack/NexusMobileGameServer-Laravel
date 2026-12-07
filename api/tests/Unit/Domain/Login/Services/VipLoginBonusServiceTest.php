@@ -49,12 +49,12 @@ class VipLoginBonusServiceTest extends TestCase
     private function createTestPlayer(int $vipPoint = 0): void
     {
         // sys_shardingを作成（存在しなければ）
-        $shardingId = DB::connection('sys')->table('sys_sharding')
+        $shardingId = DB::connection('system')->table('sys_sharding')
             ->where('name', 'trx_sharding')
             ->value('id');
 
         if (! $shardingId) {
-            $shardingId = DB::connection('sys')->table('sys_sharding')->insertGetId([
+            $shardingId = DB::connection('system')->table('sys_sharding')->insertGetId([
                 'name' => 'trx_sharding',
                 'target' => 'transaction',
                 'strategy' => 'hash',
@@ -68,13 +68,13 @@ class VipLoginBonusServiceTest extends TestCase
         }
 
         // sys_sharding_nodeを作成（存在しなければ）
-        $nodeId = DB::connection('sys')->table('sys_sharding_node')
+        $nodeId = DB::connection('system')->table('sys_sharding_node')
             ->where('sys_sharding_id', $shardingId)
             ->where('node_name', 'node1')
             ->value('id');
 
         if (! $nodeId) {
-            $nodeId = DB::connection('sys')->table('sys_sharding_node')->insertGetId([
+            $nodeId = DB::connection('system')->table('sys_sharding_node')->insertGetId([
                 'sys_sharding_id' => $shardingId,
                 'node_name' => 'node1',
                 'node_no' => 1,
@@ -91,7 +91,7 @@ class VipLoginBonusServiceTest extends TestCase
 
         // sys_playerを作成（VIPレベルはvip_pointから算出されるため保持しない）
         // 他のテストが残した行と衝突しないよう、IDは採番に任せる
-        $this->sysPlayerId = DB::connection('sys')->table('sys_player')->insertGetId([
+        $this->sysPlayerId = DB::connection('system')->table('sys_player')->insertGetId([
             'uuid' => 'test-uuid-'.uniqid(),
             'my_id' => 'TEST0001',
             'name' => 'Test Player',
@@ -102,7 +102,7 @@ class VipLoginBonusServiceTest extends TestCase
 
         // シャーディング情報を作成
         // 他のテストが同じIDへ割り当てを残していることがあるため上書きで入れる
-        DB::connection('sys')->table('sys_sharding_node_player')->updateOrInsert(
+        DB::connection('system')->table('sys_sharding_node_player')->updateOrInsert(
             ['sys_player_id' => $this->sysPlayerId],
             [
                 'sys_sharding_node_id' => $nodeId,
@@ -118,13 +118,13 @@ class VipLoginBonusServiceTest extends TestCase
         // テストデータをクリア
         // TRUNCATEはMySQLで暗黙コミットを起こし、テストのトランザクションを
         // 確定させてしまうためDELETEを使う
-        DB::connection('trx1')->table('trx_vip_login_bonus')->delete();
-        DB::connection('trx1')->table('log_action_vip_login_bonus_receive')
+        DB::connection('shard1')->table('trx_vip_login_bonus')->delete();
+        DB::connection('shard1')->table('log_action_vip_login_bonus_receive')
             ->where('sys_player_id', $this->sysPlayerId)->delete();
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_vip_login_bonus')->delete();
-        DB::connection('sys')->table('sys_sharding_node_player')->where('sys_player_id', $this->sysPlayerId)->delete();
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
+        DB::connection('master')->table('mst_vip_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus')->delete();
+        DB::connection('system')->table('sys_sharding_node_player')->where('sys_player_id', $this->sysPlayerId)->delete();
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
 
         ApiSession::clearForTest();
         parent::tearDown();
@@ -182,7 +182,7 @@ class VipLoginBonusServiceTest extends TestCase
     public function vi_p5プレイヤーが_vi_p5のボーナスを受け取る(): void
     {
         // Arrange: VIP5のプレイヤーを作成
-        DB::connection('sys')->table('sys_player')
+        DB::connection('system')->table('sys_player')
             ->where('id', $this->sysPlayerId)
             ->update(['vip_point' => 5000]); // 5000pt = VIP5
 
@@ -201,7 +201,7 @@ class VipLoginBonusServiceTest extends TestCase
 
         // 履歴で1日目として記録されていることを確認
         // trx_vip_login_bonus はプレイヤーごとに1行の状態テーブル
-        $history = DB::connection('trx1')->table('trx_vip_login_bonus')
+        $history = DB::connection('shard1')->table('trx_vip_login_bonus')
             ->where('sys_player_id', $this->sysPlayerId)
             ->first();
 
@@ -210,7 +210,7 @@ class VipLoginBonusServiceTest extends TestCase
         // 受け取った報酬は log に1件ずつ残る（log はプレイヤーと同じシャードDB）。
         // log はトランザクションの外で書くため flush() では流れない。UseCase の後と同じく execAllLogs() で書く
         app(QueryManagerInterface::class)->execAllLogs();
-        $logs = DB::connection('trx1')->table('log_action_vip_login_bonus_receive')
+        $logs = DB::connection('shard1')->table('log_action_vip_login_bonus_receive')
             ->where('sys_player_id', $this->sysPlayerId)
             ->get();
 
@@ -227,7 +227,7 @@ class VipLoginBonusServiceTest extends TestCase
         $this->vipLoginBonusService->process($this->sysPlayerId, null);
         $this->flushQueue();
 
-        $receivedAt = (string) DB::connection('trx1')->table('trx_vip_login_bonus')
+        $receivedAt = (string) DB::connection('shard1')->table('trx_vip_login_bonus')
             ->where('sys_player_id', $this->sysPlayerId)
             ->value('received_at');
 
@@ -262,7 +262,7 @@ class VipLoginBonusServiceTest extends TestCase
     public function ループ処理が正しく動作する(): void
     {
         // Arrange: 最新状態として7日目を作成
-        $connectionName = 'trx1';
+        $connectionName = 'shard1';
         $bonusId = 'vip_login_lv0';
 
         DB::connection($connectionName)->table('trx_vip_login_bonus')->insert([
@@ -297,7 +297,7 @@ class VipLoginBonusServiceTest extends TestCase
     public function vi_pレベルがない場合はボーナスを受け取れない(): void
     {
         // Arrange: VIP3のプレイヤー（VIP3のマスターデータは作成していない）
-        DB::connection('sys')->table('sys_player')
+        DB::connection('system')->table('sys_player')
             ->where('id', $this->sysPlayerId)
             ->update(['vip_point' => 1000]); // 1000pt = VIP3（VIP3のボーナスマスタは未作成）
 
@@ -314,7 +314,7 @@ class VipLoginBonusServiceTest extends TestCase
     public function vi_pレベルアップ後は新しい_vi_pレベルのボーナスを受け取る(): void
     {
         // Arrange: VIP0で3日目まで受け取った後、VIP5にレベルアップ
-        $connectionName = 'trx1';
+        $connectionName = 'shard1';
         $bonusIdVip0 = 'vip_login_lv0';
 
         // VIP0で3日目まで受け取り済み
@@ -329,7 +329,7 @@ class VipLoginBonusServiceTest extends TestCase
         ]);
 
         // VIP5にレベルアップ
-        DB::connection('sys')->table('sys_player')
+        DB::connection('system')->table('sys_player')
             ->where('id', $this->sysPlayerId)
             ->update(['vip_point' => 5000]); // 5000pt = VIP5
 
@@ -375,7 +375,7 @@ class VipLoginBonusServiceTest extends TestCase
     public function 無効なボーナスは受け取れない(): void
     {
         // Arrange: VIP0のボーナスを無効化
-        DB::connection('mst')->table('mst_vip_login_bonus')
+        DB::connection('master')->table('mst_vip_login_bonus')
             ->where('id', 'vip_login_lv0')
             ->update(['is_active' => false]);
 

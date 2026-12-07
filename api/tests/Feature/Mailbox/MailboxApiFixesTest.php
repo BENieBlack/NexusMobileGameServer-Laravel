@@ -241,7 +241,7 @@ class MailboxApiFixesTest extends TestCase
     {
         // content_quantity × amount が 0 の添付（gold）と、通常の添付（item）
         $this->makeContent('gold', 'gold', 0, 5);
-        DB::connection('mst')->table('mst_item')->insert(['id' => 'item_mail_fix', 'type' => 'material', 'effect' => 'none', 'value' => 0]);
+        DB::connection('master')->table('mst_item')->insert(['id' => 'item_mail_fix', 'type' => 'material', 'effect' => 'none', 'value' => 0]);
         $this->refreshMstCache();
         $this->makeContent('item', 'item_mail_fix', 1, 2);
         $mailbox = $this->makeMailbox();
@@ -252,7 +252,7 @@ class MailboxApiFixesTest extends TestCase
         $this->assertSame(0, $this->findWalletAmount('gold'));
         $this->assertTrue((bool) $this->findMailbox($mailbox->id)->is_received);
 
-        DB::connection('mst')->table('mst_item')->where('id', 'item_mail_fix')->delete();
+        DB::connection('master')->table('mst_item')->where('id', 'item_mail_fix')->delete();
         $this->refreshMstCache();
     }
 
@@ -599,7 +599,7 @@ class MailboxApiFixesTest extends TestCase
 
     private function makeMstMailbox(string $id, string $category = 'system'): void
     {
-        DB::connection('mst')->table('mst_mailbox')->insert([
+        DB::connection('master')->table('mst_mailbox')->insert([
             'id' => $id,
             'mst_message_id' => 'message_test_001',
             'category' => $category,
@@ -620,7 +620,7 @@ class MailboxApiFixesTest extends TestCase
         int $amount,
         string $mstMailboxId = self::MST_MAILBOX_ID,
     ): void {
-        DB::connection('mst')->table('mst_mailbox_content')->insert([
+        DB::connection('master')->table('mst_mailbox_content')->insert([
             'id' => MstMailboxContent::makeId($mstMailboxId, $contentType, $contentMstId),
             'mst_mailbox_id' => $mstMailboxId,
             'content_type' => $contentType,
@@ -645,11 +645,11 @@ class MailboxApiFixesTest extends TestCase
             self::MST_MAILBOX_ID_CUSTOM_BATTLE,
         ];
 
-        DB::connection('mst')->table('mst_mailbox_content')
+        DB::connection('master')->table('mst_mailbox_content')
             ->whereIn('mst_mailbox_id', $mstMailboxIds)->delete();
-        DB::connection('mst')->table('mst_mailbox')
+        DB::connection('master')->table('mst_mailbox')
             ->whereIn('id', $mstMailboxIds)->delete();
-        DB::connection('mst')->table('mst_item')->where('id', 'item_mail_fix')->delete();
+        DB::connection('master')->table('mst_item')->where('id', 'item_mail_fix')->delete();
         $this->refreshMstCache();
     }
 }

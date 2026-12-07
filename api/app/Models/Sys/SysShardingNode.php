@@ -290,7 +290,7 @@ class SysShardingNode extends _BaseSys
      */
     public function getTrxConnectionName(): string
     {
-        return "trx{$this->node_no}";
+        return "shard{$this->node_no}";
     }
 
     /**

@@ -33,7 +33,7 @@ class RecordingAgreementMultiTest extends RecordingTestCase
 
     protected function tearDown(): void
     {
-        DB::connection('sys')->table('sys_agreement')->where('version', 'like', 'rec-%')->delete();
+        DB::connection('system')->table('sys_agreement')->where('version', 'like', 'rec-%')->delete();
 
         parent::tearDown();
     }
@@ -67,7 +67,7 @@ class RecordingAgreementMultiTest extends RecordingTestCase
 
         $this->assertSame(2, $first);
         $this->assertSame($first, $this->countAgreements(markedOnly: true));
-        foreach (DB::connection('sys')->table('sys_agreement')->where('version', 'like', 'rec-%')->pluck('version') as $version) {
+        foreach (DB::connection('system')->table('sys_agreement')->where('version', 'like', 'rec-%')->pluck('version') as $version) {
             $this->assertLessThanOrEqual(20, strlen((string) $version));
         }
     }

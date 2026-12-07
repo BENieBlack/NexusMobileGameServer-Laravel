@@ -21,7 +21,7 @@ class RecordingMaintenanceOffSeeder extends RecordingScenarioSeeder
 {
     protected function apply(): void
     {
-        DB::connection('sys')->table('sys_maintenance')
+        DB::connection('system')->table('sys_maintenance')
             ->where('title', 'like', self::MAINTENANCE_TITLE_PREFIX.'%')
             ->update(['is_active' => false, 'updated_at' => ClockUtility::nowToString()]);
 

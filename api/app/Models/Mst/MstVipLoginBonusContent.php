@@ -24,7 +24,7 @@ use Nexus\Core\Models\Mst\_BaseMst;
  */
 class MstVipLoginBonusContent extends _BaseMst
 {
-    protected $connection = 'mst';
+    protected $connection = 'master';
 
     protected $table = 'mst_vip_login_bonus_content';
 

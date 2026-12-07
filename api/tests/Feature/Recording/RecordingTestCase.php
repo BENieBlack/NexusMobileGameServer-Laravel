@@ -77,9 +77,9 @@ abstract class RecordingTestCase extends TestCase
      */
     protected function ddlConnection(): Connection
     {
-        config(['database.connections.mst_ddl' => config('database.connections.mst')]);
+        config(['database.connections.master_ddl' => config('database.connections.master')]);
 
-        return DB::connection('mst_ddl');
+        return DB::connection('master_ddl');
     }
 
     /**
@@ -124,14 +124,14 @@ abstract class RecordingTestCase extends TestCase
 
     protected function countAgreements(bool $markedOnly): int
     {
-        $query = DB::connection('sys')->table('sys_agreement');
+        $query = DB::connection('system')->table('sys_agreement');
 
         return $markedOnly ? $query->where('version', 'like', 'rec-%')->count() : $query->count();
     }
 
     protected function countMaintenance(bool $markedOnly): int
     {
-        $query = DB::connection('sys')->table('sys_maintenance');
+        $query = DB::connection('system')->table('sys_maintenance');
 
         return $markedOnly ? $query->where('title', 'like', '[REC]%')->count() : $query->count();
     }

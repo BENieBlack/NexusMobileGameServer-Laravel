@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
- * マスターデプロイの排他（MySQL の名前付きロック。sys 接続）
+ * マスターデプロイの排他（MySQL の名前付きロック。system 接続）
  *
  * 設計: docs/design/master-distribution/api.md 11.1
  * 名前は `nexus_master_deploy:{sys の DB 名}`（環境ごとに別 DB なので衝突しない）。待たない（タイムアウト 0）。
@@ -23,7 +23,7 @@ class MasterDeployLock
 
     public function name(): string
     {
-        $name = 'nexus_master_deploy:'.DB::connection('sys')->getDatabaseName();
+        $name = 'nexus_master_deploy:'.DB::connection('system')->getDatabaseName();
         if (strlen($name) > self::NAME_MAX_LENGTH) {
             $name = 'nexus_master_deploy:'.md5($name);
         }
@@ -36,7 +36,7 @@ class MasterDeployLock
      */
     public function acquire(): bool
     {
-        $row = DB::connection('sys')->selectOne('SELECT GET_LOCK(?, 0) AS acquired', [$this->name()]);
+        $row = DB::connection('system')->selectOne('SELECT GET_LOCK(?, 0) AS acquired', [$this->name()]);
         if ($row === null || $row->acquired === null) {
             throw new RuntimeException('GET_LOCK がエラーを返しました');
         }
@@ -49,7 +49,7 @@ class MasterDeployLock
      */
     public function isFree(): bool
     {
-        $row = DB::connection('sys')->selectOne('SELECT IS_FREE_LOCK(?) AS is_free', [$this->name()]);
+        $row = DB::connection('system')->selectOne('SELECT IS_FREE_LOCK(?) AS is_free', [$this->name()]);
         if ($row === null || $row->is_free === null) {
             throw new RuntimeException('IS_FREE_LOCK がエラーを返しました');
         }
@@ -59,7 +59,7 @@ class MasterDeployLock
 
     public function release(): void
     {
-        $row = DB::connection('sys')->selectOne('SELECT RELEASE_LOCK(?) AS released', [$this->name()]);
+        $row = DB::connection('system')->selectOne('SELECT RELEASE_LOCK(?) AS released', [$this->name()]);
         // 1 以外（0: 他の接続が持っている、NULL: 存在しない）は異常なので残す
         if ($row === null || (int) $row->released !== 1) {
             Log::warning('マスターデプロイのロックを解放できませんでした', ['released' => $row?->released, 'name' => $this->name()]);

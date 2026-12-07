@@ -82,7 +82,7 @@
 | 事項 | 内容（読んだ） |
 | --- | --- |
 | 書き込み先 | `insert()`・`markAllAsRead()`・`countUnread()`・`selectByPlayerId()` は、**引数のプレイヤーの割り当てシャード**（`ApiSession::resolveConnectionNameForPlayer`）。通知は別のプレイヤー（フレンド申請の相手など）へ送るため、ログイン中のプレイヤーのシャードへ書くと受け手の一覧に出ない |
-| 本人の操作 | `selectById()`・`markAsRead()` は、ログイン中のプレイヤーのシャード（`ApiSession::resolveConnectionName('trx')`）。本人の操作なので、本人のシャードに自分宛の通知がある |
+| 本人の操作 | `selectById()`・`markAsRead()` は、ログイン中のプレイヤーのシャード（`ApiSession::resolveConnectionName('shard')`）。本人の操作なので、本人のシャードに自分宛の通知がある |
 | シャードをまたぐ処理 | `list`・`read`・`read_all` には無い。通知の作成は、送り手のコミット後に別のジョブで受け手のシャードへ書く（送り手のトランザクションに含めない。sequence.md 1 節） |
 | `id` のシャード内一意 | 他人のシャードの同じ `id` を `read` に渡しても、本人のシャードを引くだけなので、他人の通知は触れない。本人のシャードに同じ `id` が無ければ何も起きない |
 | TiDB への変換 | `packages/nexus-tidb` の変換マイグレーションは `*_id` の命名規約で UUID 化の対象を見つける。`trx_notification` の `id`・`sys_player_id` は対象になりうる。この機能の変更では触れない（**未確認**） |

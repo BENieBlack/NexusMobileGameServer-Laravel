@@ -13,9 +13,9 @@ return [
     'transaction' => [
         /*
          * シャード接続名のプレフィックス
-         * 例: 'trx' の場合、'trx1', 'trx2', ... となる
+         * 例: 'shard' の場合、'shard1', 'shard2', ... となる
          */
-        'prefix' => 'trx',
+        'prefix' => 'shard',
 
         /*
          * シャードノードの設定
@@ -28,17 +28,17 @@ return [
          * 4. docker-compose.yml にデータベースコンテナを追加（必要に応じて）
          */
         'nodes' => [
-            1 => 'trx1',
-            2 => 'trx2',
-            // 3 => 'trx3',  // 新しいシャードを追加する場合はコメント解除
-            // 4 => 'trx4',
+            1 => 'shard1',
+            2 => 'shard2',
+            // 3 => 'shard3',  // 新しいシャードを追加する場合はコメント解除
+            // 4 => 'shard4',
         ],
     ],
 
     /*
      * 設定から動的にシャード接続名のリストを取得
      *
-     * @return array ['trx1', 'trx2', ...]
+     * @return array ['shard1', 'shard2', ...]
      */
     'get_shard_connections' => function () {
         return array_values(config('sharding.transaction.nodes', []));

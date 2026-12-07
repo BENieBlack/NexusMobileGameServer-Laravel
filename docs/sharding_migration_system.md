@@ -2,7 +2,7 @@
 
 ## 概要
 
-トランザクションデータベース（`trx1`, `trx2`, ...）のシャーディングに対応したマイグレーションシステムです。設定ファイルでシャードノードを管理し、新しいシャードを追加すると自動的にマイグレーション対象に含まれます。
+トランザクションデータベース（`shard1`, `shard2`, ...）のシャーディングに対応したマイグレーションシステムです。設定ファイルでシャードノードを管理し、新しいシャードを追加すると自動的にマイグレーション対象に含まれます。
 
 ## アーキテクチャ
 
@@ -15,12 +15,12 @@
 
 return [
     'transaction' => [
-        'prefix' => 'trx',
+        'prefix' => 'shard',
         
         'nodes' => [
-            1 => 'trx1',
-            2 => 'trx2',
-            // 3 => 'trx3',  // 新しいシャードを追加する場合
+            1 => 'shard1',
+            2 => 'shard2',
+            // 3 => 'shard3',  // 新しいシャードを追加する場合
         ],
     ],
 ];
@@ -64,7 +64,7 @@ php artisan migrate:shards --pretend
 php artisan migrate:shards-status
 
 # 特定のシャードのみ表示
-php artisan migrate:shards-status --database=trx1
+php artisan migrate:shards-status --database=shard1
 
 # 未実行のマイグレーションのみ表示
 php artisan migrate:shards-status --pending
@@ -123,7 +123,7 @@ return new class extends Migration
 
 ```php
 // ❌ これは動作しません
-protected $connections = ['trx1', 'trx2'];
+protected $connections = ['shard1', 'shard2'];
 
 public function up(): void
 {
@@ -168,10 +168,10 @@ class TrxPlayerSeeder extends Seeder
 
 ```php
 'nodes' => [
-    1 => 'trx1',
-    2 => 'trx2',
-    3 => 'trx3',  // 新しく追加
-    4 => 'trx4',  // 新しく追加
+    1 => 'shard1',
+    2 => 'shard2',
+    3 => 'shard3',  // 新しく追加
+    4 => 'shard4',  // 新しく追加
 ],
 ```
 
@@ -183,7 +183,7 @@ class TrxPlayerSeeder extends Seeder
 'connections' => [
     // ... 既存の設定 ...
     
-    'trx3' => [
+    'shard3' => [
         'driver' => 'mysql',
         'host' => env('DB_TRX3_HOST', 'db-trx3'),
         'port' => env('DB_TRX3_PORT', '3306'),
@@ -197,7 +197,7 @@ class TrxPlayerSeeder extends Seeder
         'engine' => null,
     ],
     
-    'trx4' => [
+    'shard4' => [
         'driver' => 'mysql',
         'host' => env('DB_TRX4_HOST', 'db-trx4'),
         'port' => env('DB_TRX4_PORT', '3306'),
@@ -285,7 +285,7 @@ docker compose up -d db-trx3 db-trx4
 php artisan migrate:shards
 ```
 
-これで、新しいシャード（`trx3`, `trx4`）が自動的にマイグレーション対象に含まれます。
+これで、新しいシャード（`shard3`, `shard4`）が自動的にマイグレーション対象に含まれます。
 
 ## システムデータベース連携
 
@@ -298,7 +298,7 @@ php artisan migrate:shards
 |--------|-----|------|
 | id | bigint | ノードID |
 | node_no | int | ノード番号（1, 2, 3...） |
-| connection_name | varchar | 接続名（trx1, trx2...） |
+| connection_name | varchar | 接続名（shard1, shard2...） |
 
 ### `sys_sharding_node_player`テーブル
 プレイヤーとシャードの割り当て
@@ -393,8 +393,8 @@ php artisan migrate:shards-status
 
 **解決策:**
 ```bash
-php artisan migrate:install --database=trx1
-php artisan migrate:install --database=trx2
+php artisan migrate:install --database=shard1
+php artisan migrate:install --database=shard2
 # または
 php artisan migrate:shards
 ```
@@ -410,10 +410,10 @@ php artisan migrate:shards
 **確認方法:**
 ```bash
 # 特定のシャードのステータス確認
-php artisan migrate:status --database=trx1
+php artisan migrate:status --database=shard1
 
 # 特定のシャードで直接マイグレーション実行
-php artisan migrate --database=trx1 --path=database/migrations/shard
+php artisan migrate --database=shard1 --path=database/migrations/shard
 ```
 
 ## まとめ

@@ -71,17 +71,17 @@ class MasterCacheKeyContractTest extends TestCase
         $this->raw->set(self::PHYSICAL_PREFIX.'sys:sys_deploy:id:999', 'x');
 
         // clear-cache が調べる sys は、最小のテーブルだけをメモリの SQLite に作る
-        config(['database.connections.sys' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
-        DB::purge('sys');
-        Schema::connection('sys')->create('sys_deploy', function ($t) {
+        config(['database.connections.system' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
+        DB::purge('system');
+        Schema::connection('system')->create('sys_deploy', function ($t) {
             $t->unsignedBigInteger('id');
             $t->bigInteger('deploy_key');
         });
-        Schema::connection('sys')->create('sys_deploy_master', function ($t) {
+        Schema::connection('system')->create('sys_deploy_master', function ($t) {
             $t->unsignedBigInteger('id');
         });
-        DB::connection('sys')->table('sys_deploy')->insert(['id' => 7, 'deploy_key' => 2026010101]);
-        DB::connection('sys')->table('sys_deploy_master')->insert(['id' => 3]);
+        DB::connection('system')->table('sys_deploy')->insert(['id' => 7, 'deploy_key' => 2026010101]);
+        DB::connection('system')->table('sys_deploy_master')->insert(['id' => 3]);
 
         $result = (new MasterCacheInvalidator)->forgetScheduleAndRelated();
 
@@ -91,7 +91,7 @@ class MasterCacheKeyContractTest extends TestCase
         }
         $this->assertSame(1, $this->raw->exists(self::PHYSICAL_PREFIX.'mst:nexus-testing-master:mst_item:all'));
         $this->assertSame(1, $this->raw->exists(self::PHYSICAL_PREFIX.'sys:sys_deploy:id:999'));
-        DB::purge('sys');
+        DB::purge('system');
     }
 
     #[Test]

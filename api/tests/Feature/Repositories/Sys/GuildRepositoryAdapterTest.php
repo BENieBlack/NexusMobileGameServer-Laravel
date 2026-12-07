@@ -50,9 +50,9 @@ class GuildRepositoryAdapterTest extends TestCase
 
     protected function tearDown(): void
     {
-        DB::connection('sys')->table('sys_guild_member')->delete();
-        DB::connection('sys')->table('sys_guild_apply')->delete();
-        DB::connection('sys')->table('sys_guild')->delete();
+        DB::connection('system')->table('sys_guild_member')->delete();
+        DB::connection('system')->table('sys_guild_apply')->delete();
+        DB::connection('system')->table('sys_guild')->delete();
         ApiSession::clearForTest();
         $this->queryManager->clear();
 
@@ -75,7 +75,7 @@ class GuildRepositoryAdapterTest extends TestCase
             'sys_guild_id' => $guild->getId(),
             'sys_player_id' => $this->masterPlayerId,
             'role' => GuildRole::MASTER,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -146,7 +146,7 @@ class GuildRepositoryAdapterTest extends TestCase
         // メンバーを足したら引き直すたびに増える
         $guild = $this->createGuild();
 
-        DB::connection('sys')->table('sys_guild_member')->insert([
+        DB::connection('system')->table('sys_guild_member')->insert([
             'sys_guild_id' => $guild->getId(),
             'sys_player_id' => $this->masterPlayerId + 1,
             'role' => GuildRole::MEMBER,
@@ -179,7 +179,7 @@ class GuildRepositoryAdapterTest extends TestCase
             'level' => 5,
             'exp' => 1200,
             'max_members' => 50,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -200,7 +200,7 @@ class GuildRepositoryAdapterTest extends TestCase
         $this->queryManager->execAllQuery();
 
         $this->assertSame(200, $guild->getExp(), '加算であって上書きではない');
-        $this->assertDatabaseHas('sys_guild', ['id' => $guild->getId(), 'exp' => 200], 'sys');
+        $this->assertDatabaseHas('sys_guild', ['id' => $guild->getId(), 'exp' => 200], 'system');
     }
 
     #[Test]
@@ -211,7 +211,7 @@ class GuildRepositoryAdapterTest extends TestCase
 
         $this->assertSame(3, $guild->getLevel());
         $this->assertSame(40, $guild->getExp());
-        $this->assertDatabaseHas('sys_guild', ['id' => $guild->getId(), 'level' => 3, 'exp' => 40], 'sys');
+        $this->assertDatabaseHas('sys_guild', ['id' => $guild->getId(), 'level' => 3, 'exp' => 40], 'system');
     }
 
     #[Test]
@@ -235,7 +235,7 @@ class GuildRepositoryAdapterTest extends TestCase
         $this->repository->delete($guild);
         $this->queryManager->execAllQuery();
 
-        $this->assertDatabaseMissing('sys_guild', ['id' => $guild->getId()], 'sys');
+        $this->assertDatabaseMissing('sys_guild', ['id' => $guild->getId()], 'system');
     }
 
     #[Test]
@@ -249,7 +249,7 @@ class GuildRepositoryAdapterTest extends TestCase
         $this->repository->delete($guild);
         $this->queryManager->execAllQuery();
 
-        $this->assertDatabaseMissing('sys_guild', ['id' => $guild->getId()], 'sys');
+        $this->assertDatabaseMissing('sys_guild', ['id' => $guild->getId()], 'system');
     }
 
     /**

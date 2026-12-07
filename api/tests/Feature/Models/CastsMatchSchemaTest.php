@@ -24,9 +24,9 @@ class CastsMatchSchemaTest extends TestCase
      * モデルのディレクトリ => 確認に使うDB接続
      */
     private const MODEL_DIRECTORIES = [
-        'Mst' => 'mst',
-        'Shard' => 'trx1',
-        'Sys' => 'sys',
+        'Mst' => 'master',
+        'Shard' => 'shard1',
+        'Sys' => 'system',
     ];
 
     /**

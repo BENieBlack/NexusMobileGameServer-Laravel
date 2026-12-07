@@ -9,7 +9,7 @@
 #   1. git pull（fast-forward のみ。ローカルに変更があれば中止する）
 #   2. Dockerイメージの再ビルドとコンテナの起動（api / tool / queue / reverb / nginx）
 #   3. 依存パッケージのインストール（Composer はコンテナ内、npm はホスト）
-#   4. マイグレーション（api: sys / mst / trx / log、tool: adm / tol）
+#   4. マイグレーション（api: system / master / shard（trx と log）、tool: adm / tol）
 #   5. キャッシュの破棄、キューワーカーと Reverb の再起動
 #   6. API / TOOL のヘルスチェック（利用可能になるまで待つ）
 #
@@ -161,7 +161,7 @@ fi
 # ============================================================================
 # Step 4: マイグレーション
 # ============================================================================
-# sys/mst のマイグレーションは Schema::connection() で対象を固定しているが、
+# system・master のマイグレーションは Schema::connection() で対象を固定しているが、
 # trx/log は既定接続を使う。そのため接続とパスを必ず明示して実行する。
 # 引数なしの `php artisan migrate` は既定接続（sqlite）に流れてしまうので使わない。
 #
@@ -185,9 +185,9 @@ if [ "$SKIP_MIGRATE" -eq 1 ]; then
 else
   step_message "マイグレーションを実行します"
   echo "API (sys)..."
-  migrate_group sys sys
+  migrate_group system sys
   echo "API (mst)..."
-  migrate_group mst mst
+  migrate_group master mst
   echo "API (shard: trx と log のテーブル、全シャード)..."
   "${COMPOSE[@]}" exec -T api-php php artisan trx:migrate --force
   echo "TOOL (adm / tol)..."

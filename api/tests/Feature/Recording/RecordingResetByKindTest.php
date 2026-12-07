@@ -37,8 +37,8 @@ class RecordingResetByKindTest extends RecordingTestCase
     /** @return list<string> 全シャードの接続名 */
     private function shardConnections(): array
     {
-        return DB::connection('sys')->table('sys_sharding_node')->pluck('node_no')
-            ->map(fn ($nodeNo) => 'trx'.$nodeNo)->all();
+        return DB::connection('system')->table('sys_sharding_node')->pluck('node_no')
+            ->map(fn ($nodeNo) => 'shard'.$nodeNo)->all();
     }
 
     /** 全シャードに、録画用（[REC]）と録画用でない通知を 1 件ずつ入れる */
@@ -88,7 +88,7 @@ class RecordingResetByKindTest extends RecordingTestCase
         $this->runSeeder(RecordingMailboxSeeder::class);
         $now = now();
         _BaseMst::allowWrites(function () use ($now): void {
-            $mst = DB::connection('mst');
+            $mst = DB::connection('master');
             $mst->table('mst_message')->insert(['id' => self::DECOY_ID, 'updated_at' => $now]);
             $mst->table('mst_message__l10n')->insert([
                 'mst_message_id' => self::DECOY_ID, 'language' => 'ja', 'title' => 't', 'body' => 'b', 'updated_at' => $now,
@@ -131,8 +131,8 @@ class RecordingResetByKindTest extends RecordingTestCase
         $mst = [];
         $mstOther = [];
         foreach (self::MST_MAIL_TABLES as $table => $column) {
-            $mst[$table] = DB::connection('mst')->table($table)->where($column, 'like', 'rec\\_mail\\_%')->count();
-            $mstOther[$table] = DB::connection('mst')->table($table)->where($column, self::DECOY_ID)->count();
+            $mst[$table] = DB::connection('master')->table($table)->where($column, 'like', 'rec\\_mail\\_%')->count();
+            $mstOther[$table] = DB::connection('master')->table($table)->where($column, self::DECOY_ID)->count();
         }
 
         return ['marked' => $marked, 'other' => $other, 'mst' => $mst, 'mstOther' => $mstOther];
@@ -140,7 +140,7 @@ class RecordingResetByKindTest extends RecordingTestCase
 
     private function informationCount(string $prefix): int
     {
-        return DB::connection('sys')->table('sys_information')->where('title', 'like', $prefix.'%')->count();
+        return DB::connection('system')->table('sys_information')->where('title', 'like', $prefix.'%')->count();
     }
 
     #[Test]
@@ -207,7 +207,7 @@ class RecordingResetByKindTest extends RecordingTestCase
 
         $this->assertSame(0, $this->informationCount('[REC]'));
         $this->assertSame(0, $this->informationCount('[SAMPLE]'));
-        $this->assertSame(1, DB::connection('sys')->table('sys_information')->where('id', $other)->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_information')->where('id', $other)->count());
         $this->assertSame(['marked' => $shards, 'other' => $shards], $this->notificationCounts());
     }
 
@@ -227,8 +227,8 @@ class RecordingResetByKindTest extends RecordingTestCase
         }
 
         $this->assertSame($maintenance, $this->countMaintenance(markedOnly: true));
-        $this->assertSame(1, DB::connection('sys')->table('sys_maintenance')->where('title', 'like', '[REC]%')->where('is_active', true)->count());
-        $this->assertFalse((bool) DB::connection('mst')->table('mst_login_bonus')->where('id', 'daily_login')->value('is_active'));
+        $this->assertSame(1, DB::connection('system')->table('sys_maintenance')->where('title', 'like', '[REC]%')->where('is_active', true)->count());
+        $this->assertFalse((bool) DB::connection('master')->table('mst_login_bonus')->where('id', 'daily_login')->value('is_active'));
         $this->assertSame('sentinel', $redis->get('sys:sys_maintenance:current_maintenance'));
         $redis->forget('sys:sys_maintenance:current_maintenance');
     }

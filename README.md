@@ -79,8 +79,8 @@ MySQL は役割ごとにコンテナを分けています（定義は `docker-co
 
 | 接続 | コンテナ | ポート | DB名 | 用途 | 使う側 |
 |---|---|---|---|---|---|
-| `sys` | db-system | 63062 | `{APP_NAME}-{APP_ENV}-system` | 全プレイヤー共通（シャード割当・デプロイ管理・**プレイヤー公開情報**・ギルド・フレンド・チャット） | API |
-| `mst` | db-master | 63063 | 基底 DB `{APP_NAME}-{APP_ENV}-master` と、版ごとの DB `{APP_NAME}-{APP_ENV}-master-{deploy_key}-{HASH16}` | マスターデータ（下記） | API・Tool |
+| `system` | db-system | 63062 | `{APP_NAME}-{APP_ENV}-system` | 全プレイヤー共通（シャード割当・デプロイ管理・**プレイヤー公開情報**・ギルド・フレンド・チャット） | API |
+| `master` | db-master | 63063 | 基底 DB `{APP_NAME}-{APP_ENV}-master` と、版ごとの DB `{APP_NAME}-{APP_ENV}-master-{deploy_key}-{HASH16}` | マスターデータ（下記） | API・Tool |
 | `admin` | db-admin | 63060 | `{APP_NAME}-{APP_ENV}-admin` | 管理者アカウント・権限 | Tool |
 | `tool` | db-tool | 63061 | `{APP_NAME}-{APP_ENV}-tool` | 運営ツール機能（`tol_*`。マスター配信の実行記録など） | Tool |
 
@@ -88,7 +88,7 @@ MySQL は役割ごとにコンテナを分けています（定義は `docker-co
 
 - **基底 DB**: スキーマの雛形で、開発用のシーダー（`Mst*Seeder`）の行き先です。`make migrate` の対象はこれだけです
 - **版の DB**: マスターデータをデプロイするたびに tool が作る、その版の中身です。作成後は書き換えません。
-  `HASH16` は成果物の hash の先頭16文字です。API は `sys_deploy.start_at` を基準に「いまの版」を選び、リクエストごとに `mst` 接続の向き先を切り替えます
+  `HASH16` は成果物の hash の先頭16文字です。API は `sys_deploy.start_at` を基準に「いまの版」を選び、リクエストごとに `master` 接続の向き先を切り替えます
 
 ### シャーディングDB
 
@@ -174,7 +174,7 @@ make clean
 ### マイグレーション
 
 ```bash
-# API - sys・mst（基底 DB）・trx1..N・log1..N
+# API - sys・mst（基底 DB）・shard1..N・log1..N
 make migrate
 
 # API - リセットして再実行（sys / mst の基底 DB / trx / log をすべて作り直す）
@@ -199,7 +199,7 @@ make seed
 分かれて置かれているため、両方を渡す必要があります（`make migrate` が自動で行います）。
 
 ```bash
-# APIプロジェクト - シャードDB（すべてのシャード: trx1, trx2, ...。trx と log のテーブルを両方作る）
+# APIプロジェクト - シャードDB（すべてのシャード: shard1, shard2, ...。trx と log のテーブルを両方作る）
 docker exec api-php php artisan trx:migrate
 
 # Toolプロジェクト - 管理者DB（接続名は admin、マイグレーションのパスは adm）
@@ -212,7 +212,7 @@ docker exec tool-php php artisan migrate --database=tool --path=database/migrati
 **シャーディング対応マイグレーション:**
 - `trx:migrate` - 全シャードにマイグレーション（trx と log は同じシャードDBで、`database/migrations/shard/` に一緒に置く。`--fresh` で両方のテーブルを作り直す）
 - `trx:rollback` - 全シャードでロールバック
-- `migrate:shards` - すべてのトランザクションシャード（trx1, trx2, ...）に一括マイグレーション
+- `migrate:shards` - すべてのトランザクションシャード（shard1, shard2, ...）に一括マイグレーション
 - `migrate:shards-status` - すべてのシャードのマイグレーション状態を確認
 - `migrate:shards-rollback` - すべてのシャードでロールバック
 
@@ -301,7 +301,7 @@ make coverage-html
 - **Clean Architecture** ベース
 - **DDD (Domain-Driven Design)** の概念を採用
 - **Repository パターン** でデータアクセスを抽象化
-- **シャーディング対応**: trx1〜trxN（`DB_SHARD_COUNT`）で負荷分散
+- **シャーディング対応**: shard1〜shardN（`DB_SHARD_COUNT`）で負荷分散
 
 ### Toolプロジェクト
 

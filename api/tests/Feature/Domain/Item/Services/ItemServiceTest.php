@@ -49,7 +49,7 @@ class ItemServiceTest extends TestCase
     protected function tearDown(): void
     {
         // Clear all test data
-        DB::connection('trx1')->table('trx_item')->delete();
+        DB::connection('shard1')->table('trx_item')->delete();
 
         ApiSession::clearForTest();
         $this->queryManager->clear();
@@ -71,7 +71,7 @@ class ItemServiceTest extends TestCase
         $this->queryManager->execAllQuery();
 
         // Verify DB
-        $item = DB::connection('trx1')
+        $item = DB::connection('shard1')
             ->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'item_potion_001')
@@ -97,7 +97,7 @@ class ItemServiceTest extends TestCase
         $this->queryManager->execAllQuery();
 
         // Verify DB
-        $item = DB::connection('trx1')
+        $item = DB::connection('shard1')
             ->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'item_potion_001')
@@ -123,7 +123,7 @@ class ItemServiceTest extends TestCase
         $this->queryManager->execAllQuery();
 
         // Verify DB
-        $item = DB::connection('trx1')
+        $item = DB::connection('shard1')
             ->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'item_potion_001')
@@ -162,7 +162,7 @@ class ItemServiceTest extends TestCase
         $this->assertSame(20, $result->getPaidAmount());  // 50 - 30
 
         // Verify DB
-        $item = DB::connection('trx1')
+        $item = DB::connection('shard1')
             ->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'item_potion_001')
@@ -200,7 +200,7 @@ class ItemServiceTest extends TestCase
         $this->assertSame(0, $result->getPaidAmount());   // 50 - 50 = 0
 
         // Verify DB
-        $item = DB::connection('trx1')
+        $item = DB::connection('shard1')
             ->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'item_potion_001')
@@ -235,7 +235,7 @@ class ItemServiceTest extends TestCase
         $this->queryManager->execAllQuery();
 
         // Verify DB
-        $item = DB::connection('trx1')
+        $item = DB::connection('shard1')
             ->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'item_potion_001')
@@ -386,7 +386,7 @@ class ItemServiceTest extends TestCase
 
         // 何も書かれていない（キューが空で、DB も 100 のまま）
         $this->queryManager->execAllQuery();
-        $this->assertSame(100, (int) DB::connection('trx1')->table('trx_item')
+        $this->assertSame(100, (int) DB::connection('shard1')->table('trx_item')
             ->where('mst_item_id', 'free_diamond')->value('free_amount'));
     }
 
@@ -394,8 +394,8 @@ class ItemServiceTest extends TestCase
     public function 無償ダイヤのガードはwalletの分岐より前に効き_walletへの移行を起こさない(): void
     {
         // 万一 mst_item.is_wallet が立っても、Wallet の移行（trx_item の行を Wallet へ移す副作用）より前に拒否する
-        $original = DB::connection('mst')->table('mst_item')->where('id', 'free_diamond')->first();
-        DB::connection('mst')->table('mst_item')->updateOrInsert(
+        $original = DB::connection('master')->table('mst_item')->where('id', 'free_diamond')->first();
+        DB::connection('master')->table('mst_item')->updateOrInsert(
             ['id' => 'free_diamond'],
             ['type' => 'currency', 'effect' => 'none', 'value' => 0, 'is_wallet' => true],
         );
@@ -411,17 +411,17 @@ class ItemServiceTest extends TestCase
             $this->assertSame(GameErrorCode::INVALID_ITEM_TYPE, $e->getErrorCode());
         } finally {
             if ($original === null) {
-                DB::connection('mst')->table('mst_item')->where('id', 'free_diamond')->delete();
+                DB::connection('master')->table('mst_item')->where('id', 'free_diamond')->delete();
             } else {
-                DB::connection('mst')->table('mst_item')->where('id', 'free_diamond')->update(['is_wallet' => (bool) $original->is_wallet]);
+                DB::connection('master')->table('mst_item')->where('id', 'free_diamond')->update(['is_wallet' => (bool) $original->is_wallet]);
             }
             $this->refreshMstCache();
         }
 
         $this->queryManager->execAllQuery();
-        $this->assertSame(100, (int) DB::connection('trx1')->table('trx_item')
+        $this->assertSame(100, (int) DB::connection('shard1')->table('trx_item')
             ->where('mst_item_id', 'free_diamond')->value('free_amount'));
-        $this->assertSame(0, DB::connection('trx1')->table('trx_wallet')->where('mst_item_id', 'free_diamond')->count());
+        $this->assertSame(0, DB::connection('shard1')->table('trx_wallet')->where('mst_item_id', 'free_diamond')->count());
     }
 
     #[Test]

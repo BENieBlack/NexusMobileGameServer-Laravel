@@ -43,7 +43,7 @@ class TokenServiceTest extends TestCase
     protected function connectionsToMigrate(): array
     {
         return [
-            'sys' => 'database/migrations/sys',
+            'system' => 'database/migrations/sys',
         ];
     }
 
@@ -124,7 +124,7 @@ class TokenServiceTest extends TestCase
             'sys_player_id' => $sysPlayer->getId(),
             'sys_player_device_id' => $sysPlayerDevice->id,
             'refresh_token_hash' => $expectedHash,
-        ], 'sys');
+        ], 'system');
     }
 
     /**

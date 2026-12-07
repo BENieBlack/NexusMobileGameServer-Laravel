@@ -43,7 +43,7 @@ class AgreementEndpointTest extends TestCase
     {
         // 挿入した sys_agreement を削除（AUTO_INCREMENT が無限に増えないよう）
         if (! empty($this->insertedAgreementIds)) {
-            DB::connection('sys')->table('sys_agreement')
+            DB::connection('system')->table('sys_agreement')
                 ->whereIn('id', $this->insertedAgreementIds)
                 ->delete();
         }
@@ -166,7 +166,7 @@ class AgreementEndpointTest extends TestCase
     #[Test]
     public function 存在しない規約_i_dには同意できない(): void
     {
-        $nonExistentId = $this->nonExistentId('sys_agreement', 'sys');
+        $nonExistentId = $this->nonExistentId('sys_agreement', 'system');
 
         $response = $this->postJson(
             '/api/agreement/consent',
@@ -218,7 +218,7 @@ class AgreementEndpointTest extends TestCase
         string $publishedAt,
         string $url = 'https://example.com/terms',
     ): int {
-        $id = DB::connection('sys')->table('sys_agreement')->insertGetId([
+        $id = DB::connection('system')->table('sys_agreement')->insertGetId([
             'version' => $version,
             'title' => $title,
             'url' => $url,

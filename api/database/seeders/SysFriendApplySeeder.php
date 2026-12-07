@@ -13,10 +13,10 @@ class SysFriendApplySeeder extends Seeder
     public function run(): void
     {
         // べき等性を確保するため、既存データを削除
-        DB::connection('sys')->table('sys_friend_apply')->truncate();
+        DB::connection('system')->table('sys_friend_apply')->truncate();
 
         // sys_playerテーブルから全プレイヤーを取得
-        $players = DB::connection('sys')->table('sys_player')->pluck('id')->toArray();
+        $players = DB::connection('system')->table('sys_player')->pluck('id')->toArray();
 
         if (count($players) < 2) {
             $this->command->warn('⚠️  SysFriendApplySeeder: Not enough players. Run SysPlayerSeeder first.');
@@ -82,7 +82,7 @@ class SysFriendApplySeeder extends Seeder
             ];
         }
 
-        DB::connection('sys')->table('sys_friend_apply')->insert($friendApplies);
+        DB::connection('system')->table('sys_friend_apply')->insert($friendApplies);
 
         $this->command->info('✅ SysFriendApplySeeder: Created '.count($friendApplies).' friend applies');
         $this->command->info('   - Accepted: '.collect($friendApplies)->where('status', 'accepted')->count());

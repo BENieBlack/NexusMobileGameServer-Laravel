@@ -25,7 +25,7 @@ class MstConfigSeeder extends Seeder
         _BaseMst::allowWrites();
 
         // 既存データをクリア
-        DB::connection('mst')->table('mst_config')->truncate();
+        DB::connection('master')->table('mst_config')->truncate();
 
         $rows = [];
 
@@ -39,6 +39,6 @@ class MstConfigSeeder extends Seeder
             ];
         }
 
-        DB::connection('mst')->table('mst_config')->insert($rows);
+        DB::connection('master')->table('mst_config')->insert($rows);
     }
 }

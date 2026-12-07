@@ -244,7 +244,7 @@ class PurchaseLimitTest extends TestCase
 
     private function makeProduct(?int $purchaseLimitCount, string $purchaseLimitReset = 'none'): MstInAppPurchase
     {
-        DB::connection('mst')->table('mst_in_app_purchase')->insert([
+        DB::connection('master')->table('mst_in_app_purchase')->insert([
             'id' => self::PRODUCT_ID,
             'type' => 'diamond',
             'paid_diamond_amount' => 100,
@@ -262,7 +262,7 @@ class PurchaseLimitTest extends TestCase
     private function makeHistory(int $purchaseCount, ?string $resetAt = null): TrxInAppPurchase
     {
         // trx_in_app_purchase は複合主キーで id を持たない
-        DB::connection('trx1')->table('trx_in_app_purchase')->insert([
+        DB::connection('shard1')->table('trx_in_app_purchase')->insert([
             'sys_player_id' => $this->sysPlayerId,
             'billing_platform' => 'google_play',
             'mst_in_app_purchase_id' => self::PRODUCT_ID,
@@ -284,8 +284,8 @@ class PurchaseLimitTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('trx1')->table('trx_in_app_purchase')->delete();
-        DB::connection('mst')->table('mst_in_app_purchase')->where('id', self::PRODUCT_ID)->delete();
+        DB::connection('shard1')->table('trx_in_app_purchase')->delete();
+        DB::connection('master')->table('mst_in_app_purchase')->where('id', self::PRODUCT_ID)->delete();
         $this->refreshMstCache();
     }
 }

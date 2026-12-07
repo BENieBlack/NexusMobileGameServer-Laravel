@@ -16,7 +16,7 @@ class ChangeLogDtoTest extends TestCase
         $dto = new ChangeLog(
             uniqueRequestId: 'req-001',
             sysPlayerId: 123,
-            shardConnection: 'trx1',
+            shardConnection: 'shard1',
             tableName: 'trx_player',
             operation: 'INSERT',
             beforeData: null,
@@ -29,7 +29,7 @@ class ChangeLogDtoTest extends TestCase
 
         $this->assertEquals('req-001', $dto->getUniqueRequestId());
         $this->assertEquals(123, $dto->getSysPlayerId());
-        $this->assertEquals('trx1', $dto->getShardConnection());
+        $this->assertEquals('shard1', $dto->getShardConnection());
         $this->assertEquals('trx_player', $dto->getTableName());
         $this->assertEquals('INSERT', $dto->getOperation());
         $this->assertNull($dto->getBeforeData());
@@ -48,7 +48,7 @@ class ChangeLogDtoTest extends TestCase
         $dto = new ChangeLog(
             uniqueRequestId: 'req-001',
             sysPlayerId: 123,
-            shardConnection: 'trx1',
+            shardConnection: 'shard1',
             tableName: 'trx_player',
             operation: 'UPDATE',
             beforeData: ['name' => 'Alice'],
@@ -69,7 +69,7 @@ class ChangeLogDtoTest extends TestCase
         $dto = new ChangeLog(
             uniqueRequestId: 'req-001',
             sysPlayerId: 123,
-            shardConnection: 'trx1',
+            shardConnection: 'shard1',
             tableName: 'trx_player',
             operation: 'DELETE',
             beforeData: ['id' => 1, 'name' => 'Alice'],
@@ -101,7 +101,7 @@ class ChangeLogDtoTest extends TestCase
         $dto = new ChangeLog(
             uniqueRequestId: 'req-001',
             sysPlayerId: 123,
-            shardConnection: 'trx1',
+            shardConnection: 'shard1',
             tableName: 'trx_player',
             operation: 'INSERT',
             beforeData: null,
@@ -125,7 +125,7 @@ class ChangeLogDtoTest extends TestCase
         $dto = new ChangeLog(
             uniqueRequestId: 'req-001',
             sysPlayerId: 123,
-            shardConnection: 'trx1',
+            shardConnection: 'shard1',
             tableName: 'trx_composite_table',
             operation: 'INSERT',
             beforeData: null,
@@ -153,7 +153,7 @@ class ChangeLogDtoTest extends TestCase
         $dto = new ChangeLog(
             uniqueRequestId: 'req-001',
             sysPlayerId: 123,
-            shardConnection: 'trx1',
+            shardConnection: 'shard1',
             tableName: 'trx_large_table',
             operation: 'INSERT',
             beforeData: null,

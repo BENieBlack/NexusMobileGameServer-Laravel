@@ -31,7 +31,7 @@ class RecordingAgreementPendingTest extends RecordingTestCase
     protected function tearDown(): void
     {
         // 入れたのは規約だけなので、マーカー付きの規約だけ消す（Reset は mst・デプロイも触るため使わない）
-        DB::connection('sys')->table('sys_agreement')->where('version', 'like', 'rec-%')->delete();
+        DB::connection('system')->table('sys_agreement')->where('version', 'like', 'rec-%')->delete();
 
         parent::tearDown();
     }

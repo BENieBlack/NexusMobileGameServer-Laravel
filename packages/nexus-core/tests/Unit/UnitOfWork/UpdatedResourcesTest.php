@@ -87,7 +87,7 @@ class UpdatedResourcesTest extends TestCase
 
         $updated = new UpdatedResources;
         $updated->recordOperations([
-            'inserts' => ['trx1.fake_unit' => ['models' => [$inserted, new FakeInternal(['id' => 5])]]],
+            'inserts' => ['shard1.fake_unit' => ['models' => [$inserted, new FakeInternal(['id' => 5])]]],
             'updates' => [['model' => $updatedModel], ['model' => new FakeInternal(['id' => 6])]],
             'deletes' => [['model' => $deleted]],
         ]);

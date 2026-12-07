@@ -37,8 +37,8 @@ interface PlayerSessionResolverInterface
     /**
      * データベース接続名を解決する（シャーディング対応）
      *
-     * @param  string  $baseConnection  ベースとなる接続名（例: 'trx'）
-     * @return string 実際の接続名（例: 'trx1', 'trx2'）
+     * @param  string  $baseConnection  ベースとなる接続名（例: 'shard'）
+     * @return string 実際の接続名（例: 'shard1', 'shard2'）
      */
     public static function resolveConnectionName(string $baseConnection): string;
 }

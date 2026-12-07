@@ -129,7 +129,7 @@ class MasterImportRunner extends MasterDeployOperation
 
         // check: I4・I6（DB を要しない）
         $this->phase('check');
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $conflict = $sys->table('sys_deploy_master')->where('deploy_key', $deployKey)->where('hash', '!=', $hash)->first();
         if ($conflict !== null) {
             throw new MasterDeployRunException(
@@ -406,7 +406,7 @@ class MasterImportRunner extends MasterDeployOperation
             $created = $this->createVersionDatabase($verified, $localDir, $reference, $dryRun ? $this->databases->workName() : null);
             $name = $created['name'];
             if (! $dryRun) {
-                DB::connection('sys')->table('sys_deploy_master')->where('id', $reference->id)->update([
+                DB::connection('system')->table('sys_deploy_master')->where('id', $reference->id)->update([
                     'mst_database' => $name,
                     'schema_fingerprint' => $baseFingerprint,
                     'mst_dropped_at' => null,

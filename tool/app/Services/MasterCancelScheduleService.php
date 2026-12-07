@@ -25,11 +25,11 @@ class MasterCancelScheduleService extends MasterDeployOperation
     public function run(int $sysDeployId, array $options = []): array
     {
         $admAccountId = isset($options['adm_account_id']) ? (int) $options['adm_account_id'] : null;
-        $row = DB::connection('sys')->table('sys_deploy')->where('id', $sysDeployId)->first();
+        $row = DB::connection('system')->table('sys_deploy')->where('id', $sysDeployId)->first();
 
         return $this->runLocked('cancel_schedule', $admAccountId, $row === null ? null : (int) $row->deploy_key, function () use ($sysDeployId): array {
             $this->phase('check');
-            $sys = DB::connection('sys');
+            $sys = DB::connection('system');
             // ロックの中で読み直す（ロックの前の読み取りは deploy_key の記録にだけ使う）
             $row = $sys->table('sys_deploy')->where('id', $sysDeployId)->first();
             if ($row === null) {

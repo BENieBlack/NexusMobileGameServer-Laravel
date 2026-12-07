@@ -79,20 +79,20 @@ class WalkthroughTest extends TestCase
         ClockUtility::initialize();
 
         // テスト前にデプロイデータをクリーンアップ
-        DB::connection('sys')->table('sys_deploy')->delete();
+        DB::connection('system')->table('sys_deploy')->delete();
         // mst_database は UNIQUE で、基本シードの版が基底 DB の名前を持つので、版の行は全部消してから入れ直す
-        DB::connection('sys')->table('sys_deploy_master')->delete();
-        DB::connection('sys')->table('sys_deploy_asset')->delete();
+        DB::connection('system')->table('sys_deploy_master')->delete();
+        DB::connection('system')->table('sys_deploy_asset')->delete();
 
         // シャーディング設定を作成
         $this->seed(SysShardingSeeder::class);
 
         // デプロイバージョンデータを作成（バージョンチェックAPIで必要）
         // まず、deploy_master と deploy_asset のダミーデータを作成
-        $deployMasterId = DB::connection('sys')->table('sys_deploy_master')->insertGetId([
+        $deployMasterId = DB::connection('system')->table('sys_deploy_master')->insertGetId([
             'deploy_key' => 2026010101,
             'hash' => hash('sha256', 'test_master_2026010101'),
-            ...SysDeployMasterColumns::for(2026010101, 'test_master_2026010101', (string) config('database.connections.mst.database')),
+            ...SysDeployMasterColumns::for(2026010101, 'test_master_2026010101', (string) config('database.connections.master.database')),
             'deploy_date' => '2026-01-01',
             'deploy_count' => 1,
             'status' => 'completed',
@@ -100,7 +100,7 @@ class WalkthroughTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $deployAssetId = DB::connection('sys')->table('sys_deploy_asset')->insertGetId([
+        $deployAssetId = DB::connection('system')->table('sys_deploy_asset')->insertGetId([
             'deploy_key' => 2026010101,
             'hash' => hash('sha256', 'test_asset_2026010101'),
             'deploy_date' => '2026-01-01',
@@ -110,7 +110,7 @@ class WalkthroughTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('sys')->table('sys_deploy')->insert([
+        DB::connection('system')->table('sys_deploy')->insert([
             'deploy_key' => 2026010101,
             'start_at' => now(),
             'sys_deploy_master_id' => $deployMasterId,
@@ -133,15 +133,15 @@ class WalkthroughTest extends TestCase
     protected function tearDown(): void
     {
         // テストデータをクリア
-        DB::connection('sys')->table('sys_player_token')->delete();
-        DB::connection('sys')->table('sys_player_device')->delete();
-        DB::connection('sys')->table('sys_sharding_node_player')->delete();
-        DB::connection('sys')->table('sys_player')->delete();
-        DB::connection('sys')->table('sys_deploy')->delete();
-        DB::connection('sys')->table('sys_deploy_master')->delete();
-        DB::connection('sys')->table('sys_deploy_asset')->delete();
+        DB::connection('system')->table('sys_player_token')->delete();
+        DB::connection('system')->table('sys_player_device')->delete();
+        DB::connection('system')->table('sys_sharding_node_player')->delete();
+        DB::connection('system')->table('sys_player')->delete();
+        DB::connection('system')->table('sys_deploy')->delete();
+        DB::connection('system')->table('sys_deploy_master')->delete();
+        DB::connection('system')->table('sys_deploy_asset')->delete();
 
-        foreach (['trx1', 'trx2'] as $connection) {
+        foreach (['shard1', 'shard2'] as $connection) {
             DB::connection($connection)->table('trx_login_bonus')->delete();
             DB::connection($connection)->table('trx_mailbox')->delete();
             DB::connection($connection)->table('trx_unit')->delete();
@@ -151,18 +151,18 @@ class WalkthroughTest extends TestCase
             DB::connection($connection)->table('trx_diamond')->delete();
         }
 
-        DB::connection('mst')->table('mst_gacha_prize')->delete();
-        DB::connection('mst')->table('mst_gacha_step')->delete();
-        DB::connection('mst')->table('mst_gacha_cost')->delete();
-        DB::connection('mst')->table('mst_gacha_rarity_rate')->delete();
-        DB::connection('mst')->table('mst_gacha')->delete();
-        DB::connection('mst')->table('mst_mailbox_content')->delete();
-        DB::connection('mst')->table('mst_mailbox')->delete();
-        DB::connection('mst')->table('mst_message__l10n')->delete();
-        DB::connection('mst')->table('mst_message')->delete();
-        DB::connection('mst')->table('mst_unit')->delete();
-        DB::connection('mst')->table('mst_equipment')->delete();
-        DB::connection('mst')->table('mst_item')->delete();
+        DB::connection('master')->table('mst_gacha_prize')->delete();
+        DB::connection('master')->table('mst_gacha_step')->delete();
+        DB::connection('master')->table('mst_gacha_cost')->delete();
+        DB::connection('master')->table('mst_gacha_rarity_rate')->delete();
+        DB::connection('master')->table('mst_gacha')->delete();
+        DB::connection('master')->table('mst_mailbox_content')->delete();
+        DB::connection('master')->table('mst_mailbox')->delete();
+        DB::connection('master')->table('mst_message__l10n')->delete();
+        DB::connection('master')->table('mst_message')->delete();
+        DB::connection('master')->table('mst_unit')->delete();
+        DB::connection('master')->table('mst_equipment')->delete();
+        DB::connection('master')->table('mst_item')->delete();
 
         parent::tearDown();
     }
@@ -564,18 +564,18 @@ class WalkthroughTest extends TestCase
     {
         // マスターデータのクリーンアップ（外部キー制約を考慮した順序）
         // 子テーブルから削除
-        DB::connection('mst')->table('mst_gacha_prize')->whereIn('mst_gacha_id', ['test_gacha_01'])->delete();
-        DB::connection('mst')->table('mst_gacha_rarity_rate')->whereIn('mst_gacha_id', ['test_gacha_01'])->delete();
-        DB::connection('mst')->table('mst_gacha_step')->whereIn('mst_gacha_id', ['test_gacha_01'])->delete();
-        DB::connection('mst')->table('mst_gacha_cost')->whereIn('mst_gacha_id', ['test_gacha_01'])->delete();
+        DB::connection('master')->table('mst_gacha_prize')->whereIn('mst_gacha_id', ['test_gacha_01'])->delete();
+        DB::connection('master')->table('mst_gacha_rarity_rate')->whereIn('mst_gacha_id', ['test_gacha_01'])->delete();
+        DB::connection('master')->table('mst_gacha_step')->whereIn('mst_gacha_id', ['test_gacha_01'])->delete();
+        DB::connection('master')->table('mst_gacha_cost')->whereIn('mst_gacha_id', ['test_gacha_01'])->delete();
         // 親テーブル削除
-        DB::connection('mst')->table('mst_gacha')->whereIn('id', ['test_gacha_01'])->delete();
-        DB::connection('mst')->table('mst_item')->whereIn('id', ['item_potion_001', 'item_unit_exp_001', 'item_equipment_exp_001', 'unit_exp_potion', 'equipment_exp_potion'])->delete();
-        DB::connection('mst')->table('mst_unit')->whereIn('id', ['unit_warrior_001'])->delete();
-        DB::connection('mst')->table('mst_equipment')->whereIn('id', ['equipment_sword_001'])->delete();
+        DB::connection('master')->table('mst_gacha')->whereIn('id', ['test_gacha_01'])->delete();
+        DB::connection('master')->table('mst_item')->whereIn('id', ['item_potion_001', 'item_unit_exp_001', 'item_equipment_exp_001', 'unit_exp_potion', 'equipment_exp_potion'])->delete();
+        DB::connection('master')->table('mst_unit')->whereIn('id', ['unit_warrior_001'])->delete();
+        DB::connection('master')->table('mst_equipment')->whereIn('id', ['equipment_sword_001'])->delete();
 
         // アイテムマスター
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             'id' => 'item_potion_001',
             'type' => 'consumable',
             'effect' => 'restore_hp',
@@ -584,7 +584,7 @@ class WalkthroughTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             'id' => 'item_unit_exp_001',
             'type' => 'UnitEnhancement',
             'effect' => 'unit_exp',
@@ -593,7 +593,7 @@ class WalkthroughTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             'id' => 'item_equipment_exp_001',
             'type' => 'EquipmentEnhancement',
             'effect' => 'equipment_exp',
@@ -603,7 +603,7 @@ class WalkthroughTest extends TestCase
         ]);
 
         // Add hardcoded equipment exp potion item (required by equipment level up API)
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             'id' => 'equipment_exp_potion',
             'type' => 'EquipmentEnhancement',
             'effect' => 'equipment_exp',
@@ -613,7 +613,7 @@ class WalkthroughTest extends TestCase
         ]);
 
         // ユニットマスター
-        DB::connection('mst')->table('mst_unit')->insert([
+        DB::connection('master')->table('mst_unit')->insert([
             'id' => 'unit_knight_001',
             'type' => 'Attack',
             'element' => 'Fire',
@@ -623,7 +623,7 @@ class WalkthroughTest extends TestCase
         ]);
 
         // 装備マスター
-        DB::connection('mst')->table('mst_equipment')->insert([
+        DB::connection('master')->table('mst_equipment')->insert([
             'id' => 'equipment_sword_001',
             'type' => 'Attack',
             'element' => 'Fire',
@@ -638,7 +638,7 @@ class WalkthroughTest extends TestCase
         ]);
 
         // 装備レベルマスター（equipment_sword_001 のレアリティ R 用）
-        DB::connection('mst')->table('mst_equipment_level')->where('rarity', 'R')->delete();
+        DB::connection('master')->table('mst_equipment_level')->where('rarity', 'R')->delete();
         $equipmentLevels = [];
         foreach ([1 => 0, 2 => 100, 3 => 250, 4 => 450, 5 => 700] as $level => $requiredExp) {
             $equipmentLevels[] = [
@@ -651,16 +651,16 @@ class WalkthroughTest extends TestCase
                 'updated_at' => now(),
             ];
         }
-        DB::connection('mst')->table('mst_equipment_level')->insert($equipmentLevels);
+        DB::connection('master')->table('mst_equipment_level')->insert($equipmentLevels);
 
         // メッセージマスター
-        DB::connection('mst')->table('mst_message')->insert([
+        DB::connection('master')->table('mst_message')->insert([
             'id' => 'msg_welcome_001',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
-        DB::connection('mst')->table('mst_message__l10n')->insert([
+        DB::connection('master')->table('mst_message__l10n')->insert([
             'mst_message_id' => 'msg_welcome_001',
             'language' => 'ja',
             'title' => 'Welcome!',
@@ -670,7 +670,7 @@ class WalkthroughTest extends TestCase
         ]);
 
         // メールボックスマスター
-        DB::connection('mst')->table('mst_mailbox')->insert([
+        DB::connection('master')->table('mst_mailbox')->insert([
             'id' => 'mail_welcome_001',
             'mst_message_id' => 'msg_welcome_001',
             'created_at' => now(),
@@ -678,7 +678,7 @@ class WalkthroughTest extends TestCase
         ]);
 
         // メールボックスコンテンツ（報酬）
-        DB::connection('mst')->table('mst_mailbox_content')->insert([
+        DB::connection('master')->table('mst_mailbox_content')->insert([
             'id' => MstMailboxContent::makeId('mail_welcome_001', 'Item', 'item_potion_001'),
             'mst_mailbox_id' => 'mail_welcome_001',
             'content_type' => 'Item',

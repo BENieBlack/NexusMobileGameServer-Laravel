@@ -317,7 +317,7 @@ class LoginBonusRepositoryAdapterTest extends TestCase
      */
     private function insertBonus(string $id, string $type, array $attributes): void
     {
-        DB::connection('mst')->table('mst_login_bonus')->insert(array_merge([
+        DB::connection('master')->table('mst_login_bonus')->insert(array_merge([
             'id' => $id,
             'type' => $type,
             'loop_days' => 7,
@@ -332,7 +332,7 @@ class LoginBonusRepositoryAdapterTest extends TestCase
 
     private function makeContent(string $bonusId, string $contentMstId, int $sortDesc): void
     {
-        DB::connection('mst')->table('mst_login_bonus_content')->insert([
+        DB::connection('master')->table('mst_login_bonus_content')->insert([
             'id' => MstLoginBonusContent::makeId($bonusId, 1, 'item', $contentMstId),
             'mst_login_bonus_id' => $bonusId,
             'day' => 1,
@@ -351,7 +351,7 @@ class LoginBonusRepositoryAdapterTest extends TestCase
 
     private function makeContentOnDay(string $bonusId, int $day, string $type, string $contentMstId, int $sortDesc): void
     {
-        DB::connection('mst')->table('mst_login_bonus_content')->insert([
+        DB::connection('master')->table('mst_login_bonus_content')->insert([
             'id' => MstLoginBonusContent::makeId($bonusId, $day, $type, $contentMstId),
             'mst_login_bonus_id' => $bonusId,
             'day' => $day,
@@ -387,8 +387,8 @@ class LoginBonusRepositoryAdapterTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_login_bonus')->delete();
+        DB::connection('master')->table('mst_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_login_bonus')->delete();
         foreach ([$this->sysPlayerId, $this->otherPlayerId] as $playerId) {
             DB::connection($this->playerConnection($playerId))
                 ->table('trx_login_bonus')->where('sys_player_id', $playerId)->delete();

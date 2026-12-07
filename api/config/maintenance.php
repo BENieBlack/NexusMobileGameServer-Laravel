@@ -23,7 +23,7 @@ return [
     |--------------------------------------------------------------------------
     */
     'database' => [
-        'connection' => env('MAINTENANCE_DB_CONNECTION', 'sys'),
+        'connection' => env('MAINTENANCE_DB_CONNECTION', 'system'),
         'table' => env('MAINTENANCE_DB_TABLE', 'sys_maintenance'),
     ],
 
