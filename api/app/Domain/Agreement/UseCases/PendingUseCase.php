@@ -22,6 +22,9 @@ class PendingUseCase extends _BaseUseCase
      */
     public function handle(int $sysPlayerId): PendingResponse
     {
-        return PendingResponse::from($this->agreementService->getPendingAgreements($sysPlayerId));
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(
+            fn () => PendingResponse::from($this->agreementService->getPendingAgreements($sysPlayerId))
+        );
     }
 }

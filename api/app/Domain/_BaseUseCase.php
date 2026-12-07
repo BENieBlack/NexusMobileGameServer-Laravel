@@ -14,6 +14,7 @@ use App\Traits\UseCaseTrait;
  * ### トランザクション管理（UseCaseTraitより）
  * - executeWithTransaction(): トランザクション内でビジネスロジックを実行
  * - 自動的にsys/trx/log接続でトランザクション管理
+ * - executeReadOnly(): 読み取りだけの処理を、トランザクションを張らずに実行（書き込みを積むと検知する）
  * - QueryManagerによるバッチクエリ実行
  *
  * ## 使用方法
@@ -44,7 +45,7 @@ use App\Traits\UseCaseTrait;
  * - 戻り値はDTO（パッケージのDTO、または Domain/{Context}/DataTransferObjects/）にする。
  *   App\Http に依存しないこと。Responseへの変換はControllerで行う
  * - トランザクション管理が必要な場合は`executeWithTransaction()`を使用
- * - 読み取り専用の処理はトランザクション不要
+ * - 読み取り専用の処理は`executeReadOnly()`を使う（BEGIN/COMMITを省く）
  *
  * ### validation()メソッド（推奨）
  * - ビジネスロジック実行前のバリデーション

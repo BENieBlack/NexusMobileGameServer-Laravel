@@ -43,6 +43,63 @@ trait UseCaseTrait
     }
 
     /**
+     * 読み取り専用でコールバックを実行（トランザクションを張らない）
+     *
+     * 処理フロー：
+     * 1. BEGIN せずにコールバックを実行（読み取りは各接続の自動コミットで行う）
+     * 2. 戻り値をそのまま返す（flush / execAllLogs / COMMIT も呼ばない）
+     * 3. 書き込みがキューに積まれていたら誤用として検知し、キューを捨てる
+     *    - 非本番: LogicException（テスト・開発で気づけるようにする）
+     *    - 本番: 例外にせず Log::error を 1 回出す。キューは捨てるので書き込みは起きない
+     *      （読み取りの結果は返せるので、利用者に影響させない安全側）
+     *
+     * いつ使うか: 読み取りだけの UseCase（SELECT のみ。updated_resources も返さない）。
+     * 全接続の BEGIN/COMMIT を省ける。
+     * 使ってはいけないとき: 書き込み（setModel・softDeleteModel・hardDeleteModel・Service 経由の書き込み・
+     * log_* の記録）や行ロック（selectXxxForUpdate）があるとき。これらは executeWithTransaction() を使う。
+     * 行ロックはトランザクションが無いと assertInTransactionForLock() が例外にする（そのまま伝わる）。
+     * 複数の SELECT のスナップショットは揃わない（表示用の読み取りで許容できるときだけ使う）。
+     *
+     * @param  callable  $callback  実行する読み取りのビジネスロジック
+     * @return mixed コールバックの戻り値
+     *
+     * @throws LogicException 書き込みが積まれていた場合（本番を除く）
+     * @throws Throwable コールバックが投げた例外（そのまま伝える）
+     */
+    public function executeReadOnly(callable $callback): mixed
+    {
+        // transaction 区間は作らない（controller / usecase の区間は _BaseController が作る）
+        $queryManager = app()->make(QueryManagerInterface::class);
+
+        try {
+            $result = $callback();
+        } catch (Throwable $e) {
+            // 例外の前に積まれた書き込みがあっても、後のリクエスト処理に残さない
+            if ($queryManager->hasPendingWrites()) {
+                $queryManager->clear();
+            }
+
+            throw $e;
+        }
+
+        if ($queryManager->hasPendingWrites()) {
+            // 書き込みは実行されないので、捨てて状態を残さない
+            $queryManager->clear();
+
+            $message = static::class.' は executeReadOnly() の中で書き込みを積みました。'
+                .'書き込みや行ロックがあるなら executeWithTransaction() を使ってください。';
+
+            if (! app()->isProduction()) {
+                throw new LogicException($message);
+            }
+
+            \Log::error($message);
+        }
+
+        return $result;
+    }
+
+    /**
      * executeWithTransaction() の本体（区間で包むために分けている）
      *
      * @throws Exception|Throwable

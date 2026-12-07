@@ -21,8 +21,9 @@ class ListUseCase extends _BaseUseCase
 
     public function handle(): ListResponse
     {
-        return ListResponse::from($this->informationList->findPublishedList(
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(fn () => ListResponse::from($this->informationList->findPublishedList(
             ApiSession::getNow()->format('Y-m-d H:i:s')
-        ));
+        )));
     }
 }

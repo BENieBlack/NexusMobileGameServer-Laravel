@@ -28,13 +28,16 @@ class MemberListUseCase extends _BaseUseCase
      */
     public function handle(int $guildId): MemberListResponse
     {
-        $guildMembers = GuildExceptionTranslator::forRead(function () use ($guildId) {
-            // ギルドメンバー一覧を取得
-            $memberDtos = $this->guildService->findMemberList($guildId);
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(function () use ($guildId) {
+            $guildMembers = GuildExceptionTranslator::forRead(function () use ($guildId) {
+                // ギルドメンバー一覧を取得
+                $memberDtos = $this->guildService->findMemberList($guildId);
 
-            return $memberDtos;
+                return $memberDtos;
+            });
+
+            return MemberListResponse::from($guildMembers);
         });
-
-        return MemberListResponse::from($guildMembers);
     }
 }

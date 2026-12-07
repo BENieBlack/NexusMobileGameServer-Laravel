@@ -20,10 +20,13 @@ class MessagesUseCase extends _BaseUseCase
 
     public function handle(int $sysPlayerId, int $chatRoomId, int $limit, ?int $cursor): MessagesResponse
     {
-        $chatMessages = ChatExceptionTranslator::translate(
-            fn () => $this->chatService->getMessages($chatRoomId, $sysPlayerId, $limit, $cursor)
-        );
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(function () use ($sysPlayerId, $chatRoomId, $limit, $cursor) {
+            $chatMessages = ChatExceptionTranslator::translate(
+                fn () => $this->chatService->getMessages($chatRoomId, $sysPlayerId, $limit, $cursor)
+            );
 
-        return MessagesResponse::from($chatMessages);
+            return MessagesResponse::from($chatMessages);
+        });
     }
 }

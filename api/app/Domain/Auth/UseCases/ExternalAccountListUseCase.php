@@ -19,6 +19,9 @@ class ExternalAccountListUseCase extends _BaseUseCase
 
     public function handle(int $sysPlayerId): ExternalAccountListResponse
     {
-        return ExternalAccountListResponse::from($this->sysPlayerExternalAccountRepository->selectListByPlayerId($sysPlayerId));
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(
+            fn () => ExternalAccountListResponse::from($this->sysPlayerExternalAccountRepository->selectListByPlayerId($sysPlayerId))
+        );
     }
 }

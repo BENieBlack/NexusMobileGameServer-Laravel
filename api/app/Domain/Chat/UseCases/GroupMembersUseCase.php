@@ -20,10 +20,13 @@ class GroupMembersUseCase extends _BaseUseCase
 
     public function handle(int $sysPlayerId, int $chatRoomId): GroupMembersResponse
     {
-        $chatRoomMembers = ChatExceptionTranslator::translate(
-            fn () => $this->chatService->getGroupMembers($chatRoomId, $sysPlayerId)
-        );
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(function () use ($sysPlayerId, $chatRoomId) {
+            $chatRoomMembers = ChatExceptionTranslator::translate(
+                fn () => $this->chatService->getGroupMembers($chatRoomId, $sysPlayerId)
+            );
 
-        return GroupMembersResponse::from($chatRoomMembers);
+            return GroupMembersResponse::from($chatRoomMembers);
+        });
     }
 }

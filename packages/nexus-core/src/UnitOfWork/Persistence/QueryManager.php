@@ -281,6 +281,35 @@ class QueryManager implements QueryManagerInterface
     }
 
     /**
+     * 未実行の書き込みがキューに積まれているか
+     *
+     * flush() で実際にINSERT / UPDATE / DELETE / ログINSERTになるものだけを数える。
+     * Repository は読み取りのメモリキャッシュにも setModel() を使うため、
+     * 変更の無い既存モデル（exists かつ dirty なし）がキューにあるだけでは書き込みとみなさない
+     * （OperationCollector が UPDATE を作らないものと同じ基準）。
+     * 登録済みのままキューが空のRepository（flush後のログRepositoryなど）も数えない。
+     */
+    public function hasPendingWrites(): bool
+    {
+        foreach ([...array_values($this->repositories), ...array_values($this->purchaseLogRepositories)] as $repository) {
+            if ($repository->getQueuedDeleteModels() !== []) {
+                return true;
+            }
+
+            $isLog = $repository instanceof _BaseLogRepository;
+
+            foreach ($repository->getQueuedModels() as $model) {
+                // ログは追記のみなので、積まれていれば書き込み。それ以外は新規か変更ありのときだけ
+                if ($isLog || ! $model->exists || $model->isDirty()) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * 全てのRepositoryとモデルをクリア
      *
      * @return void

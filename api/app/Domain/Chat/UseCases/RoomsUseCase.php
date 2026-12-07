@@ -19,6 +19,9 @@ class RoomsUseCase extends _BaseUseCase
 
     public function handle(int $sysPlayerId): RoomsResponse
     {
-        return RoomsResponse::from($this->chatService->getRoomsByPlayer($sysPlayerId));
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(
+            fn () => RoomsResponse::from($this->chatService->getRoomsByPlayer($sysPlayerId))
+        );
     }
 }
