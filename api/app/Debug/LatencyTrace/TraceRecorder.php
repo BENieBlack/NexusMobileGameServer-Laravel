@@ -21,6 +21,7 @@ use Illuminate\Redis\Events\CommandExecuted;
 use Illuminate\Redis\RedisManager;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Support\Str;
+use Nexus\Core\Tracing\SpanProbe;
 use Throwable;
 
 /**
@@ -28,11 +29,14 @@ use Throwable;
  *
  * 記録するのは X-Latency-Trace: 1 のリクエストだけ（begin() で初めてリスナーを付ける）。
  * 読まないもの: SQL のバインド値（QueryExecuted::$bindings）・Redis の値（CommandExecuted::$parameters のうちキー以外）・
- * ヘッダー値・本文。JSON のスキーマは README（schema 1）。
+ * ヘッダー値・本文。JSON のスキーマは README（schema 1。区間のハンドラが入っているときは schema 2）。
  */
 final class TraceRecorder
 {
     public const SCHEMA = 1;
+
+    /** 区間（spans）を持つ schema。SpanProbe のハンドラを差したリクエストだけ */
+    public const SCHEMA_SPANS = 2;
 
     public const REQUEST_HEADER = 'X-Latency-Trace';
 
@@ -71,6 +75,9 @@ final class TraceRecorder
 
     private ?float $handledAt = null;
 
+    /** 区間の記録。ハンドラを差したリクエストだけ持つ（null なら schema 1） */
+    private ?SpanRecorder $spans = null;
+
     /** @var array<int, array<string, mixed>> */
     private array $calls = [];
 
@@ -87,8 +94,12 @@ final class TraceRecorder
     /** @var Closure(): float */
     private readonly Closure $clock;
 
+    /** @var Closure(): int */
+    private readonly Closure $hrtime;
+
     /**
      * @param  (Closure(): float)|null  $clock  現在時刻（秒、microtime(true) 相当）。テストで差し替える
+     * @param  (Closure(): int)|null  $hrtime  hrtime(true) 相当（ns）。区間の計測。テストで差し替える
      */
     public function __construct(
         private readonly Application $app,
@@ -97,8 +108,10 @@ final class TraceRecorder
         private readonly CallerResolver $callers,
         private readonly TraceStore $store,
         ?Closure $clock = null,
+        ?Closure $hrtime = null,
     ) {
         $this->clock = $clock ?? static fn (): float => microtime(true);
+        $this->hrtime = $hrtime ?? static fn (): int => hrtime(true);
     }
 
     public function shouldRecord(Request $request): bool
@@ -140,6 +153,8 @@ final class TraceRecorder
             $this->start();
         } catch (Throwable) {
             $this->active = false;
+            $this->spans = null;
+            SpanProbe::reset();
         }
     }
 
@@ -149,7 +164,10 @@ final class TraceRecorder
         $laravelStart = defined('LARAVEL_START') ? (float) constant('LARAVEL_START') : null;
         $requestTime = isset($_SERVER['REQUEST_TIME_FLOAT']) && is_float($_SERVER['REQUEST_TIME_FLOAT']) ? $_SERVER['REQUEST_TIME_FLOAT'] : null;
 
-        $this->activate(self::resolveOrigin($laravelStart, $requestTime, $now));
+        $origin = self::resolveOrigin($laravelStart, $requestTime, $now);
+        $this->activate($origin);
+        // 区間の時計の対（microtime と hrtime を同時に取る）。続けて取るので差は無視できる
+        $this->enableSpans(($now - $origin) * 1000);
         $this->bootedAt = BootClock::bootedAt();
 
         $this->attachListeners();
@@ -174,6 +192,21 @@ final class TraceRecorder
         $this->pendingRedis = [];
         $this->tx = [];
         $this->overflowed = false;
+        $this->spans = null;
+    }
+
+    /**
+     * 区間の記録を始め、SpanProbe にハンドラを差す（activate の後。ヘッダー有りのリクエストだけ）。
+     * これを呼ぶと保存する JSON は schema 2 になる。
+     *
+     * @param  float  $beginOffsetMs  いまの microtime の起点からの ms（丸め前）
+     */
+    public function enableSpans(float $beginOffsetMs): void
+    {
+        $spans = new SpanRecorder(new SpanLabelNormalizer, $beginOffsetMs, ($this->hrtime)(), $this->hrtime);
+        $this->spans = $spans;
+
+        SpanProbe::setHandler(fn (string $kind, string $label): ?Closure => $this->active && $this->spans === $spans ? $spans->enter($kind, $label) : null);
     }
 
     public function recordQuery(QueryExecuted $event): void
@@ -266,6 +299,9 @@ final class TraceRecorder
 
         $terminatedAt = ($this->clock)();
         $this->active = false;
+        // 閉じていない区間（exit・致命的エラー）をここで閉じ、ハンドラを外す（次のリクエストに残さない）
+        $this->spans?->finish();
+        SpanProbe::reset();
 
         try {
             $this->store->put($this->traceId, $this->toArray($terminatedAt, memory_get_peak_usage(true)));
@@ -275,7 +311,7 @@ final class TraceRecorder
     }
 
     /**
-     * 保存する JSON の中身（スキーマ 1。README）。
+     * 保存する JSON の中身（スキーマ 1。区間のハンドラが入っていたときは 2。README）。
      *
      * @return array<string, mixed>
      */
@@ -287,12 +323,12 @@ final class TraceRecorder
         $order = array_keys($calls);
         usort($order, static fn (int $a, int $b): int => [$calls[$a]['start_ms'], $a] <=> [$calls[$b]['start_ms'], $b]);
 
-        return [
-            'schema' => self::SCHEMA,
+        $trace = [
+            'schema' => $this->spans !== null ? self::SCHEMA_SPANS : self::SCHEMA,
             'total_ms' => $marks['handled'],
             'total_with_terminate_ms' => $marks['terminated'],
             'memory_peak_bytes' => $memoryPeakBytes,
-            'truncated' => $this->overflowed,
+            'truncated' => $this->overflowed || ($this->spans?->hadUnclosed() ?? false),
             'sections' => [
                 ['kind' => 'boot', 'start_ms' => 0.0, 'end_ms' => $marks['booted']],
                 ['kind' => 'routing', 'start_ms' => $marks['booted'], 'end_ms' => $marks['routed']],
@@ -302,6 +338,14 @@ final class TraceRecorder
             'calls' => array_map(static fn (int $i): array => $calls[$i], $order),
             'tx' => $this->tx,
         ];
+
+        if ($this->spans !== null) {
+            // キーを足すだけ（schema 1 のキーは変えない）。spans は id 昇順＝開始順
+            $trace['spans_truncated'] = $this->spans->overflowed();
+            $trace['spans'] = $this->spans->toArray();
+        }
+
+        return $trace;
     }
 
     /**
@@ -447,6 +491,13 @@ final class TraceRecorder
             'stack' => $caller['stack'],
             'result' => $result,
         ];
+
+        if ($this->spans !== null) {
+            // その時点で開いていた最も内側の区間（無ければ null）
+            $spanId = $this->spans->currentId();
+            $this->calls[$index]['span'] = $spanId;
+            $this->spans->markCall($spanId);
+        }
 
         return $index;
     }

@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Cache;
 use Nexus\Core\Models\System\_BaseSys;
 use Nexus\Core\Repositories\_BaseRepository;
 use Nexus\Core\Support\CustomCollection;
+use Nexus\Core\Tracing\SpanProbe;
 
 /**
  * _BaseSysRepository
@@ -241,40 +242,47 @@ abstract class _BaseSysRepository extends _BaseRepository implements _BaseSysRep
             return $this->models;
         }
 
-        $query = $this->selectWithoutCache();
-        $this->applySelectScope($query, $sysPlayerId);
+        // 区間の計測（開発用。メモリにあるときは計らない）
+        $leave = SpanProbe::enter('repository', static::class, 'queryOrMemory');
 
-        // ユニークキーのカラム値を連結してキーにする。
-        // Collection::keyBy() は1件ずつクロージャを通すため、
-        // リクエストごとに走るここでは素のforeachで組む
-        $uniqueKeys = $this->getUniqueKeys();
-        $keyed = [];
+        try {
+            $query = $this->selectWithoutCache();
+            $this->applySelectScope($query, $sysPlayerId);
 
-        foreach ($query->get() as $record) {
-            $key = [];
+            // ユニークキーのカラム値を連結してキーにする。
+            // Collection::keyBy() は1件ずつクロージャを通すため、
+            // リクエストごとに走るここでは素のforeachで組む
+            $uniqueKeys = $this->getUniqueKeys();
+            $keyed = [];
 
-            foreach ($uniqueKeys as $uniqueKey) {
-                $key[] = $record->{$uniqueKey};
+            foreach ($query->get() as $record) {
+                $key = [];
+
+                foreach ($uniqueKeys as $uniqueKey) {
+                    $key[] = $record->{$uniqueKey};
+                }
+
+                $keyed[implode(':', $key)] = $record;
             }
 
-            $keyed[implode(':', $key)] = $record;
-        }
+            /** @var CustomCollection<int|string, T> $cached */
+            $cached = new CustomCollection($keyed);
 
-        /** @var CustomCollection<int|string, T> $cached */
-        $cached = new CustomCollection($keyed);
-
-        // 既に setModel で積んだ行はDBの値で上書きしない。
-        // 上書きすると、フラッシュ前の変更が読み戻しで消える
-        if ($this->models !== null) {
-            foreach ($this->models as $key => $model) {
-                $cached->put($key, $model);
+            // 既に setModel で積んだ行はDBの値で上書きしない。
+            // 上書きすると、フラッシュ前の変更が読み戻しで消える
+            if ($this->models !== null) {
+                foreach ($this->models as $key => $model) {
+                    $cached->put($key, $model);
+                }
             }
+
+            $this->models = $cached;
+            $this->cachedForSysPlayerId = $sysPlayerId;
+
+            return $this->models;
+        } finally {
+            SpanProbe::leave($leave);
         }
-
-        $this->models = $cached;
-        $this->cachedForSysPlayerId = $sysPlayerId;
-
-        return $this->models;
     }
 
     /**

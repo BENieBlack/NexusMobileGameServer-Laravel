@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Nexus\Core\Models\Master\_BaseMst;
 use Nexus\Core\Repositories\_BaseRepository;
 use Nexus\Core\Support\CustomCollection;
+use Nexus\Core\Tracing\SpanProbe;
 
 /**
  * _BaseMstRepository
@@ -54,42 +55,49 @@ abstract class _BaseMstRepository extends _BaseRepository implements _BaseMstRep
             return $this->models;
         }
 
-        $modelInstance = new $this->modelClass;
-        $tableName = $modelInstance->getTable();
-        $cacheKey = $this->buildCacheKey($tableName);
+        // 区間の計測（開発用。メモリにあるときは計らない）
+        $leave = SpanProbe::enter('repository', static::class, 'queryOrMemory');
 
-        // Laravel Cacheを使ってキャッシュから取得、なければDBから取得してキャッシュに保存
-        $cached = Cache::store($this->cacheDriver)->remember(
-            $cacheKey,
-            $this->cacheTtl,
-            function () {
-                // ユニークキーの連結をキーにする。
-                // 'id' 決め打ちにすると、複合主キーで id 列を持たない
-                // マスター（mst_vip_level_reward など）が
-                // 全行同じキーに潰れて1件しか読めなくなる
-                $uniqueKeys = $this->getUniqueKeys();
-                $keyed = [];
+        try {
+            $modelInstance = new $this->modelClass;
+            $tableName = $modelInstance->getTable();
+            $cacheKey = $this->buildCacheKey($tableName);
 
-                foreach ($this->modelClass::all() as $record) {
-                    $key = [];
+            // Laravel Cacheを使ってキャッシュから取得、なければDBから取得してキャッシュに保存
+            $cached = Cache::store($this->cacheDriver)->remember(
+                $cacheKey,
+                $this->cacheTtl,
+                function () {
+                    // ユニークキーの連結をキーにする。
+                    // 'id' 決め打ちにすると、複合主キーで id 列を持たない
+                    // マスター（mst_vip_level_reward など）が
+                    // 全行同じキーに潰れて1件しか読めなくなる
+                    $uniqueKeys = $this->getUniqueKeys();
+                    $keyed = [];
 
-                    foreach ($uniqueKeys as $uniqueKey) {
-                        $key[] = $record->{$uniqueKey};
+                    foreach ($this->modelClass::all() as $record) {
+                        $key = [];
+
+                        foreach ($uniqueKeys as $uniqueKey) {
+                            $key[] = $record->{$uniqueKey};
+                        }
+
+                        $keyed[implode(':', $key)] = $record;
                     }
 
-                    $keyed[implode(':', $key)] = $record;
+                    return $keyed; // 配列として保存
                 }
+            );
 
-                return $keyed; // 配列として保存
-            }
-        );
+            // CustomCollectionとして保存
+            /** @var CustomCollection<int|string, T> $models */
+            $models = new CustomCollection($cached);
+            $this->models = $models;
 
-        // CustomCollectionとして保存
-        /** @var CustomCollection<int|string, T> $models */
-        $models = new CustomCollection($cached);
-        $this->models = $models;
-
-        return $this->models;
+            return $this->models;
+        } finally {
+            SpanProbe::leave($leave);
+        }
     }
 
     /**
