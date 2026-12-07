@@ -204,7 +204,7 @@ class SysGuildApplyRepositoryTest extends TestCase
             'sys_guild_id' => $this->otherGuildId,
             'sys_player_id' => $this->me,
             'status' => GuildApplyStatus::APPLIED,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -217,7 +217,7 @@ class SysGuildApplyRepositoryTest extends TestCase
 
     private function makeApply(int $guildId, int $playerId, string $status = GuildApplyStatus::APPLIED): int
     {
-        return DB::connection('sys')->table('sys_guild_apply')->insertGetId([
+        return DB::connection('system')->table('sys_guild_apply')->insertGetId([
             'sys_guild_id' => $guildId,
             'sys_player_id' => $playerId,
             'status' => $status,
@@ -228,7 +228,7 @@ class SysGuildApplyRepositoryTest extends TestCase
 
     private function joinGuild(int $playerId, int $guildId, string $role): void
     {
-        DB::connection('sys')->table('sys_guild_member')->insert([
+        DB::connection('system')->table('sys_guild_member')->insert([
             'sys_guild_id' => $guildId,
             'sys_player_id' => $playerId,
             'role' => $role,
@@ -241,8 +241,8 @@ class SysGuildApplyRepositoryTest extends TestCase
     private function cleanUp(): void
     {
         $players = [$this->me, $this->applicant, $this->stranger];
-        DB::connection('sys')->table('sys_guild_apply')->whereIn('sys_player_id', $players)->delete();
-        DB::connection('sys')->table('sys_guild_member')->whereIn('sys_player_id', $players)->delete();
+        DB::connection('system')->table('sys_guild_apply')->whereIn('sys_player_id', $players)->delete();
+        DB::connection('system')->table('sys_guild_member')->whereIn('sys_player_id', $players)->delete();
         $this->queryManager->clear();
     }
 }

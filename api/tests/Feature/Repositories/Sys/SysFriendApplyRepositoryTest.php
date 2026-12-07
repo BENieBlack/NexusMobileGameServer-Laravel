@@ -144,7 +144,7 @@ class SysFriendApplyRepositoryTest extends TestCase
             $id = $this->makeApply($sender, $receiver);
 
             $this->assertNull($this->repository->deleteFriendRelationModel($this->me, $this->friend));
-            $this->assertDatabaseHas('sys_friend_apply', ['id' => $id], 'sys');
+            $this->assertDatabaseHas('sys_friend_apply', ['id' => $id], 'system');
         }
     }
 
@@ -229,7 +229,7 @@ class SysFriendApplyRepositoryTest extends TestCase
             'sender_sys_player_id' => $this->me,
             'receiver_sys_player_id' => $this->friend,
             'status' => SysFriendApply::STATUS_APPLIED,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -250,7 +250,7 @@ class SysFriendApplyRepositoryTest extends TestCase
         $this->queryManager->execAllQuery();
 
         $this->assertSame($id, $deleted?->getId());
-        $this->assertDatabaseMissing('sys_friend_apply', ['id' => $id], 'sys');
+        $this->assertDatabaseMissing('sys_friend_apply', ['id' => $id], 'system');
     }
 
     #[Test]
@@ -261,7 +261,7 @@ class SysFriendApplyRepositoryTest extends TestCase
         $this->repository->deleteFriendRelationModel($this->me, $this->friend);
         $this->queryManager->execAllQuery();
 
-        $this->assertDatabaseMissing('sys_friend_apply', ['id' => $id], 'sys');
+        $this->assertDatabaseMissing('sys_friend_apply', ['id' => $id], 'system');
     }
 
     #[Test]
@@ -271,7 +271,7 @@ class SysFriendApplyRepositoryTest extends TestCase
         $id = $this->makeApply($this->me, $this->friend);
 
         $this->assertNull($this->repository->deleteFriendRelationModel($this->me, $this->friend));
-        $this->assertDatabaseHas('sys_friend_apply', ['id' => $id], 'sys');
+        $this->assertDatabaseHas('sys_friend_apply', ['id' => $id], 'system');
     }
 
     #[Test]
@@ -319,7 +319,7 @@ class SysFriendApplyRepositoryTest extends TestCase
         string $status = SysFriendApply::STATUS_APPLIED,
         ?string $at = null,
     ): int {
-        return DB::connection('sys')->table('sys_friend_apply')->insertGetId([
+        return DB::connection('system')->table('sys_friend_apply')->insertGetId([
             'sender_sys_player_id' => $sender,
             'receiver_sys_player_id' => $receiver,
             'status' => $status,
@@ -330,7 +330,7 @@ class SysFriendApplyRepositoryTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('sys')->table('sys_friend_apply')
+        DB::connection('system')->table('sys_friend_apply')
             ->whereIn('sender_sys_player_id', [$this->me, $this->friend, $this->stranger, $this->otherStranger])
             ->orWhereIn('receiver_sys_player_id', [$this->me, $this->friend, $this->stranger, $this->otherStranger])
             ->delete();

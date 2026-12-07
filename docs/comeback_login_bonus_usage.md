@@ -160,7 +160,7 @@ class LoginController extends Controller
         $loginBonuses = $this->loginBonusOrchestrator->executeAll(
             sysPlayerId: $player->getId(),
             lastLoginAt: $player->getLastLoginAt(),
-            connectionName: 'trx1' // シャード名
+            connectionName: 'shard1' // シャード名
         );
 
         // 結果は以下の形式で返る:
@@ -187,7 +187,7 @@ class LoginController extends Controller
 $allRewards = $this->loginBonusOrchestrator->executeAllMerged(
     sysPlayerId: $player->getId(),
     lastLoginAt: $player->getLastLoginAt(),
-    connectionName: 'trx1'
+    connectionName: 'shard1'
 );
 
 // [Resource, Resource, ...] 形式で返る
@@ -210,12 +210,12 @@ class LoginController extends Controller
     {
         // 通常ログインボーナス
         if ($this->loginBonusService->isEligible($playerId, $lastLoginAt)) {
-            $dailyRewards = $this->loginBonusService->process($playerId, $lastLoginAt, 'trx1');
+            $dailyRewards = $this->loginBonusService->process($playerId, $lastLoginAt, 'shard1');
         }
 
         // カムバックボーナス
         if ($this->comeBackBonusService->isEligible($playerId, $lastLoginAt)) {
-            $comebackRewards = $this->comeBackBonusService->process($playerId, $lastLoginAt, 'trx1');
+            $comebackRewards = $this->comeBackBonusService->process($playerId, $lastLoginAt, 'shard1');
         }
     }
 }
@@ -245,14 +245,14 @@ class LoginController extends Controller
 use Illuminate\Support\Facades\DB;
 
 // プレイヤーの全ログインボーナス履歴
-$history = DB::connection('trx1')
+$history = DB::connection('shard1')
     ->table('trx_login_bonus_history')
     ->where('sys_player_id', $playerId)
     ->orderBy('received_date', 'desc')
     ->get();
 
 // カムバックボーナスのみ
-$comebackHistory = DB::connection('trx1')
+$comebackHistory = DB::connection('shard1')
     ->table('trx_login_bonus_history')
     ->where('sys_player_id', $playerId)
     ->whereNotNull('absent_days')
@@ -284,7 +284,7 @@ class ComeBackLoginBonusTest extends TestCase
         $this->assertTrue($service->isEligible($player->id, $lastLoginAt));
 
         // カムバックボーナスを配布
-        $rewards = $service->process($player->id, $lastLoginAt, 'trx1');
+        $rewards = $service->process($player->id, $lastLoginAt, 'shard1');
 
         $this->assertNotEmpty($rewards);
         $this->assertInstanceOf(Resource::class, $rewards[0]);

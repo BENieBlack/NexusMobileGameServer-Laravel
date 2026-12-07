@@ -198,9 +198,9 @@ class MailboxReceiveContentTest extends TestCase
     #[Test]
     public function 種別の違う添付物を受け取ると更新したtrxがupdated_resourcesに入る(): void
     {
-        DB::connection('mst')->table('mst_unit')->insert(['id' => 'unit_mail_test', 'type' => 'attack', 'element' => 'light', 'rarity' => 'SSR']);
-        DB::connection('mst')->table('mst_item')->insert(['id' => 'item_mail_test', 'type' => 'material', 'effect' => 'none', 'value' => 0]);
-        DB::connection('mst')->table('mst_item')->insertOrIgnore(['id' => 'free_diamond', 'type' => 'currency', 'effect' => 'none', 'value' => 0]);
+        DB::connection('master')->table('mst_unit')->insert(['id' => 'unit_mail_test', 'type' => 'attack', 'element' => 'light', 'rarity' => 'SSR']);
+        DB::connection('master')->table('mst_item')->insert(['id' => 'item_mail_test', 'type' => 'material', 'effect' => 'none', 'value' => 0]);
+        DB::connection('master')->table('mst_item')->insertOrIgnore(['id' => 'free_diamond', 'type' => 'currency', 'effect' => 'none', 'value' => 0]);
         $this->refreshMstCache();
 
         $this->makeContent('Gold', 'gold', contentQuantity: 1, amount: 500);
@@ -228,7 +228,7 @@ class MailboxReceiveContentTest extends TestCase
     #[Test]
     public function 一括受取でも種別の違う添付物がupdated_resourcesに入る(): void
     {
-        DB::connection('mst')->table('mst_item')->insert(['id' => 'item_mail_test', 'type' => 'material', 'effect' => 'none', 'value' => 0]);
+        DB::connection('master')->table('mst_item')->insert(['id' => 'item_mail_test', 'type' => 'material', 'effect' => 'none', 'value' => 0]);
         $this->refreshMstCache();
 
         $this->makeContent('Gold', 'gold', contentQuantity: 1, amount: 100);
@@ -298,7 +298,7 @@ class MailboxReceiveContentTest extends TestCase
 
     private function makeMstMailbox(): void
     {
-        DB::connection('mst')->table('mst_mailbox')->insert([
+        DB::connection('master')->table('mst_mailbox')->insert([
             'id' => self::MST_MAILBOX_ID,
             'mst_message_id' => 'message_test_001',
             'category' => 'System',
@@ -314,7 +314,7 @@ class MailboxReceiveContentTest extends TestCase
 
     private function makeContent(string $contentType, string $contentMstId, int $contentQuantity, int $amount): void
     {
-        DB::connection('mst')->table('mst_mailbox_content')->insert([
+        DB::connection('master')->table('mst_mailbox_content')->insert([
             'id' => MstMailboxContent::makeId(self::MST_MAILBOX_ID, $contentType, $contentMstId),
             'mst_mailbox_id' => self::MST_MAILBOX_ID,
             'content_type' => $contentType,
@@ -332,11 +332,11 @@ class MailboxReceiveContentTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_mailbox_content')
+        DB::connection('master')->table('mst_mailbox_content')
             ->where('mst_mailbox_id', self::MST_MAILBOX_ID)->delete();
-        DB::connection('mst')->table('mst_mailbox')->where('id', self::MST_MAILBOX_ID)->delete();
-        DB::connection('mst')->table('mst_unit')->where('id', 'unit_mail_test')->delete();
-        DB::connection('mst')->table('mst_item')->where('id', 'item_mail_test')->delete();
+        DB::connection('master')->table('mst_mailbox')->where('id', self::MST_MAILBOX_ID)->delete();
+        DB::connection('master')->table('mst_unit')->where('id', 'unit_mail_test')->delete();
+        DB::connection('master')->table('mst_item')->where('id', 'item_mail_test')->delete();
         $this->refreshMstCache();
     }
 }

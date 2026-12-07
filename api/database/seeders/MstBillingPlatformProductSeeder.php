@@ -18,7 +18,7 @@ class MstBillingPlatformProductSeeder extends Seeder
         _BaseMst::allowWrites();
 
         // 既存データをクリア
-        DB::connection('mst')->table('mst_billing_platform_product')->truncate();
+        DB::connection('master')->table('mst_billing_platform_product')->truncate();
 
         $products = [
             // AppStore商品

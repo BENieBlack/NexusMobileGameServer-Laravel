@@ -7,7 +7,7 @@ namespace Nexus\Core\Pitr\Support;
  *
  * シャードへ流すマイグレーションのパスを集める
  *
- * trx と log は同じシャードDB（trx1..N）に同居しているので、
+ * trx と log は同じシャードDB（shard1..N）に同居しているので、
  * マイグレーションは各パッケージの database/migrations/shard/ にまとめて置く。
  * 一覧を手で持つとパッケージを増やすたびに更新が要るため、
  * packages/ を走査して見つける。

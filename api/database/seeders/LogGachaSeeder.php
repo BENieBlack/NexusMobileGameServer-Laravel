@@ -13,14 +13,14 @@ class LogGachaSeeder extends Seeder
     public function run(): void
     {
         // べき等性を確保するため、既存データを削除
-        DB::connection('trx')->table('log_action_gacha_draw')->truncate();
+        DB::connection('shard1')->table('log_action_gacha_draw')->truncate();
 
         // log_accessからガチャ関連のエンドポイントのunique_request_idを取得
         $gachaEndpoints = [
             '/api/gacha/draw',
         ];
 
-        $accessLogs = DB::connection('trx')
+        $accessLogs = DB::connection('shard1')
             ->table('log_action_api_access')
             ->whereIn('endpoint', $gachaEndpoints)
             ->select('unique_request_id', 'sys_player_id', 'system_at', 'created_at')
@@ -34,7 +34,7 @@ class LogGachaSeeder extends Seeder
         }
 
         // マスターユニットを取得
-        $masterUnits = DB::connection('mst')->table('mst_unit')->pluck('id')->toArray();
+        $masterUnits = DB::connection('master')->table('mst_unit')->pluck('id')->toArray();
 
         if (empty($masterUnits)) {
             $this->command->warn('⚠️  LogGachaSeeder: No master units found. Run MstUnitSeeder first.');
@@ -60,7 +60,7 @@ class LogGachaSeeder extends Seeder
                 ];
             }
 
-            DB::connection('trx')->table('log_action_gacha_draw')->insert([
+            DB::connection('shard1')->table('log_action_gacha_draw')->insert([
                 'unique_request_id' => $accessLog->unique_request_id,
                 'sys_player_id' => $accessLog->sys_player_id,
                 'mst_gacha_id' => $gachaTypes[array_rand($gachaTypes)],

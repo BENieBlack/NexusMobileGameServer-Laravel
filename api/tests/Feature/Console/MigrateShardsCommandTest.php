@@ -33,7 +33,7 @@ class MigrateShardsCommandTest extends TestCase
         $this->calls = [];
         $this->exitCodeToReturn = 0;
 
-        Config::set('sharding.transaction.nodes', [1 => 'trx1', 2 => 'trx2']);
+        Config::set('sharding.transaction.nodes', [1 => 'shard1', 2 => 'shard2']);
     }
 
     #[Test]
@@ -44,8 +44,8 @@ class MigrateShardsCommandTest extends TestCase
         $this->assertSame(MigrateShards::SUCCESS, $this->runCommand(MigrateShards::class));
 
         $this->assertSame(['migrate', 'migrate'], array_column($this->calls, 0));
-        $this->assertSame('trx1', $this->calls[0][1]['--database']);
-        $this->assertSame('trx2', $this->calls[1][1]['--database']);
+        $this->assertSame('shard1', $this->calls[0][1]['--database']);
+        $this->assertSame('shard2', $this->calls[1][1]['--database']);
 
         // パス未指定なら、packages/を走査して集めたshardディレクトリを既定にする
         $paths = $this->calls[0][1]['--path'];
@@ -96,7 +96,7 @@ class MigrateShardsCommandTest extends TestCase
         $output = new BufferedOutput;
 
         $this->assertSame(MigrateShards::FAILURE, $this->runCommand(MigrateShards::class, [], $output));
-        $this->assertStringContainsString('Failed to migrate shard: trx1', $output->fetch());
+        $this->assertStringContainsString('Failed to migrate shard: shard1', $output->fetch());
     }
 
     #[Test]
@@ -132,8 +132,8 @@ class MigrateShardsCommandTest extends TestCase
 
         $this->assertSame(MigrateShardsRollback::SUCCESS, $exitCode);
         $this->assertSame(['migrate:rollback', 'migrate:rollback'], array_column($this->calls, 0));
-        $this->assertSame('trx1', $this->calls[0][1]['--database']);
-        $this->assertSame('trx2', $this->calls[1][1]['--database']);
+        $this->assertSame('shard1', $this->calls[0][1]['--database']);
+        $this->assertSame('shard2', $this->calls[1][1]['--database']);
     }
 
     #[Test]
@@ -146,8 +146,8 @@ class MigrateShardsCommandTest extends TestCase
 
         $text = $output->fetch();
         $this->assertStringContainsString('Checking migration status for 2 shard(s)', $text);
-        $this->assertStringContainsString('Migration status for: trx1', $text);
-        $this->assertStringContainsString('Migration status for: trx2', $text);
+        $this->assertStringContainsString('Migration status for: shard1', $text);
+        $this->assertStringContainsString('Migration status for: shard2', $text);
 
         $this->assertSame(['migrate:status', 'migrate:status'], array_column($this->calls, 0));
     }
@@ -158,11 +158,11 @@ class MigrateShardsCommandTest extends TestCase
         $this->fakeArtisan();
         $output = new BufferedOutput;
 
-        $this->runCommand(MigrateShardsStatus::class, ['--database' => 'trx2', '--pending' => true], $output);
+        $this->runCommand(MigrateShardsStatus::class, ['--database' => 'shard2', '--pending' => true], $output);
 
-        $this->assertStringNotContainsString('Migration status for: trx1', $output->fetch());
+        $this->assertStringNotContainsString('Migration status for: shard1', $output->fetch());
         $this->assertCount(1, $this->calls);
-        $this->assertSame('trx2', $this->calls[0][1]['--database']);
+        $this->assertSame('shard2', $this->calls[0][1]['--database']);
         $this->assertTrue($this->calls[0][1]['--pending']);
     }
 

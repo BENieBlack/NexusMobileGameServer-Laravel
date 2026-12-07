@@ -48,7 +48,7 @@ class ShardMigrationCommandTest extends TestCase
 
         $this->assertSame(TrxMigrateCommand::SUCCESS, $this->runCommand(TrxMigrateCommand::class, [], $output));
 
-        $this->assertSame(['trx1', 'trx2'], array_column(array_column($this->calls, 1), '--database'));
+        $this->assertSame(['shard1', 'shard2'], array_column(array_column($this->calls, 1), '--database'));
         $this->assertSame(['migrate', 'migrate'], array_column($this->calls, 0));
 
         // shardサブディレクトリだけを対象にする（trx と log のテーブルを両方作る）
@@ -56,7 +56,7 @@ class ShardMigrationCommandTest extends TestCase
             $this->assertStringEndsWith('database/migrations/shard', $path);
         }
 
-        $this->assertStringContainsString('Target shards: trx1, trx2', $output->fetch());
+        $this->assertStringContainsString('Target shards: shard1, shard2', $output->fetch());
     }
 
     #[Test]
@@ -80,7 +80,7 @@ class ShardMigrationCommandTest extends TestCase
 
         // 1つ目で失敗したら後続のシャードには進まない
         $this->assertCount(1, $this->calls);
-        $this->assertStringContainsString('Migration failed for trx1', $output->fetch());
+        $this->assertStringContainsString('Migration failed for shard1', $output->fetch());
     }
 
     #[Test]
@@ -92,7 +92,7 @@ class ShardMigrationCommandTest extends TestCase
         );
 
         $this->assertSame(['migrate:rollback', 'migrate:rollback'], array_column($this->calls, 0));
-        $this->assertSame(['trx1', 'trx2'], array_column(array_column($this->calls, 1), '--database'));
+        $this->assertSame(['shard1', 'shard2'], array_column(array_column($this->calls, 1), '--database'));
         $this->assertSame(2, $this->calls[0][1]['--step']);
 
         // shard の全パスを渡す（渡さないと ServiceProvider の読むパス次第で何も戻らない）

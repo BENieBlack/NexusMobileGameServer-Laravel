@@ -38,7 +38,7 @@ $sqlite->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 echo "SQLiteデータベースを作成: {$sqlitePath}\n";
 
 // マスターデータベース接続
-$mstConnection = 'mst';
+$mstConnection = 'master';
 
 // エクスポート対象テーブル
 $tables = [

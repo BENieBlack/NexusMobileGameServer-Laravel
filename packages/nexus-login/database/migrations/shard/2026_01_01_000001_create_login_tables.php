@@ -11,7 +11,7 @@ return new class extends Migration
      * Run the migrations.
      *
      * ログインボーナスの最新受取状態テーブル
-     * シャーディング対応（trx1, trx2...）
+     * シャーディング対応（shard1, shard2...）
      */
     public function up(): void
     {

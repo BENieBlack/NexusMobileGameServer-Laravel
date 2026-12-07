@@ -230,7 +230,7 @@ class VipMasterRepositoryTest extends TestCase
 
     private function makeLevel(int $level, int $requiredPoint, bool $isActive = true): void
     {
-        DB::connection('mst')->table('mst_vip_level')->insert([
+        DB::connection('master')->table('mst_vip_level')->insert([
             'id' => "vip_{$level}",
             'level' => $level,
             'required_point' => $requiredPoint,
@@ -253,7 +253,7 @@ class VipMasterRepositoryTest extends TestCase
         int $sortOrder,
         bool $isActive = true,
     ): void {
-        DB::connection('mst')->table('mst_vip_level_reward')->insert([
+        DB::connection('master')->table('mst_vip_level_reward')->insert([
             'id' => MstVipLevelReward::makeId($vipLevel, 'item', $contentMstId),
             'vip_level' => $vipLevel,
             'content_type' => 'item',
@@ -272,8 +272,8 @@ class VipMasterRepositoryTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_vip_level_reward')->delete();
-        DB::connection('mst')->table('mst_vip_level')->delete();
+        DB::connection('master')->table('mst_vip_level_reward')->delete();
+        DB::connection('master')->table('mst_vip_level')->delete();
         $this->refreshMstCache();
     }
 }

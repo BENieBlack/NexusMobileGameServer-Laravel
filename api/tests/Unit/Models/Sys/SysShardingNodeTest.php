@@ -80,7 +80,7 @@ class SysShardingNodeTest extends TestCase
     {
         $node = $this->makeNode(['node_no' => 2]);
 
-        $this->assertSame('trx2', $node->getTrxConnectionName());
+        $this->assertSame('shard2', $node->getTrxConnectionName());
         // config/database.php に定義された接続設定が引ける
         $this->assertIsArray($node->getConnectionConfig());
     }

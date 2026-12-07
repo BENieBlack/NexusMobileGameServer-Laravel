@@ -20,7 +20,7 @@ class TrxRollbackResolvesShardMigrationsTest extends TestCase
     public function shardのパスを渡すと記録済みのマイグレーションを見つけて戻す_sq_lを出す(): void
     {
         $exitCode = Artisan::call('migrate:rollback', [
-            '--database' => 'trx1',
+            '--database' => 'shard1',
             '--path' => ShardMigrationPaths::find(),
             '--step' => 1000,
             '--pretend' => true,

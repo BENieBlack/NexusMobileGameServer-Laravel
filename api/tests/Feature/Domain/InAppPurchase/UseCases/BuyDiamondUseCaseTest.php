@@ -121,7 +121,7 @@ class BuyDiamondUseCaseTest extends TestCase
         $this->assertSame(['updated_resources'], array_keys($result->toArray()));
 
         // 有償ダイヤが付与されている
-        $diamond = DB::connection('trx1')->table('trx_diamond')
+        $diamond = DB::connection('shard1')->table('trx_diamond')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('platform', 'Google')
             ->first();
@@ -129,7 +129,7 @@ class BuyDiamondUseCaseTest extends TestCase
         $this->assertSame(self::PAID_DIAMOND_AMOUNT, $diamond->paid_amount);
 
         // FIFO管理用のレコードに実際の購入価格が入っている
-        $balance = DB::connection('trx1')->table('trx_diamond_balance')
+        $balance = DB::connection('shard1')->table('trx_diamond_balance')
             ->where('sys_player_id', $this->sysPlayerId)
             ->first();
         $this->assertNotNull($balance);
@@ -137,18 +137,18 @@ class BuyDiamondUseCaseTest extends TestCase
         $this->assertSame('490.00', (string) $balance->unit_price);
 
         // 購入履歴が残っている
-        $history = DB::connection('trx1')->table('trx_in_app_purchase')
+        $history = DB::connection('shard1')->table('trx_in_app_purchase')
             ->where('sys_player_id', $this->sysPlayerId)
             ->first();
         $this->assertNotNull($history);
 
         // VIPポイントが加算され、累計課金額も積まれている
-        $player = DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->first();
+        $player = DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->first();
         $this->assertSame(self::VIP_POINT, $player->vip_point);
         $this->assertSame('490.00', (string) $player->total_paid_amount);
 
         // VIPポイントの変動ログが残っている
-        $vipLog = DB::connection('trx1')->table('log_action_vip_point_change')
+        $vipLog = DB::connection('shard1')->table('log_action_vip_point_change')
             ->where('sys_player_id', $this->sysPlayerId)
             ->first();
         $this->assertNotNull($vipLog);
@@ -156,7 +156,7 @@ class BuyDiamondUseCaseTest extends TestCase
         $this->assertSame('purchase', $vipLog->reason);
 
         // 課金ログが残っている（CS調査で使う）
-        $purchaseLog = DB::connection('trx1')->table('log_action_in_app_purchase')
+        $purchaseLog = DB::connection('shard1')->table('log_action_in_app_purchase')
             ->where('sys_player_id', $this->sysPlayerId)
             ->first();
         $this->assertNotNull($purchaseLog);
@@ -208,7 +208,7 @@ class BuyDiamondUseCaseTest extends TestCase
 
         $this->queryManager->execAllQuery();
 
-        $diamond = DB::connection('trx1')->table('trx_diamond')
+        $diamond = DB::connection('shard1')->table('trx_diamond')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('platform', 'Apple')
             ->first();
@@ -216,7 +216,7 @@ class BuyDiamondUseCaseTest extends TestCase
         $this->assertSame(self::PAID_DIAMOND_AMOUNT, $diamond->paid_amount);
 
         // App Storeは検証結果に価格が無いため、マスターの価格が使われる
-        $balance = DB::connection('trx1')->table('trx_diamond_balance')
+        $balance = DB::connection('shard1')->table('trx_diamond_balance')
             ->where('sys_player_id', $this->sysPlayerId)
             ->first();
         $this->assertSame('490.00', (string) $balance->unit_price);
@@ -254,15 +254,15 @@ class BuyDiamondUseCaseTest extends TestCase
         $this->queryManager->execAllQuery();
 
         $this->assertNull(
-            DB::connection('trx1')->table('trx_diamond')->where('sys_player_id', $this->sysPlayerId)->first()
+            DB::connection('shard1')->table('trx_diamond')->where('sys_player_id', $this->sysPlayerId)->first()
         );
 
         // ダイヤもVIPポイントも付与されない
-        $player = DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->first();
+        $player = DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->first();
         $this->assertSame(0, $player->vip_point);
 
         // 失敗した事実はログに残る（トランザクション外に書くためロールバックされない）
-        $log = DB::connection('trx1')->table('log_action_in_app_purchase')
+        $log = DB::connection('shard1')->table('log_action_in_app_purchase')
             ->where('sys_player_id', $this->sysPlayerId)
             ->first();
         $this->assertNotNull($log);
@@ -298,7 +298,7 @@ class BuyDiamondUseCaseTest extends TestCase
             // 検証まで到達しない
         }
 
-        $log = DB::connection('trx1')->table('log_action_in_app_purchase')
+        $log = DB::connection('shard1')->table('log_action_in_app_purchase')
             ->where('sys_player_id', $this->sysPlayerId)
             ->first();
         $this->assertNotNull($log);
@@ -343,10 +343,10 @@ class BuyDiamondUseCaseTest extends TestCase
         $this->queryManager->execAllQuery();
 
         // 有償・balance・VIP ポイント・課金ログ・購入失敗ログのいずれも書かれない
-        $this->assertNull(DB::connection('trx1')->table('trx_diamond')->where('sys_player_id', $this->sysPlayerId)->first());
-        $this->assertNull(DB::connection('trx1')->table('trx_diamond_balance')->where('sys_player_id', $this->sysPlayerId)->first());
-        $this->assertSame(0, DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->value('vip_point'));
-        $this->assertNull(DB::connection('trx1')->table('log_action_in_app_purchase')->where('sys_player_id', $this->sysPlayerId)->first());
+        $this->assertNull(DB::connection('shard1')->table('trx_diamond')->where('sys_player_id', $this->sysPlayerId)->first());
+        $this->assertNull(DB::connection('shard1')->table('trx_diamond_balance')->where('sys_player_id', $this->sysPlayerId)->first());
+        $this->assertSame(0, DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->value('vip_point'));
+        $this->assertNull(DB::connection('shard1')->table('log_action_in_app_purchase')->where('sys_player_id', $this->sysPlayerId)->first());
     }
 
     /**
@@ -354,7 +354,7 @@ class BuyDiamondUseCaseTest extends TestCase
      */
     private function createPlayer(): void
     {
-        DB::connection('sys')->table('sys_player')->insert([
+        DB::connection('system')->table('sys_player')->insert([
             'id' => $this->sysPlayerId,
             'uuid' => 'test-uuid-buy-diamond',
             'my_id' => 'TEST0001',
@@ -374,7 +374,7 @@ class BuyDiamondUseCaseTest extends TestCase
     private function createProduct(string $billingPlatform): MstInAppPurchase
     {
         $platformProductId = MstBillingPlatformProduct::makeId($billingPlatform, 'diamond_500');
-        DB::connection('mst')->table('mst_billing_platform_product')->insert([
+        DB::connection('master')->table('mst_billing_platform_product')->insert([
             'id' => $platformProductId,
             'deploy_key' => self::DEPLOY_KEY,
             'platform_product_id' => 'diamond_500',
@@ -388,7 +388,7 @@ class BuyDiamondUseCaseTest extends TestCase
         ]);
 
         $id = 'iap_test_diamond';
-        DB::connection('mst')->table('mst_in_app_purchase')->insert([
+        DB::connection('master')->table('mst_in_app_purchase')->insert([
             'id' => $id,
             'deploy_key' => self::DEPLOY_KEY,
             'type' => 'diamond',
@@ -403,19 +403,19 @@ class BuyDiamondUseCaseTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        return MstInAppPurchase::on('mst')->findOrFail($id);
+        return MstInAppPurchase::on('master')->findOrFail($id);
     }
 
     private function cleanUp(): void
     {
-        DB::connection('trx1')->table('trx_diamond')->delete();
-        DB::connection('trx1')->table('trx_diamond_balance')->delete();
-        DB::connection('trx1')->table('trx_in_app_purchase')->delete();
-        DB::connection('mst')->table('mst_in_app_purchase')->delete();
-        DB::connection('mst')->table('mst_billing_platform_product')->delete();
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
-        DB::connection('trx1')->table('log_action_in_app_purchase')->delete();
-        DB::connection('trx1')->table('log_action_vip_point_change')->delete();
+        DB::connection('shard1')->table('trx_diamond')->delete();
+        DB::connection('shard1')->table('trx_diamond_balance')->delete();
+        DB::connection('shard1')->table('trx_in_app_purchase')->delete();
+        DB::connection('master')->table('mst_in_app_purchase')->delete();
+        DB::connection('master')->table('mst_billing_platform_product')->delete();
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
+        DB::connection('shard1')->table('log_action_in_app_purchase')->delete();
+        DB::connection('shard1')->table('log_action_vip_point_change')->delete();
     }
 
     private function generatePrivateKey(): string

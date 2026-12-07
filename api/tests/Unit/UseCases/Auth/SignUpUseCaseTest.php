@@ -110,17 +110,17 @@ class SignUpUseCaseTest extends TestCase
         // データベースに保存されていることを確認
         $this->assertDatabaseHas('sys_player', [
             'id' => $response->sysPlayer->id,
-        ], 'sys');
+        ], 'system');
 
         $this->assertDatabaseHas('sys_player_device', [
             'id' => $response->sysPlayerDevice->id,
             'uuid' => $deviceId,
-        ], 'sys');
+        ], 'system');
 
         $this->assertDatabaseHas('sys_player_token', [
             'sys_player_id' => $response->sysPlayer->id,
             'sys_player_device_id' => $response->sysPlayerDevice->id,
-        ], 'sys');
+        ], 'system');
     }
 
     /**
@@ -248,7 +248,7 @@ class SignUpUseCaseTest extends TestCase
         // データベースに保存されていることを確認
         $this->assertDatabaseHas('sys_player_device', [
             'uuid' => $deviceId,
-        ], 'sys');
+        ], 'system');
 
         // Act & Assert - 同じデバイスIDで再度サインアップを試みる（エラーになる）
         try {

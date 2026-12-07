@@ -220,7 +220,7 @@ class TrxMailboxRepository extends _BaseTrxRepository
     /**
      * カテゴリ・優先度に一致するメールボックスマスターのIDを返す
      *
-     * mst_mailbox は mst 接続にあり、trx 側のクエリから直接JOINできない。
+     * mst_mailbox は master 接続にあり、trx 側のクエリから直接JOINできない。
      *
      * @return list<string>
      */

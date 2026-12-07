@@ -126,7 +126,7 @@ class RecordingMailboxSeeder extends RecordingScenarioSeeder
 
             return;
         }
-        $player = DB::connection('sys')->table('sys_player')->where('my_id', $myId)->first();
+        $player = DB::connection('system')->table('sys_player')->where('my_id', $myId)->first();
         if ($player === null) {
             $this->warn("my_id = {$myId} のプレイヤーがいないので、受信箱は書きません。");
 
@@ -140,7 +140,7 @@ class RecordingMailboxSeeder extends RecordingScenarioSeeder
     private function upsertMaster(): void
     {
         $now = ClockUtility::nowToString();
-        $mst = DB::connection('mst');
+        $mst = DB::connection('master');
 
         foreach (self::MAILS as $key => $mail) {
             $id = self::ID_PREFIX.$key;
@@ -234,7 +234,7 @@ class RecordingMailboxSeeder extends RecordingScenarioSeeder
     /** プレイヤーの割り当て先の trx シャードの接続名 */
     private function trxConnection(int $playerId): string
     {
-        $nodeNo = DB::connection('sys')->table('sys_sharding_node_player as p')
+        $nodeNo = DB::connection('system')->table('sys_sharding_node_player as p')
             ->join('sys_sharding_node as n', 'n.id', '=', 'p.sys_sharding_node_id')
             ->where('p.sys_player_id', $playerId)
             ->value('n.node_no');
@@ -243,6 +243,6 @@ class RecordingMailboxSeeder extends RecordingScenarioSeeder
             throw new \RuntimeException("プレイヤー {$playerId} のシャード割り当てがありません（sign_up 済みのプレイヤーを指定してください）");
         }
 
-        return 'trx'.$nodeNo;
+        return 'shard'.$nodeNo;
     }
 }

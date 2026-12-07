@@ -64,7 +64,7 @@ class MasterCacheInvalidator
         // 固定のキー（schedule・旧キー）を先に破棄する。後の id・deploy_key・tables の列挙で DB が落ちていても、これは消える
         $fixed = $this->forgetAll([self::SYS_DEPLOY_SCHEDULE_KEY, self::LEGACY_LATEST_KEY]);
 
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $keyList = [];
         foreach ($sys->table('sys_deploy')->get(['id', 'deploy_key']) as $row) {
             $keyList[] = self::sysDeployIdKey((int) $row->id);

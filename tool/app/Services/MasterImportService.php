@@ -122,7 +122,7 @@ class MasterImportService
         }
 
         $result = [];
-        foreach (DB::connection('mst')->select("SHOW COLUMNS FROM `{$tableName}`") as $row) {
+        foreach (DB::connection('master')->select("SHOW COLUMNS FROM `{$tableName}`") as $row) {
             if (! in_array($row->Field, $targets, true)) {
                 continue;
             }

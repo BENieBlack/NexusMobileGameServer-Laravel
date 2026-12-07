@@ -50,8 +50,8 @@ class WalletServiceTest extends TestCase
     protected function tearDown(): void
     {
         // Clear all test data
-        DB::connection('trx1')->table('trx_wallet')->delete();
-        DB::connection('trx1')->table('trx_wallet_balance')->delete();
+        DB::connection('shard1')->table('trx_wallet')->delete();
+        DB::connection('shard1')->table('trx_wallet_balance')->delete();
 
         ApiSession::clearForTest();
         $this->queryManager->clear();
@@ -78,7 +78,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(1000, $result->getTotalAmount());
 
         // Verify DB
-        $wallet = DB::connection('trx1')
+        $wallet = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -89,7 +89,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(0, $wallet->paid_amount);
 
         // Verify balance record
-        $balance = DB::connection('trx1')
+        $balance = DB::connection('shard1')
             ->table('trx_wallet_balance')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -121,7 +121,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(500, $result->getTotalAmount());
 
         // Verify DB
-        $wallet = DB::connection('trx1')
+        $wallet = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -132,7 +132,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(500, $wallet->paid_amount);
 
         // Verify balance record
-        $balance = DB::connection('trx1')
+        $balance = DB::connection('shard1')
             ->table('trx_wallet_balance')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -163,7 +163,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(1500, $result->getTotalAmount());
 
         // Verify DB
-        $wallet = DB::connection('trx1')
+        $wallet = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -174,7 +174,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(500, $wallet->paid_amount);
 
         // Verify balance records (2 records: free + paid)
-        $balances = DB::connection('trx1')
+        $balances = DB::connection('shard1')
             ->table('trx_wallet_balance')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -218,7 +218,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(1200, $result->getCurrentBalance()); // 1500 - 300 = 1200
 
         // Verify DB - paid should be 200, free should be 1000
-        $wallet = DB::connection('trx1')
+        $wallet = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -258,7 +258,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(700, $result->getCurrentBalance()); // 1500 - 800 = 700
 
         // Verify DB - paid should be 0, free should be 700
-        $wallet = DB::connection('trx1')
+        $wallet = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -299,7 +299,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(1100, $result->getCurrentBalance()); // (500+200) + (300+100)
 
         // Verify DB
-        $wallet = DB::connection('trx1')
+        $wallet = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -395,7 +395,7 @@ class WalletServiceTest extends TestCase
         $this->queryManager->execAllQuery();
 
         // Verify DB
-        $balance = DB::connection('trx1')
+        $balance = DB::connection('shard1')
             ->table('trx_wallet_balance')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'event_coin')
@@ -415,7 +415,7 @@ class WalletServiceTest extends TestCase
         $futureDate = CarbonImmutable::now()->addDays(7);
 
         // Add expired free currency
-        DB::connection('trx1')->table('trx_wallet')->insert([
+        DB::connection('shard1')->table('trx_wallet')->insert([
             'sys_player_id' => $this->sysPlayerId,
             'mst_item_id' => 'event_coin',
             'free_amount' => 300,
@@ -424,7 +424,7 @@ class WalletServiceTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('trx1')->table('trx_wallet_balance')->insert([
+        DB::connection('shard1')->table('trx_wallet_balance')->insert([
             [
                 'sys_player_id' => $this->sysPlayerId,
                 'mst_item_id' => 'event_coin',
@@ -461,7 +461,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(300, $expired);
 
         // Verify DB - wallet should have 200 left (500 - 300)
-        $wallet = DB::connection('trx1')
+        $wallet = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'event_coin')
@@ -471,7 +471,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(200, $wallet->paid_amount);  // unchanged
 
         // Verify balance - expired should be 0, future should be 200
-        $balances = DB::connection('trx1')
+        $balances = DB::connection('shard1')
             ->table('trx_wallet_balance')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'event_coin')
@@ -489,7 +489,7 @@ class WalletServiceTest extends TestCase
         $nearExpire = CarbonImmutable::now()->addDays(1);
         $farExpire = CarbonImmutable::now()->addDays(30);
 
-        DB::connection('trx1')->table('trx_wallet')->insert([
+        DB::connection('shard1')->table('trx_wallet')->insert([
             'sys_player_id' => $this->sysPlayerId,
             'mst_item_id' => 'event_coin',
             'free_amount' => 0,
@@ -499,7 +499,7 @@ class WalletServiceTest extends TestCase
         ]);
 
         // Insert in reverse order to test FIFO ordering
-        DB::connection('trx1')->table('trx_wallet_balance')->insert([
+        DB::connection('shard1')->table('trx_wallet_balance')->insert([
             [
                 'sys_player_id' => $this->sysPlayerId,
                 'mst_item_id' => 'event_coin',
@@ -533,7 +533,7 @@ class WalletServiceTest extends TestCase
         $this->queryManager->execAllQuery();
 
         // Verify - near-expire should be 50 (200-150), far-expire should be 300
-        $balances = DB::connection('trx1')
+        $balances = DB::connection('shard1')
             ->table('trx_wallet_balance')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'event_coin')
@@ -568,7 +568,7 @@ class WalletServiceTest extends TestCase
         $this->queryManager->execAllQuery();
 
         // Verify - free unchanged, paid becomes 0
-        $wallet = DB::connection('trx1')
+        $wallet = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -605,7 +605,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(700000, $result->getTotalAmount());
         $this->assertSame(800000, $result->getCurrentBalance()); // 1500000 - 700000
 
-        $wallet = DB::connection('trx1')
+        $wallet = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -637,7 +637,7 @@ class WalletServiceTest extends TestCase
         $this->queryManager->execAllQuery();
 
         // Verify gold
-        $gold = DB::connection('trx1')
+        $gold = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -647,7 +647,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(500, $gold->paid_amount);
 
         // Verify event_coin
-        $eventCoin = DB::connection('trx1')
+        $eventCoin = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'event_coin')
@@ -661,7 +661,7 @@ class WalletServiceTest extends TestCase
     public function 有償と無償を混在させた複数のbalanceレコードを正しく消費できる(): void
     {
         // Prepare: Add multiple balance records
-        DB::connection('trx1')->table('trx_wallet')->insert([
+        DB::connection('shard1')->table('trx_wallet')->insert([
             'sys_player_id' => $this->sysPlayerId,
             'mst_item_id' => 'gold',
             'free_amount' => 600,
@@ -670,7 +670,7 @@ class WalletServiceTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('trx1')->table('trx_wallet_balance')->insert([
+        DB::connection('shard1')->table('trx_wallet_balance')->insert([
             [
                 'sys_player_id' => $this->sysPlayerId,
                 'mst_item_id' => 'gold',
@@ -724,7 +724,7 @@ class WalletServiceTest extends TestCase
         $this->queryManager->execAllQuery();
 
         // Verify wallet totals
-        $wallet = DB::connection('trx1')
+        $wallet = DB::connection('shard1')
             ->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -734,7 +734,7 @@ class WalletServiceTest extends TestCase
         $this->assertSame(0, $wallet->paid_amount);    // 900 - 900 = 0
 
         // Verify balance records (ordered by is_paid DESC, id ASC)
-        $balances = DB::connection('trx1')
+        $balances = DB::connection('shard1')
             ->table('trx_wallet_balance')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', 'gold')
@@ -766,7 +766,7 @@ class WalletServiceTest extends TestCase
      */
     private function prepareExpiredAndValidBalances(string $currencyId): void
     {
-        DB::connection('trx1')->table('trx_wallet')->insert([
+        DB::connection('shard1')->table('trx_wallet')->insert([
             'sys_player_id' => $this->sysPlayerId,
             'mst_item_id' => $currencyId,
             'free_amount' => 500,
@@ -775,7 +775,7 @@ class WalletServiceTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('trx1')->table('trx_wallet_balance')->insert([
+        DB::connection('shard1')->table('trx_wallet_balance')->insert([
             [
                 'sys_player_id' => $this->sysPlayerId,
                 'mst_item_id' => $currencyId,
@@ -813,10 +813,10 @@ class WalletServiceTest extends TestCase
         $this->assertSame(200, $balance->getTotalAmount());
 
         // 読み取りだけなので、現在値も期限切れの行もそのまま
-        $wallet = DB::connection('trx1')->table('trx_wallet')
+        $wallet = DB::connection('shard1')->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'event_coin')->first();
         $this->assertSame(500, $wallet->free_amount);
-        $this->assertSame(300, DB::connection('trx1')->table('trx_wallet_balance')
+        $this->assertSame(300, DB::connection('shard1')->table('trx_wallet_balance')
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'event_coin')
             ->orderBy('id')->value('current_amount'));
     }
@@ -847,12 +847,12 @@ class WalletServiceTest extends TestCase
         $this->assertSame(50, $result->getCurrentBalance());
 
         // 現在値は期限切れの300も引かれて 50 になる
-        $wallet = DB::connection('trx1')->table('trx_wallet')
+        $wallet = DB::connection('shard1')->table('trx_wallet')
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'event_coin')->first();
         $this->assertSame(50, $wallet->free_amount);
 
         // 期限切れの行は0、有効な行は 200 - 150 = 50
-        $balances = DB::connection('trx1')->table('trx_wallet_balance')
+        $balances = DB::connection('shard1')->table('trx_wallet_balance')
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'event_coin')
             ->orderBy('id')->pluck('current_amount')->all();
         $this->assertSame([0, 50], $balances);

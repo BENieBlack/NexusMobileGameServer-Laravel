@@ -53,18 +53,18 @@ class HomeUseCaseTest extends TestCase
     protected function tearDown(): void
     {
         // テストデータをクリア
-        foreach (['trx1', 'trx2'] as $connection) {
+        foreach (['shard1', 'shard2'] as $connection) {
             DB::connection($connection)->table('trx_login_bonus')->delete();
             DB::connection($connection)->table('trx_vip_login_bonus')->delete();
             DB::connection($connection)->table('trx_unit')->delete();
             DB::connection($connection)->table('trx_item')->delete();
             DB::connection($connection)->table('trx_wallet')->delete();
         }
-        DB::connection('mst')->table('mst_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_login_bonus')->delete();
+        DB::connection('master')->table('mst_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_login_bonus')->delete();
         // VIP のマスターは他のテストと同様に全行を消す（このクラスが作った行だけでなく、再受け取りのテストが足した行も消すため）
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_vip_login_bonus')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus')->delete();
 
         parent::tearDown();
     }
@@ -349,7 +349,7 @@ class HomeUseCaseTest extends TestCase
     public function test_ログインボーナスが無効の場合は何も配布されない(): void
     {
         // すべてのログインボーナスを無効化
-        DB::connection('mst')
+        DB::connection('master')
             ->table('mst_login_bonus')
             ->update(['is_active' => false]);
 
@@ -372,14 +372,14 @@ class HomeUseCaseTest extends TestCase
     {
         // 現在のVIPレベル向けのVIPログインボーナスを用意する（既存の同レベルのマスターは無効にする）
         $vipLevel = app(VipLevelService::class)->calculateLevel($this->testPlayer->getVipPoint());
-        DB::connection('mst')->table('mst_vip_login_bonus')->where('vip_level', $vipLevel)->update(['is_active' => false]);
-        DB::connection('mst')->table('mst_vip_login_bonus')->insert([
+        DB::connection('master')->table('mst_vip_login_bonus')->where('vip_level', $vipLevel)->update(['is_active' => false]);
+        DB::connection('master')->table('mst_vip_login_bonus')->insert([
             'id' => 'test_vip_login',
             'vip_level' => $vipLevel,
             'loop_days' => 7,
             'is_active' => true,
         ]);
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->insert([
+        DB::connection('master')->table('mst_vip_login_bonus_content')->insert([
             'id' => MstVipLoginBonusContent::makeId('test_vip_login', 1, 'item', 'free_diamond'),
             'mst_vip_login_bonus_id' => 'test_vip_login',
             'day' => 1,
@@ -566,8 +566,8 @@ class HomeUseCaseTest extends TestCase
         $this->assertTrue($data['login_bonus_calendar']['is_granted_now']);
 
         // 通常も無効にすると、キーは残って値が null
-        DB::connection('mst')->table('mst_login_bonus')->update(['is_active' => false]);
-        DB::connection('mst')->table('mst_vip_login_bonus')->update(['is_active' => false]);
+        DB::connection('master')->table('mst_login_bonus')->update(['is_active' => false]);
+        DB::connection('master')->table('mst_vip_login_bonus')->update(['is_active' => false]);
         $this->refreshMstCache();
 
         $second = $this->withHeaders([
@@ -596,13 +596,13 @@ class HomeUseCaseTest extends TestCase
     {
         // VIP のマスターを 2 つ用意する（今のレベル用と、レベルが上がった後のレベル用）
         $levelBefore = app(VipLevelService::class)->calculateLevel($this->testPlayer->getVipPoint());
-        DB::connection('mst')->table('mst_vip_login_bonus')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus')->delete();
         $levelAfter = $levelBefore + 1;
         foreach ([$levelBefore => 'test_vip_before', $levelAfter => 'test_vip_after'] as $level => $id) {
-            DB::connection('mst')->table('mst_vip_login_bonus')->insert([
+            DB::connection('master')->table('mst_vip_login_bonus')->insert([
                 'id' => $id, 'vip_level' => $level, 'loop_days' => 7, 'is_active' => true,
             ]);
-            DB::connection('mst')->table('mst_vip_login_bonus_content')->insert([
+            DB::connection('master')->table('mst_vip_login_bonus_content')->insert([
                 'id' => MstVipLoginBonusContent::makeId($id, 1, 'item', 'free_diamond'),
                 'mst_vip_login_bonus_id' => $id, 'day' => 1, 'content_type' => 'item',
                 'content_mst_id' => 'free_diamond', 'content_quantity' => 5 + $level, 'amount' => 1,
@@ -613,11 +613,11 @@ class HomeUseCaseTest extends TestCase
 
         // 1 回目の login（配られる）→ VIP ポイントを足してレベルを上げる → 再受け取り
         $this->withHeaders($headers)->postJson('/api/auth/login')->assertOk();
-        DB::connection('sys')->table('sys_player')->where('id', $this->testPlayer->id)->update(['vip_point' => 1000000]);
+        DB::connection('system')->table('sys_player')->where('id', $this->testPlayer->id)->update(['vip_point' => 1000000]);
         $this->assertGreaterThanOrEqual($levelAfter, app(VipLevelService::class)->calculateLevel(1000000));
         // 1000000 で到達するレベルのマスターに差し替える
         $reached = app(VipLevelService::class)->calculateLevel(1000000);
-        DB::connection('mst')->table('mst_vip_login_bonus')->where('id', 'test_vip_after')->update(['vip_level' => $reached]);
+        DB::connection('master')->table('mst_vip_login_bonus')->where('id', 'test_vip_after')->update(['vip_level' => $reached]);
         $this->refreshMstCache();
         $this->withHeaders($headers)->postJson('/api/login_bonus/receive', ['mst_vip_login_bonus_id' => 'test_vip_after'])->assertOk();
 

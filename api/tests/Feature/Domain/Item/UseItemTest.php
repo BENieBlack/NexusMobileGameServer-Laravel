@@ -71,7 +71,7 @@ class UseItemTest extends TestCase
         $this->assertSame(3, $result->itemUsed);
         $this->assertSame(300, $result->appliedValue);
 
-        $player = DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->first();
+        $player = DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->first();
         $this->assertSame(300, (int) $player->level_exp);
         // レベル2の必要累積経験値は100なのでレベルアップしている
         $this->assertSame(2, $player->level);
@@ -82,7 +82,7 @@ class UseItemTest extends TestCase
     {
         $this->useCase->handle($this->sysPlayerId, self::PLAYER_EXP_ITEM_ID, 3);
 
-        $item = DB::connection('trx1')->table('trx_item')
+        $item = DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', self::PLAYER_EXP_ITEM_ID)
             ->first();
@@ -98,7 +98,7 @@ class UseItemTest extends TestCase
         $this->assertSame('stamina_recover', $result->effect);
         $this->assertSame(60, $result->appliedValue);
 
-        $stamina = DB::connection('trx1')->table('trx_stamina')
+        $stamina = DB::connection('shard1')->table('trx_stamina')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('type', StaminaConst::TYPE_NORMAL)
             ->first();
@@ -135,13 +135,13 @@ class UseItemTest extends TestCase
 
     private function insertTestData(): void
     {
-        DB::connection('mst')->table('mst_player_level')->insert([
+        DB::connection('master')->table('mst_player_level')->insert([
             ['id' => MstPlayerLevel::makeId(1), 'level' => 1, 'required_exp' => 0, 'max_stamina' => 50, 'created_at' => now(), 'updated_at' => now()],
             ['id' => MstPlayerLevel::makeId(2), 'level' => 2, 'required_exp' => 100, 'max_stamina' => 55, 'created_at' => now(), 'updated_at' => now()],
             ['id' => MstPlayerLevel::makeId(3), 'level' => 3, 'required_exp' => 500, 'max_stamina' => 60, 'created_at' => now(), 'updated_at' => now()],
         ]);
 
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             [
                 'id' => self::PLAYER_EXP_ITEM_ID,
                 'type' => 'consumable',
@@ -168,7 +168,7 @@ class UseItemTest extends TestCase
             ],
         ]);
 
-        DB::connection('sys')->table('sys_player')->insert([
+        DB::connection('system')->table('sys_player')->insert([
             'id' => $this->sysPlayerId,
             'uuid' => 'test-uuid-use-item',
             'my_id' => 'TEST0010',
@@ -181,7 +181,7 @@ class UseItemTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('trx1')->table('trx_stamina')->insert([
+        DB::connection('shard1')->table('trx_stamina')->insert([
             'sys_player_id' => $this->sysPlayerId,
             'type' => StaminaConst::TYPE_NORMAL,
             'current_stamina' => 10,
@@ -192,7 +192,7 @@ class UseItemTest extends TestCase
         ]);
 
         foreach ([self::PLAYER_EXP_ITEM_ID, self::STAMINA_ITEM_ID, self::UNIT_EXP_ITEM_ID] as $itemId) {
-            DB::connection('trx1')->table('trx_item')->insert([
+            DB::connection('shard1')->table('trx_item')->insert([
                 'sys_player_id' => $this->sysPlayerId,
                 'mst_item_id' => $itemId,
                 'free_amount' => 10,
@@ -206,14 +206,14 @@ class UseItemTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_player_level')->delete();
-        DB::connection('mst')->table('mst_item')->whereIn('id', [
+        DB::connection('master')->table('mst_player_level')->delete();
+        DB::connection('master')->table('mst_item')->whereIn('id', [
             self::PLAYER_EXP_ITEM_ID,
             self::STAMINA_ITEM_ID,
             self::UNIT_EXP_ITEM_ID,
         ])->delete();
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
-        DB::connection('trx1')->table('trx_stamina')->delete();
-        DB::connection('trx1')->table('trx_item')->delete();
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
+        DB::connection('shard1')->table('trx_stamina')->delete();
+        DB::connection('shard1')->table('trx_item')->delete();
     }
 }

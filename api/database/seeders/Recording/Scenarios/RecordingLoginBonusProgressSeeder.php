@@ -83,7 +83,7 @@ class RecordingLoginBonusProgressSeeder extends RecordingScenarioSeeder
             return;
         }
 
-        $player = DB::connection('sys')->table('sys_player')->where('my_id', $myId)->first();
+        $player = DB::connection('system')->table('sys_player')->where('my_id', $myId)->first();
         if ($player === null) {
             $this->warn("my_id = {$myId} のプレイヤーがいないので何もしません。");
 
@@ -165,7 +165,7 @@ class RecordingLoginBonusProgressSeeder extends RecordingScenarioSeeder
             );
         }
 
-        DB::connection('sys')->table('sys_player')->where('id', $playerId)->update(['last_login_at' => $lastLoginAt]);
+        DB::connection('system')->table('sys_player')->where('id', $playerId)->update(['last_login_at' => $lastLoginAt]);
 
         // マスターを無効にするシナリオ（最後に行う）
         if ($scenario === '6') {
@@ -192,7 +192,7 @@ class RecordingLoginBonusProgressSeeder extends RecordingScenarioSeeder
     /** プレイヤーの割り当て先の trx シャードの接続名 */
     private function trxConnection(int $playerId): string
     {
-        $nodeNo = DB::connection('sys')->table('sys_sharding_node_player as p')
+        $nodeNo = DB::connection('system')->table('sys_sharding_node_player as p')
             ->join('sys_sharding_node as n', 'n.id', '=', 'p.sys_sharding_node_id')
             ->where('p.sys_player_id', $playerId)
             ->value('n.node_no');
@@ -201,12 +201,12 @@ class RecordingLoginBonusProgressSeeder extends RecordingScenarioSeeder
             throw new \RuntimeException("プレイヤー {$playerId} のシャード割り当てがありません（sign_up 済みのプレイヤーを指定してください）");
         }
 
-        return 'trx'.$nodeNo;
+        return 'shard'.$nodeNo;
     }
 
     private function currentVipLevel(int $playerId): int
     {
-        $vipPoint = (int) DB::connection('sys')->table('sys_player')->where('id', $playerId)->value('vip_point');
+        $vipPoint = (int) DB::connection('system')->table('sys_player')->where('id', $playerId)->value('vip_point');
 
         return app(VipLevelService::class)->calculateLevel($vipPoint);
     }
@@ -214,7 +214,7 @@ class RecordingLoginBonusProgressSeeder extends RecordingScenarioSeeder
     /** 今のレベルの VIP ボーナス ID（配布・カレンダーと同じく id が小さい 1 件） */
     private function vipBonusIdFor(int $vipLevel): ?string
     {
-        $id = DB::connection('mst')->table('mst_vip_login_bonus')
+        $id = DB::connection('master')->table('mst_vip_login_bonus')
             ->where('vip_level', $vipLevel)->orderBy('id')->value('id');
 
         return $id === null ? null : (string) $id;
@@ -223,12 +223,12 @@ class RecordingLoginBonusProgressSeeder extends RecordingScenarioSeeder
     /** VIP ポイントを、VIP ボーナスのある最大レベルの必要ポイントにする（再受け取り用） */
     private function raiseVipPoint(int $playerId): void
     {
-        $levels = DB::connection('mst')->table('mst_vip_login_bonus')->pluck('vip_level')->all();
-        $requiredPoint = DB::connection('mst')->table('mst_vip_level')
+        $levels = DB::connection('master')->table('mst_vip_login_bonus')->pluck('vip_level')->all();
+        $requiredPoint = DB::connection('master')->table('mst_vip_level')
             ->whereIn('level', $levels === [] ? [0] : $levels)
             ->orderByDesc('level')->value('required_point');
 
-        DB::connection('sys')->table('sys_player')->where('id', $playerId)
+        DB::connection('system')->table('sys_player')->where('id', $playerId)
             ->update(['vip_point' => (int) $requiredPoint]);
     }
 
@@ -240,7 +240,7 @@ class RecordingLoginBonusProgressSeeder extends RecordingScenarioSeeder
     private function setDailyBonusActive(bool $isActive): void
     {
         _BaseMst::allowWrites(function () use ($isActive): void {
-            DB::connection('mst')->table('mst_login_bonus')
+            DB::connection('master')->table('mst_login_bonus')
                 ->where('id', self::DAILY_LOGIN_BONUS_ID)
                 ->update(['is_active' => $isActive, 'updated_at' => ClockUtility::nowToString()]);
         });
@@ -253,7 +253,7 @@ class RecordingLoginBonusProgressSeeder extends RecordingScenarioSeeder
         }
 
         _BaseMst::allowWrites(function () use ($vipBonusId, $isActive): void {
-            DB::connection('mst')->table('mst_vip_login_bonus')
+            DB::connection('master')->table('mst_vip_login_bonus')
                 ->where('id', $vipBonusId)
                 ->update(['is_active' => $isActive, 'updated_at' => ClockUtility::nowToString()]);
         });

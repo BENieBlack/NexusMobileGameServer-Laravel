@@ -31,11 +31,11 @@ class MasterRollbackServiceTest extends MasterVersionedTestCase
         $this->assertFalse($result['deploy']['restored']);
         $this->assertSame($a['mst_database'], $result['deploy']['mst_database']);
         $this->assertSame((int) $b['sys_deploy_id'], $result['deploy']['previous_sys_deploy_id']);
-        $row = DB::connection('sys')->table('sys_deploy')->where('id', $result['deploy']['sys_deploy_id'])->first();
+        $row = DB::connection('system')->table('sys_deploy')->where('id', $result['deploy']['sys_deploy_id'])->first();
         $this->assertSame((int) $a['sys_deploy_master_id'], (int) $row->sys_deploy_master_id);
         $this->assertSame(1, (int) $row->is_active);
-        $this->assertSame(3, DB::connection('sys')->table('sys_deploy')->count());
-        $this->assertSame(2, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(3, DB::connection('system')->table('sys_deploy')->count());
+        $this->assertSame(2, DB::connection('system')->table('sys_deploy_master')->count());
         $this->assertCount(2, $this->databaseList());
 
         $run = $this->lastRun();
@@ -67,7 +67,7 @@ class MasterRollbackServiceTest extends MasterVersionedTestCase
 
         $this->assertSame([['sys_deploy_id' => (int) $b['sys_deploy_id'], 'deploy_key' => 2026112202, 'start_at' => '2026-11-23 13:00:00']], $error->errorList);
         $this->assertSame('failed', $this->lastRun()->status);
-        $this->assertSame(2, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(2, DB::connection('system')->table('sys_deploy')->count());
     }
 
     #[Test]
@@ -90,7 +90,7 @@ class MasterRollbackServiceTest extends MasterVersionedTestCase
 
         $this->assertSame('success', $second['status']);
         $this->assertNotSame($first['deploy']['sys_deploy_id'], $second['deploy']['sys_deploy_id'], '行が 1 つ増えるだけ（二重登録の防止の対象にしない）');
-        $this->assertSame(4, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(4, DB::connection('system')->table('sys_deploy')->count());
     }
 
     #[Test]
@@ -98,13 +98,13 @@ class MasterRollbackServiceTest extends MasterVersionedTestCase
     {
         $a = $this->buildVersion(2026112201, 'a', '2026-11-23 10:00:00');
         $this->buildVersion(2026112202, 'b', '2026-11-23 11:00:00');
-        $insert = fn (string $startAt) => DB::connection('sys')->table('sys_deploy')->insertGetId([
+        $insert = fn (string $startAt) => DB::connection('system')->table('sys_deploy')->insertGetId([
             'deploy_key' => 2026112201, 'start_at' => $startAt, 'sys_deploy_master_id' => $a['sys_deploy_master_id'], 'sys_deploy_asset_id' => 1, 'is_active' => 1,
         ]);
         $edge = $insert('2026-11-23 12:01:00');
         $this->assertSame('success', $this->service()->run((int) $a['sys_deploy_master_id'])['status']);
 
-        DB::connection('sys')->table('sys_deploy')->where('id', $edge)->delete();
+        DB::connection('system')->table('sys_deploy')->where('id', $edge)->delete();
         $insert('2026-11-23 12:01:01');
         $this->expectError(MasterDeployRunException::ROLLBACK_BLOCKED_BY_SCHEDULED, (int) $a['sys_deploy_master_id']);
     }
@@ -121,14 +121,14 @@ class MasterRollbackServiceTest extends MasterVersionedTestCase
         $a = $this->buildVersion(2026112201, 'a', '2026-11-23 10:00:00');
         $this->buildVersion(2026112202, 'b', '2026-11-23 11:00:00');
         $this->dropDatabase($a['mst_database']);
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:30:00']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:30:00']);
 
         $result = $this->service()->run((int) $a['sys_deploy_master_id']);
 
         $this->assertTrue($result['deploy']['restored']);
         $this->assertTrue($this->databaseExists($result['deploy']['mst_database']));
-        $this->assertSame(2, DB::connection('mst')->table($result['deploy']['mst_database'].'.mst_item')->count());
-        $master = DB::connection('sys')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->first();
+        $this->assertSame(2, DB::connection('master')->table($result['deploy']['mst_database'].'.mst_item')->count());
+        $master = DB::connection('system')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->first();
         $this->assertNull($master->mst_dropped_at);
         $this->assertSame($result['deploy']['mst_database'], $master->mst_database);
         $run = $this->lastRun();
@@ -147,7 +147,7 @@ class MasterRollbackServiceTest extends MasterVersionedTestCase
 
         $this->expectError(MasterDeployRunException::ROLLBACK_TARGET_UNAVAILABLE, (int) $a['sys_deploy_master_id']);
 
-        $this->assertSame(2, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(2, DB::connection('system')->table('sys_deploy')->count());
     }
 
     #[Test]
@@ -156,11 +156,11 @@ class MasterRollbackServiceTest extends MasterVersionedTestCase
         $a = $this->buildVersion(2026112201, 'a', '2026-11-23 10:00:00');
         $this->buildVersion(2026112202, 'b', '2026-11-23 11:00:00');
         // 基底 DB のスキーマが変わった（古い版の DB・成果物は古いスキーマ版のまま）
-        DB::connection('mst')->statement('ALTER TABLE mst_empty ADD COLUMN note VARCHAR(10) NULL');
+        DB::connection('master')->statement('ALTER TABLE mst_empty ADD COLUMN note VARCHAR(10) NULL');
 
         $this->expectError(MasterDeployRunException::SCHEMA_MISMATCH, (int) $a['sys_deploy_master_id']);
 
-        $this->assertSame(2, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(2, DB::connection('system')->table('sys_deploy')->count());
     }
 
     #[Test]
@@ -169,12 +169,12 @@ class MasterRollbackServiceTest extends MasterVersionedTestCase
         $a = $this->buildVersion(2026112201, 'a', '2026-11-23 10:00:00');
         $this->buildVersion(2026112202, 'b', '2026-11-23 11:00:00');
         $this->dropDatabase($a['mst_database']);
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:30:00']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:30:00']);
 
         // COMMIT の前にロールバックしてから例外（COMMIT の成否が不明。読み直すと行が無い）
         $error = $this->expectError(MasterDeployRunException::REGISTER_FAILED, (int) $a['sys_deploy_master_id'], $this->flakyService('before'));
 
-        $this->assertSame(2, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(2, DB::connection('system')->table('sys_deploy')->count());
         $this->assertTrue($this->databaseExists($a['mst_database']), 'COMMIT の成否が不明のときは DROP しない（孤児掃除に回す）');
         $run = $this->lastRun();
         $this->assertSame('failed', $run->status);
@@ -204,7 +204,7 @@ class MasterRollbackServiceTest extends MasterVersionedTestCase
         $this->expectError(MasterDeployRunException::DEPLOY_LOCKED, (int) $a['sys_deploy_master_id']);
 
         $this->assertSame($runs, DB::connection('tool')->table('tol_master_deploy_run')->count());
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy')->count());
     }
 
     #[Test]
@@ -224,7 +224,7 @@ class MasterRollbackServiceTest extends MasterVersionedTestCase
         $this->assertSame('2026-11-23 12:00:01', $result['deploy']['start_at']);
         $this->assertNull($result['run_id']);
         $this->assertSame($runs, DB::connection('tool')->table('tol_master_deploy_run')->count());
-        $this->assertSame(2, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(2, DB::connection('system')->table('sys_deploy')->count());
         $this->assertFalse($this->databaseExists($a['mst_database']));
     }
 

@@ -1,7 +1,7 @@
 # PITR実装完了サマリー
 
 > **⚠️ 過去の設計資料です（2026-11-03 注記）**
-> 現在のコードと食い違う箇所があります: TrxDB と LogDB の 1:1 対応は廃止され、`log_*` は `trxN` に同居する。
+> 現在のコードと食い違う箇所があります: TrxDB と LogDB の 1:1 対応は廃止され、`log_*` は `shardN` に同居する。
 > 現行の仕組みは [CLAUDE.md](../CLAUDE.md) と `.claude/`（[database.md](../.claude/database.md)・[architecture.md](../.claude/architecture.md)）を参照してください。
 
 
@@ -27,7 +27,7 @@ TrxDB故障時のポイントインタイムリカバリー（PITR）システ�
 - **完全整合性保証**: TrxDB書き込み成功 ⇔ LogDBログ記録成功
 
 #### ✅ LogDBシャーディング対応
-- **ShardMapper**: TrxDB:LogDB = 1:1マッピング（trx1→log1, trx2→log2）
+- **ShardMapper**: TrxDB:LogDB = 1:1マッピング（shard1→log1, shard2→log2）
 - **動的接続管理**: config/database.phpで使用するシャードを制御可能
 
 ### 2. データベース構造
@@ -37,7 +37,7 @@ TrxDB故障時のポイントインタイムリカバリー（PITR）システ�
 - id (UUID): ログID
 - unique_request_id: リクエスト一意ID
 - sys_player_id: プレイヤーID
-- shard_connection: シャード接続名（trx1, trx2）
+- shard_connection: シャード接続名（shard1, shard2）
 - table_name: 対象テーブル名
 - operation: INSERT/UPDATE/DELETE
 - before_data (JSON): 変更前データ
@@ -93,7 +93,7 @@ packages/nexus-pitr/
 #### api/config/database.php
 ```php
 'pitr' => [
-    'active_trx_connections' => explode(',', env('PITR_ACTIVE_TRX_CONNECTIONS', 'trx')),
+    'active_shard_connections' => explode(',', env('PITR_ACTIVE_TRX_CONNECTIONS', 'shard1')),
     'batch_size' => env('PITR_BATCH_SIZE', 1000),
     'enable_compression' => env('PITR_ENABLE_COMPRESSION', false),
 ],
@@ -102,7 +102,7 @@ packages/nexus-pitr/
 #### .env設定例
 ```bash
 # PITR設定（本番環境でシャーディング有効化時）
-PITR_ACTIVE_TRX_CONNECTIONS=trx1,trx2
+PITR_ACTIVE_TRX_CONNECTIONS=shard1,shard2
 PITR_BATCH_SIZE=1000
 PITR_ENABLE_COMPRESSION=false
 ```
@@ -111,12 +111,12 @@ PITR_ENABLE_COMPRESSION=false
 
 ### Before（既存実装）
 ```
-1. DB::connection('sys')->beginTransaction()
-2. DB::connection('trx')->beginTransaction()
+1. DB::connection('system')->beginTransaction()
+2. DB::connection('shard1')->beginTransaction()
 3. ビジネスロジック実行
 4. QueryManager::flush() → TrxDB書き込み
-5. DB::connection('sys')->commit()
-6. DB::connection('trx')->commit()
+5. DB::connection('system')->commit()
+6. DB::connection('shard1')->commit()
 7. QueryManager::execAllLogs() → LogDB書き込み（別トランザクション）
 
 ⚠️ 問題: TrxDBコミット後、LogDB書き込み失敗 → ログ欠損 → PITR不可能
@@ -124,13 +124,13 @@ PITR_ENABLE_COMPRESSION=false
 
 ### After（PITR実装後）
 ```
-1. DB::connection('sys')->beginTransaction()
-2. DB::connection('trx')->beginTransaction()
+1. DB::connection('system')->beginTransaction()
+2. DB::connection('shard1')->beginTransaction()
 3. DB::connection('log')->beginTransaction()  ← ✅ 同時開始
 4. ビジネスロジック実行
 5. QueryManager::flush() → TrxDB + LogDB PITR書き込み
-6. DB::connection('sys')->commit()
-7. DB::connection('trx')->commit()
+6. DB::connection('system')->commit()
+7. DB::connection('shard1')->commit()
 8. DB::connection('log')->commit()  ← ✅ 同時コミット
 9. QueryManager::execAllLogs() → 通常ログ（log_access等、別トランザクション）
 
@@ -172,7 +172,7 @@ PITR_ENABLE_COMPRESSION=false
 ### 1. 復旧コマンド
 ```bash
 php artisan pitr:recover \
-  --shard=trx1 \
+  --shard=shard1 \
   --snapshot-time="2026-08-09 12:00:00" \
   --target-time="2026-08-09 14:30:00" \
   --player-id=12345 \
@@ -182,7 +182,7 @@ php artisan pitr:recover \
 ### 2. 整合性検証コマンド
 ```bash
 php artisan pitr:verify \
-  --shard=trx1 \
+  --shard=shard1 \
   --sample-rate=0.1
 ```
 
@@ -223,7 +223,7 @@ php artisan pitr:verify \
 
 2. .env設定
    ```bash
-   PITR_ACTIVE_TRX_CONNECTIONS=trx
+   PITR_ACTIVE_TRX_CONNECTIONS=shard1
    PITR_BATCH_SIZE=1000
    ```
 

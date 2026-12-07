@@ -16,8 +16,8 @@ use Nexus\Core\Utilities\ClockUtility;
  * 期限切れメールを自動削除するバッチコマンド
  *
  * trx_mailbox はプレイヤーごとにシャードへ分かれているため、
- * TrxMailbox の既定接続（trx1）だけを見ると他シャードのメールが消えない。
- * config('database.pitr.active_trx_connections') の全シャードを走査する。
+ * TrxMailbox の既定接続（shard1）だけを見ると他シャードのメールが消えない。
+ * config('database.pitr.active_shard_connections') の全シャードを走査する。
  *
  * 候補の一覧はロックなしで読むが、削除は行ごとのトランザクションで
  * FOR UPDATE して読み直し、保護・削除済み・期限を再判定してから書く
@@ -262,7 +262,7 @@ class DeleteExpiredCommand extends Command
     private function trxConnections(): array
     {
         /** @var list<string> $connections */
-        $connections = config('database.pitr.active_trx_connections', ['trx1']);
+        $connections = config('database.pitr.active_shard_connections', ['shard1']);
 
         return $connections;
     }

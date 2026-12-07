@@ -102,7 +102,7 @@ class EquipmentLevelCalculationTest extends TestCase
 
     private function makeLevelMaster(): void
     {
-        DB::connection('mst')->table('mst_equipment_level')->insert([
+        DB::connection('master')->table('mst_equipment_level')->insert([
             ['id' => MstEquipmentLevel::makeId(self::RARITY, 1), 'rarity' => self::RARITY, 'level' => 1, 'required_exp' => 0],
             ['id' => MstEquipmentLevel::makeId(self::RARITY, 2), 'rarity' => self::RARITY, 'level' => 2, 'required_exp' => 100],
             ['id' => MstEquipmentLevel::makeId(self::RARITY, 3), 'rarity' => self::RARITY, 'level' => 3, 'required_exp' => 300],
@@ -113,7 +113,7 @@ class EquipmentLevelCalculationTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_equipment_level')->where('rarity', self::RARITY)->delete();
+        DB::connection('master')->table('mst_equipment_level')->where('rarity', self::RARITY)->delete();
         $this->refreshMstCache();
     }
 }

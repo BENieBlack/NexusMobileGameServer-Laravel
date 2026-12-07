@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
- * マスターデプロイの排他（MySQL の名前付きロック。sys 接続）。api 側の `mst:migrate-versions` が使う
+ * マスターデプロイの排他（MySQL の名前付きロック。system 接続）。api 側の `mst:migrate-versions` が使う
  *
  * 設計: docs/design/master-distribution/api.md 10 節（api 側のコマンド）・11.1、db.md 4.8
  *
@@ -24,7 +24,7 @@ class MasterDeployLock
 
     public function name(): string
     {
-        $name = 'nexus_master_deploy:'.DB::connection('sys')->getDatabaseName();
+        $name = 'nexus_master_deploy:'.DB::connection('system')->getDatabaseName();
         if (strlen($name) > self::NAME_MAX_LENGTH) {
             $name = 'nexus_master_deploy:'.md5($name);
         }
@@ -37,7 +37,7 @@ class MasterDeployLock
      */
     public function acquire(): bool
     {
-        $row = DB::connection('sys')->selectOne('SELECT GET_LOCK(?, 0) AS acquired', [$this->name()]);
+        $row = DB::connection('system')->selectOne('SELECT GET_LOCK(?, 0) AS acquired', [$this->name()]);
         if ($row === null || $row->acquired === null) {
             throw new RuntimeException('GET_LOCK がエラーを返しました');
         }
@@ -47,7 +47,7 @@ class MasterDeployLock
 
     public function release(): void
     {
-        $row = DB::connection('sys')->selectOne('SELECT RELEASE_LOCK(?) AS released', [$this->name()]);
+        $row = DB::connection('system')->selectOne('SELECT RELEASE_LOCK(?) AS released', [$this->name()]);
         // 1 以外（0: 他の接続が持っている、NULL: 存在しない）は異常なので残す
         if ($row === null || (int) $row->released !== 1) {
             Log::warning('マスターデプロイのロックを解放できませんでした', ['released' => $row?->released, 'name' => $this->name()]);

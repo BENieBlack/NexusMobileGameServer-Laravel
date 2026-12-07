@@ -35,7 +35,7 @@ abstract class _BaseMst extends _BaseModel implements _BaseMstInterface
      *
      * @var string
      */
-    protected $connection = 'mst';
+    protected $connection = 'master';
 
     /**
      * Unit of Workパターンを使用しない（読み取り専用）

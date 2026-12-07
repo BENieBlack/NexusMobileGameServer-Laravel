@@ -69,7 +69,7 @@ class VipLoginBonusSeederTest extends TestCase
         $this->seed(MstVipLoginBonusSeeder::class);
 
         // 期待: VIP 0〜10 の 11 件、期間なし・有効・7 日ループ
-        $bonuses = DB::connection('mst')->table('mst_vip_login_bonus')->orderBy('vip_level')->get();
+        $bonuses = DB::connection('master')->table('mst_vip_login_bonus')->orderBy('vip_level')->get();
         $this->assertSame(range(0, 10), $bonuses->pluck('vip_level')->map(fn ($v): int => (int) $v)->all());
         foreach ($bonuses as $bonus) {
             $this->assertSame(7, (int) $bonus->loop_days);
@@ -80,12 +80,12 @@ class VipLoginBonusSeederTest extends TestCase
 
         // 期待: 各 VIP に 1〜7 日目の報酬があり、配布量は content_quantity、amount は倍率 1
         foreach ($bonuses as $bonus) {
-            $days = DB::connection('mst')->table('mst_vip_login_bonus_content')
+            $days = DB::connection('master')->table('mst_vip_login_bonus_content')
                 ->where('mst_vip_login_bonus_id', $bonus->id)->distinct()->pluck('day')->map(fn ($d): int => (int) $d)->sort()->values()->all();
             $this->assertSame(range(1, 7), $days);
         }
-        $this->assertSame(0, DB::connection('mst')->table('mst_vip_login_bonus_content')->where('amount', '!=', 1)->count());
-        $this->assertSame(0, DB::connection('mst')->table('mst_vip_login_bonus_content')->where('content_quantity', '<', 1)->count());
+        $this->assertSame(0, DB::connection('master')->table('mst_vip_login_bonus_content')->where('amount', '!=', 1)->count());
+        $this->assertSame(0, DB::connection('master')->table('mst_vip_login_bonus_content')->where('content_quantity', '<', 1)->count());
     }
 
     #[Test]
@@ -94,7 +94,7 @@ class VipLoginBonusSeederTest extends TestCase
         $this->seed(MstItemSeeder::class);
         $this->seed(MstVipLoginBonusSeeder::class);
 
-        $rows = DB::connection('mst')->table('mst_vip_login_bonus_content')->get();
+        $rows = DB::connection('master')->table('mst_vip_login_bonus_content')->get();
         $this->assertNotEmpty($rows);
 
         foreach ($rows as $row) {
@@ -108,12 +108,12 @@ class VipLoginBonusSeederTest extends TestCase
             // 期待: wallet と item は mst_item に実在する ID（wallet は type=currency の行）。無償ダイヤも item なので mst_item.free_diamond の行を指す
             if ($row->content_type === 'wallet') {
                 $this->assertTrue(
-                    DB::connection('mst')->table('mst_item')->where('id', $row->content_mst_id)->where('type', 'currency')->exists(),
+                    DB::connection('master')->table('mst_item')->where('id', $row->content_mst_id)->where('type', 'currency')->exists(),
                     "wallet の {$row->content_mst_id} が mst_item に無い",
                 );
             } elseif ($row->content_type === 'item') {
                 $this->assertTrue(
-                    DB::connection('mst')->table('mst_item')->where('id', $row->content_mst_id)->exists(),
+                    DB::connection('master')->table('mst_item')->where('id', $row->content_mst_id)->exists(),
                     "item の {$row->content_mst_id} が mst_item に無い",
                 );
             } else {
@@ -128,35 +128,35 @@ class VipLoginBonusSeederTest extends TestCase
     {
         $this->seed(MstVipLoginBonusSeeder::class);
 
-        $rows = DB::connection('mst')->table('mst_vip_login_bonus_content')->where('content_mst_id', 'free_diamond')->get();
+        $rows = DB::connection('master')->table('mst_vip_login_bonus_content')->where('content_mst_id', 'free_diamond')->get();
 
         $this->assertNotEmpty($rows);
         foreach ($rows as $row) {
             $this->assertSame('item', $row->content_type);
         }
         // 旧 diamond の種別・ID は残らない
-        $this->assertSame(0, DB::connection('mst')->table('mst_vip_login_bonus_content')->where('content_type', 'diamond')->count());
-        $this->assertSame(0, DB::connection('mst')->table('mst_vip_login_bonus_content')->where('content_mst_id', 'diamond')->count());
+        $this->assertSame(0, DB::connection('master')->table('mst_vip_login_bonus_content')->where('content_type', 'diamond')->count());
+        $this->assertSame(0, DB::connection('master')->table('mst_vip_login_bonus_content')->where('content_mst_id', 'diamond')->count());
     }
 
     #[Test]
     public function 冪等で2回流しても行数が変わらない(): void
     {
         $this->seed(MstVipLoginBonusSeeder::class);
-        $bonus = DB::connection('mst')->table('mst_vip_login_bonus')->count();
-        $content = DB::connection('mst')->table('mst_vip_login_bonus_content')->count();
+        $bonus = DB::connection('master')->table('mst_vip_login_bonus')->count();
+        $content = DB::connection('master')->table('mst_vip_login_bonus_content')->count();
 
         $this->seed(MstVipLoginBonusSeeder::class);
 
         $this->assertSame(11, $bonus);
-        $this->assertSame($bonus, DB::connection('mst')->table('mst_vip_login_bonus')->count());
-        $this->assertSame($content, DB::connection('mst')->table('mst_vip_login_bonus_content')->count());
+        $this->assertSame($bonus, DB::connection('master')->table('mst_vip_login_bonus')->count());
+        $this->assertSame($content, DB::connection('master')->table('mst_vip_login_bonus_content')->count());
     }
 
     #[Test]
     public function vi_p5のプレイヤーのloginでvipログインボーナスの1日目が配布される(): void
     {
-        // 前提: シードしたマスターと、VIP5（5000pt）で trx1 のプレイヤー
+        // 前提: シードしたマスターと、VIP5（5000pt）で shard1 のプレイヤー
         $this->seed(MstItemSeeder::class);
         $this->seed(MstVipLoginBonusSeeder::class);
         $this->createPlayer(vipPoint: 5000);
@@ -173,12 +173,12 @@ class VipLoginBonusSeederTest extends TestCase
         $this->assertSame(2500, $results[0]->getAmount());
     }
 
-    /** trx1 に割り当てた、指定の VIP ポイントのプレイヤーを作る */
+    /** shard1 に割り当てた、指定の VIP ポイントのプレイヤーを作る */
     private function createPlayer(int $vipPoint): void
     {
-        $shardingId = DB::connection('sys')->table('sys_sharding')->where('name', 'trx_sharding')->value('id');
+        $shardingId = DB::connection('system')->table('sys_sharding')->where('name', 'trx_sharding')->value('id');
         if (! $shardingId) {
-            $shardingId = DB::connection('sys')->table('sys_sharding')->insertGetId([
+            $shardingId = DB::connection('system')->table('sys_sharding')->insertGetId([
                 'name' => 'trx_sharding',
                 'target' => 'transaction',
                 'strategy' => 'hash',
@@ -190,10 +190,10 @@ class VipLoginBonusSeederTest extends TestCase
                 'updated_at' => now(),
             ]);
         }
-        $nodeId = DB::connection('sys')->table('sys_sharding_node')
+        $nodeId = DB::connection('system')->table('sys_sharding_node')
             ->where('sys_sharding_id', $shardingId)->where('node_no', 1)->value('id');
         if (! $nodeId) {
-            $nodeId = DB::connection('sys')->table('sys_sharding_node')->insertGetId([
+            $nodeId = DB::connection('system')->table('sys_sharding_node')->insertGetId([
                 'sys_sharding_id' => $shardingId,
                 'node_name' => 'node1',
                 'node_no' => 1,
@@ -208,7 +208,7 @@ class VipLoginBonusSeederTest extends TestCase
             ]);
         }
 
-        DB::connection('sys')->table('sys_player')->insert([
+        DB::connection('system')->table('sys_player')->insert([
             'id' => self::PLAYER_ID,
             'uuid' => 'vip-seeder-uuid-'.self::PLAYER_ID,
             'my_id' => 'VIPSEED',
@@ -217,7 +217,7 @@ class VipLoginBonusSeederTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        DB::connection('sys')->table('sys_sharding_node_player')->insert([
+        DB::connection('system')->table('sys_sharding_node_player')->insert([
             'sys_player_id' => self::PLAYER_ID,
             'sys_sharding_node_id' => $nodeId,
             'assigned_at' => now(),
@@ -228,12 +228,12 @@ class VipLoginBonusSeederTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('trx1')->table('trx_vip_login_bonus')->where('sys_player_id', self::PLAYER_ID)->delete();
-        DB::connection('trx1')->table('trx_wallet')->where('sys_player_id', self::PLAYER_ID)->delete();
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_vip_login_bonus')->delete();
-        DB::connection('mst')->table('mst_item')->delete();
-        DB::connection('sys')->table('sys_sharding_node_player')->where('sys_player_id', self::PLAYER_ID)->delete();
-        DB::connection('sys')->table('sys_player')->where('id', self::PLAYER_ID)->delete();
+        DB::connection('shard1')->table('trx_vip_login_bonus')->where('sys_player_id', self::PLAYER_ID)->delete();
+        DB::connection('shard1')->table('trx_wallet')->where('sys_player_id', self::PLAYER_ID)->delete();
+        DB::connection('master')->table('mst_vip_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus')->delete();
+        DB::connection('master')->table('mst_item')->delete();
+        DB::connection('system')->table('sys_sharding_node_player')->where('sys_player_id', self::PLAYER_ID)->delete();
+        DB::connection('system')->table('sys_player')->where('id', self::PLAYER_ID)->delete();
     }
 }

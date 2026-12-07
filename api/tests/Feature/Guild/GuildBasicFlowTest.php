@@ -68,13 +68,13 @@ class GuildBasicFlowTest extends TestCase
         // DBに保存されていることを確認（テスト環境ではDB名が異なる）
         $this->assertDatabaseHas('sys_guild', [
             'name' => 'Test Guild',
-        ], 'sys');
+        ], 'system');
 
         // メンバーテーブルにマスターが追加されていることを確認
         $this->assertDatabaseHas('sys_guild_member', [
             'sys_player_id' => $player->id,
             'role' => 'master',
-        ], 'sys');
+        ], 'system');
     }
 
     /**
@@ -104,7 +104,7 @@ class GuildBasicFlowTest extends TestCase
 
         $this->assertDatabaseMissing('sys_guild', [
             'name' => 'Spoofed Guild',
-        ], 'sys');
+        ], 'system');
     }
 
     /**

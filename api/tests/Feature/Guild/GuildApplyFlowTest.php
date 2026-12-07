@@ -33,7 +33,7 @@ class GuildApplyFlowTest extends TestCase
         $this->assertDatabaseHas('sys_guild_apply', [
             'sys_guild_id' => $guildId,
             'sys_player_id' => $applicant->id,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -71,7 +71,7 @@ class GuildApplyFlowTest extends TestCase
         $this->assertDatabaseHas('sys_guild_member', [
             'sys_guild_id' => $guildId,
             'sys_player_id' => $applicant->id,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -101,7 +101,7 @@ class GuildApplyFlowTest extends TestCase
         $this->assertDatabaseMissing('sys_guild_member', [
             'sys_guild_id' => $guildIdB,
             'sys_player_id' => $applicant->id,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -129,7 +129,7 @@ class GuildApplyFlowTest extends TestCase
         $this->assertDatabaseMissing('sys_guild_member', [
             'sys_guild_id' => $guildId,
             'sys_player_id' => $applicant->id,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -156,7 +156,7 @@ class GuildApplyFlowTest extends TestCase
         $this->assertDatabaseMissing('sys_guild_member', [
             'sys_guild_id' => $guildId,
             'sys_player_id' => $applicant->id,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]

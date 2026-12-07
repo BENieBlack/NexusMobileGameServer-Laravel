@@ -162,7 +162,7 @@ home-player-info の動画（スタミナ最大値と回復間隔のマスター
 | `multi_quantity` | 未読・`content_quantity` が 1 以外（reward / important） | 出る | gold（10 × 3 = 30）・stamina（5 × 2 = 10） |
 
 - 冪等のマーカー: `trx_mailbox.id` は AUTO_INCREMENT なので、`(sys_player_id, mst_mailbox_id)` で `updateOrInsert` する。目印は `mst_mailbox_id` の接頭辞 `rec_mail_`
-- mst は `mst` 接続の既定 DB に書く。artisan（シーダー）の `mst` 接続は基底 DB（`{APP_NAME}-{env}-master`）を指す。API はリクエストごとに、いまの版の mst DB へ接続を切り替えて読む（`CurrentMasterVersion`）。
+- mst は `master` 接続の既定 DB に書く。artisan（シーダー）の `master` 接続は基底 DB（`{APP_NAME}-{env}-master`）を指す。API はリクエストごとに、いまの版の mst DB へ接続を切り替えて読む（`CurrentMasterVersion`）。
   - **基底 DB に入れた行は、build した版の DB には入らない**。tool の `MasterVersionDatabase::createFromBase` が基底から複製するのは表定義だけで、行は `loadFolded` が build の折り畳み結果（シートの採用行）から入れる。
   - したがって API から見えるのは、**いまの版が基底 DB のときだけ**（いまの開発 DB は、最新の版が基底 DB を指す）。いまの版が別の DB（build した録画用の版など）のときは、その版の mst DB へ別途入れる必要がある（このシーダーはやらない）。
 - カテゴリは system・reward・friend、優先度は normal・important・urgent の 3 種。送信者は system。`custom_params` を使うテンプレートは入れない

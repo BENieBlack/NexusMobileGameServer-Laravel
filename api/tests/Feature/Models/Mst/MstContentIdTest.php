@@ -85,7 +85,7 @@ class MstContentIdTest extends TestCase
         $id = $this->insertRow($table, $parentColumn, 'item', 'item_a');
         $this->insertRow($table, $parentColumn, 'item', 'item_b');
 
-        $this->assertSame(2, DB::connection('mst')->table($table)->where($parentColumn, self::PARENT)->count());
+        $this->assertSame(2, DB::connection('master')->table($table)->where($parentColumn, self::PARENT)->count());
         $found = $model::query()->find($id);
         $this->assertNotNull($found);
         $this->assertSame($id, $found->getAttribute('id'));
@@ -123,7 +123,7 @@ class MstContentIdTest extends TestCase
         $this->insertRow($table, $parentColumn, 'item', 'item_a');
         $this->insertRow($table, $parentColumn, 'unit', 'item_a');
 
-        $this->assertSame(2, DB::connection('mst')->table($table)->where($parentColumn, self::PARENT)->count());
+        $this->assertSame(2, DB::connection('master')->table($table)->where($parentColumn, self::PARENT)->count());
     }
 
     #[Test]
@@ -133,8 +133,8 @@ class MstContentIdTest extends TestCase
         $this->insertRewardTrackRow($id, 'line_free');
         $this->insertRewardTrackRow(implode(':', [self::PARENT, 'line_paid', 'gold', 'gold']), 'line_paid');
 
-        $this->assertSame(2, DB::connection('mst')->table(self::REWARD_TRACK_TABLE)->where('mst_reward_track_milestone_id', self::PARENT)->count());
-        $this->assertSame('line_free', DB::connection('mst')->table(self::REWARD_TRACK_TABLE)->where('id', $id)->value('mst_reward_track_line_id'));
+        $this->assertSame(2, DB::connection('master')->table(self::REWARD_TRACK_TABLE)->where('mst_reward_track_milestone_id', self::PARENT)->count());
+        $this->assertSame('line_free', DB::connection('master')->table(self::REWARD_TRACK_TABLE)->where('id', $id)->value('mst_reward_track_line_id'));
     }
 
     #[Test]
@@ -154,7 +154,7 @@ class MstContentIdTest extends TestCase
     #[Test]
     public function 報酬トラックの4列の索引は置かない(): void
     {
-        $indexes = DB::connection('mst')->select(
+        $indexes = DB::connection('master')->select(
             'SELECT DISTINCT INDEX_NAME AS name FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
             [self::REWARD_TRACK_TABLE]
         );
@@ -168,7 +168,7 @@ class MstContentIdTest extends TestCase
     public function idは255文字ちょうどなら入り256文字は拒否される(): void
     {
         $this->insertRewardTrackRow(str_repeat('a', 255), 'line_free');
-        $this->assertSame(1, DB::connection('mst')->table(self::REWARD_TRACK_TABLE)->where('id', str_repeat('a', 255))->count());
+        $this->assertSame(1, DB::connection('master')->table(self::REWARD_TRACK_TABLE)->where('id', str_repeat('a', 255))->count());
 
         $this->expectException(QueryException::class);
         $this->insertRewardTrackRow(str_repeat('b', 256), 'line_paid');
@@ -177,7 +177,7 @@ class MstContentIdTest extends TestCase
     private function insertRow(string $table, string $parentColumn, string $contentType, string $contentMstId, ?string $id = null): string
     {
         $id ??= self::PARENT.':'.$contentType.':'.$contentMstId;
-        DB::connection('mst')->table($table)->insert([
+        DB::connection('master')->table($table)->insert([
             'id' => $id,
             $parentColumn => self::PARENT,
             'content_type' => $contentType,
@@ -189,7 +189,7 @@ class MstContentIdTest extends TestCase
 
     private function insertRewardTrackRow(string $id, string $lineId): void
     {
-        DB::connection('mst')->table(self::REWARD_TRACK_TABLE)->insert([
+        DB::connection('master')->table(self::REWARD_TRACK_TABLE)->insert([
             'id' => $id,
             'mst_reward_track_milestone_id' => self::PARENT,
             'mst_reward_track_line_id' => $lineId,
@@ -201,9 +201,9 @@ class MstContentIdTest extends TestCase
     private function cleanUp(): void
     {
         foreach (self::contentModels() as [$table, $parentColumn]) {
-            DB::connection('mst')->table($table)->where($parentColumn, self::PARENT)->delete();
+            DB::connection('master')->table($table)->where($parentColumn, self::PARENT)->delete();
         }
-        DB::connection('mst')->table(self::REWARD_TRACK_TABLE)->where('mst_reward_track_milestone_id', self::PARENT)->delete();
+        DB::connection('master')->table(self::REWARD_TRACK_TABLE)->where('mst_reward_track_milestone_id', self::PARENT)->delete();
         $this->refreshMstCache();
     }
 }

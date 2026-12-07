@@ -14,7 +14,7 @@ use Tests\TestCase;
 /**
  * sys_information を実際に読めないとき（実 DB の例外）の login。設計: docs/design/information/api.md 2.3 節・sequence.md 1 節
  *
- * 読み取りの失敗の直後に、同じ sys 接続で executeWithTransaction がトランザクションを開始・コミットできること
+ * 読み取りの失敗の直後に、同じ system 接続で executeWithTransaction がトランザクションを開始・コミットできること
  * （N12 の未確認）を確かめるため、テスト全体をトランザクションで包まない（包むと、login のトランザクションは
  * 外側のトランザクションの入れ子になり、失敗後の beginTransaction を試せない）。
  * テーブルを消す DDL は暗黙コミットで他のテストを壊しうるので、存在しないテーブルを読む Repository に差し替えて、
@@ -48,8 +48,8 @@ class InformationLoginFailureTest extends TestCase
     #[Test]
     public function テーブルを読めないとき_loginは成功し_その後のトランザクションも通る(): void
     {
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->update(['last_login_at' => null]);
-        $this->assertSame(0, DB::connection('sys')->transactionLevel());
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->update(['last_login_at' => null]);
+        $this->assertSame(0, DB::connection('system')->transactionLevel());
         $errors = [];
         $this->app['events']->listen(MessageLogged::class, function (MessageLogged $event) use (&$errors): void {
             if ($event->level === 'error' && str_contains($event->message, 'お知らせの取得に失敗')) {
@@ -62,13 +62,13 @@ class InformationLoginFailureTest extends TestCase
         $response->assertOk();
         $this->assertSame([], $response->json('information_list'));
         $this->assertArrayHasKey('login_bonus_list', $response->json());
-        // 失敗の直後に、同じ sys 接続でトランザクションが開始・コミットされ、last_login_at が書かれた
+        // 失敗の直後に、同じ system 接続でトランザクションが開始・コミットされ、last_login_at が書かれた
         $this->assertSame(
             self::NOW,
-            (string) DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->value('last_login_at'),
+            (string) DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->value('last_login_at'),
         );
         // トランザクションの深さが 0 に戻っている
-        $this->assertSame(0, DB::connection('sys')->transactionLevel());
+        $this->assertSame(0, DB::connection('system')->transactionLevel());
         // MySQL の実際の例外（テーブルが無い）が握りつぶされた
         $this->assertCount(1, $errors);
         $this->assertStringContainsString('sys_information_missing_for_test', $errors[0]);
@@ -80,7 +80,7 @@ class InformationLoginFailureTest extends TestCase
     {
         $this->withHeaders($this->authHeaders($this->token))->postJson('/api/information/list')->assertStatus(500);
 
-        $this->assertSame(0, DB::connection('sys')->transactionLevel());
+        $this->assertSame(0, DB::connection('system')->transactionLevel());
     }
 }
 

@@ -16,7 +16,7 @@ Nexus の全体設計「マスター配信」の決定（D1〜D10。Nexus の AD
 | 流れ（build 環境: develop・LD・QA） | シート（`mst_` 始まりのタブの全行）→ 検証 → T（畳みの上限。環境ごとに明示）以下を畳む → 作業用 DB に入れて型を確定 → 成果物（行データ・スキーマ・配信 SQLite・マニフェスト）を作る → 版の DB を作る → ストレージに `{deploy_key}_{hash}` で置く → **sys に 1 トランザクションで登録**（`start_at` つき） |
 | 流れ（import 環境: review・production・staging） | 上流の成果物を pull → 検証 → 版の DB を作る → 不変性の検査（production） → 自環境のストレージに置く → sys に登録（`start_at` を指定）。**シートは持たず、畳まない** |
 | 版の DB 名 | `{APP_NAME}-{env}-master-{deploy_key}-{HASH}`（**決定**。env は `APP_ENV`。4.2。HASH は固定長の先頭 16 文字。**決定**。人の決定。2026-11-23） |
-| 切り替え | API は**リクエストの始め**に `start_at <= 現在` の最新の版を決め、`mst` 接続の database を差し替える（8.1。**仮置き**。R22）。「最新はどれか」は**一覧をキャッシュし、リクエスト時刻で毎回選ぶ**ので、`start_at` をまたいでも古い版は返らない（8.3） |
+| 切り替え | API は**リクエストの始め**に `start_at <= 現在` の最新の版を決め、`master` 接続の database を差し替える（8.1。**仮置き**。R22）。「最新はどれか」は**一覧をキャッシュし、リクエスト時刻で毎回選ぶ**ので、`start_at` をまたいでも古い版は返らない（8.3） |
 | キャッシュ | キーに版の DB 名を含める（`mst:{DB名}:{表}:all`）。版の DB は作成後に書き換えないので、**mst のキャッシュの破棄は不要**（8.4） |
 | 巻き戻し | 戻したい版を指す**新しい `sys_deploy` 行**を、直前の最新行より後の `start_at`（`max(現在, 直前の最新行の start_at) + 1 秒`）で入れる（3.6。**仮置き**。決定は「`sys_deploy` の切り替え」）。**予約済みの未来の行があるときは拒否**し、先に予約の取り消しを要求する。DB・成果物は作り直さない |
 | 失敗時 | 登録は sys の 1 トランザクションだけなので、**2 つの DB にまたがる整合の問題は無い**。途中で失敗しても、版の DB が孤児として残るだけで配信には影響しない（4.7） |
@@ -34,7 +34,7 @@ Nexus の全体設計「マスター配信」の決定（D1〜D10。Nexus の AD
 | C2 | `sys_deploy_master` の列追加 | `mst_database`・`artifact_dir`・`schema_fingerprint`・`source_kind`・`mst_dropped_at`（3.1） | **仮置き**（ADR は「DB 名を引く列」が要ると決定。形は仮置き） |
 | C3 | 「最新」の選び方 | `start_at` が最も新しい行 → `deploy_key` → `id`（3.3） | **決定**（`is_active` も**見る**。R39 の決定。位置づけは緊急停止専用。3.3・3.6） |
 | C4 | 版ごとの mst DB の作成・命名・保持・掃除 | 4 節 | 命名は**決定**（HASH は先頭 16 文字。決定）。他は**仮置き** |
-| C5 | ゲーム API の動的な mst 接続・キャッシュキー・JOIN の置き換え | 8 節 | 方式は**仮置き**（R22） |
+| C5 | ゲーム API の動的な master 接続・キャッシュキー・JOIN の置き換え | 8 節 | 方式は**仮置き**（R22） |
 | C6 | 成果物（artifact）とストレージの抽象化 | 6.5 | `{deploy_key}_{hash}`・抽象化・ローカルの置き場は**決定**。中身・hash は**仮置き** |
 | C7 | build と import | 6.6・6.7 | 流れは**決定**（ADR 0007）。細部は**仮置き** |
 | C8 | 登録（1 sys トランザクション）・`start_at`・巻き戻し | 3.6 | 巻き戻しの形・`start_at` の規則は**仮置き** |
@@ -121,7 +121,7 @@ LIMIT 1;
 - 録画用の行（`deploy_key` = `7777777777`）は、**build で作られる**ので他の固定キーの行と同じ形（`deployed_by` = `master_build`。`description` に `[REC]` は付かない）。旧設計のシーダーの行（`deployed_by` = `recording`・`[REC]` で始まる）は廃止。リセットの引き方は 11.2（**決定**。人。2026-12-03。R19）。録画用の行に印は付けず、`deploy_key = 7777777777` で見分ける（決定。同）。
 
 ### 3.6 登録（C8）
-**登録は `sys` 接続の 1 トランザクション**（`DB::connection('sys')->transaction`）。中身は、`sys_deploy_master`（再利用でなければ）・`sys_deploy_master_table`・`sys_deploy_asset`（ダミー）・`sys_deploy` の INSERT（と、復元のときの `sys_deploy_master` の更新）だけ。**例外**（**仮置き**）: import の I5 が参照版 A の DB を復元するときの、A の `sys_deploy_master` の `mst_database`・`mst_dropped_at` の更新は、**登録より前に、登録とは別のトランザクション**で行う（A は登録済みの版で、新しい登録とは独立。6.6 の手順 4・6.7 の I5）。**mst の DB への書き込みは登録の前に済んでいる**（版の DB は完成・検証済みで、以後書き換えない）。登録が失敗しても DB は孤児として残るだけで、配信には影響しない。したがって、旧設計の「mst のトランザクションを開いたまま sys に登録 → 補償」は**不要**になる（C11）。**登録の前に、「版の DB が存在し、スキーマ版・往復検査が合う」ことを必ず確かめる**（6.6。成果物のディレクトリが有るかではなく、DB の状態で決める）。デプロイ操作は `MasterDeployLock` の中で行うので、登録の前提（予約済みの行の有無など）は登録までの間に変わらない。
+**登録は `system` 接続の 1 トランザクション**（`DB::connection('system')->transaction`）。中身は、`sys_deploy_master`（再利用でなければ）・`sys_deploy_master_table`・`sys_deploy_asset`（ダミー）・`sys_deploy` の INSERT（と、復元のときの `sys_deploy_master` の更新）だけ。**例外**（**仮置き**）: import の I5 が参照版 A の DB を復元するときの、A の `sys_deploy_master` の `mst_database`・`mst_dropped_at` の更新は、**登録より前に、登録とは別のトランザクション**で行う（A は登録済みの版で、新しい登録とは独立。6.6 の手順 4・6.7 の I5）。**mst の DB への書き込みは登録の前に済んでいる**（版の DB は完成・検証済みで、以後書き換えない）。登録が失敗しても DB は孤児として残るだけで、配信には影響しない。したがって、旧設計の「mst のトランザクションを開いたまま sys に登録 → 補償」は**不要**になる（C11）。**登録の前に、「版の DB が存在し、スキーマ版・往復検査が合う」ことを必ず確かめる**（6.6。成果物のディレクトリが有るかではなく、DB の状態で決める）。デプロイ操作は `MasterDeployLock` の中で行うので、登録の前提（予約済みの行の有無など）は登録までの間に変わらない。
 
 入力: 成果物の `deploy_key`・`hash`・`artifact_dir`・`mst_database`・`schema_fingerprint`・SQLite のマニフェスト、`source_kind`、`start_at`。
 
@@ -165,14 +165,14 @@ LIMIT 1;
 
 ### 4.1 構成（基底 DB と版の DB）
 **DB の命名の一般則**（**決定**。人の決定。2026-11-23 のユーザー確認。Nexus の ADR・台帳への反映は済み〔Nexus #41〕。**具体名も人の決定 2026-12-03**: 現行の名前の追認）: **すべての DB の名前を `{APP_NAME}-{env}-{役割}` の形に揃える**（`env` は `APP_ENV`）。役割は `master`・`system`・`shard`・`admin`・`tool`（`transaction` という役割は作らない。trx と log は shard に統合済み）。例: `{APP_NAME}-{env}-master`・`{APP_NAME}-{env}-system`・`{APP_NAME}-{env}-shard`。**シャードの DB 名に番号は付けない**（全シャード共通の `-shard`。シャードはホスト `db-shard{i}` で分ける）。**testing** は `{APP_NAME}-testing-{役割}`（tool のテスト用は system・shard・master が `{APP_NAME}-testing-tool-{役割}`。admin は api と共用で、tool 役割そのもののテスト用 DB は無い）。版ごとの mst DB は、基底 DB `{APP_NAME}-{env}-master` に `-{deploy_key}-{HASH}` を足した `{APP_NAME}-{env}-master-{deploy_key}-{HASH}`（4.2）。
-- **現行の名前**（人の決定 2026-12-03 で追認。名前の変更は不要）: 現行の名前の置き場は、`docker-compose.yml` の `db-master` ほかの `DB_NAMES`、api の `config/database.php`、tool の `config/database.php`（`mst` 接続は #71 で `{APP_NAME}-{APP_ENV}-master` の既定。他は固定値）、`.env.example`、`api/phpunit.xml`（`APP_NAME` を `nexus` に固定した `nexus-testing-*`）。決定の要約は 13.1（R47）。
-- **帰結**（**仮置き**）: ① 4.6 の `DROP` の保護の接頭辞 `{APP_NAME}-{env}-master-` は、この規則（`{APP_NAME}-{env}-{役割}` の役割 `master` に `-` を付けたもの）から導かれる ② 同じ MySQL サーバーに複数の環境が同居しても、`env` が名前に入るので衝突しない ③ tool の `mst` 接続の既定を `{APP_NAME}-{APP_ENV}-master` に揃えた（#71）ので、`base_database_mismatch` は**「api と tool の設定（`APP_NAME`・`APP_ENV`・`DB_MASTER_DATABASE`）が同じであること」の検査**に単純化できる（下）。
+- **現行の名前**（人の決定 2026-12-03 で追認。名前の変更は不要）: 現行の名前の置き場は、`docker-compose.yml` の `db-master` ほかの `DB_NAMES`、api の `config/database.php`、tool の `config/database.php`（`master` 接続は #71 で `{APP_NAME}-{APP_ENV}-master` の既定。他は固定値）、`.env.example`、`api/phpunit.xml`（`APP_NAME` を `nexus` に固定した `nexus-testing-*`）。決定の要約は 13.1（R47）。
+- **帰結**（**仮置き**）: ① 4.6 の `DROP` の保護の接頭辞 `{APP_NAME}-{env}-master-` は、この規則（`{APP_NAME}-{env}-{役割}` の役割 `master` に `-` を付けたもの）から導かれる ② 同じ MySQL サーバーに複数の環境が同居しても、`env` が名前に入るので衝突しない ③ tool の `master` 接続の既定を `{APP_NAME}-{APP_ENV}-master` に揃えた（#71）ので、`base_database_mismatch` は**「api と tool の設定（`APP_NAME`・`APP_ENV`・`DB_MASTER_DATABASE`）が同じであること」の検査**に単純化できる（下）。
 | DB | 名前 | 中身・用途 |
 | --- | --- | --- |
-| **基底 DB** | `{APP_NAME}-{APP_ENV}-master`（api の `mst` 接続の既定名。`.env.example` の `DB_MASTER_DATABASE=${APP_NAME}-${APP_ENV}-master`。`make migrate` の対象） | ① **スキーマの雛形**（版の DB は、ここの `mst_%` の表定義を複製して作る。4.3）② 開発のシーダー（`Mst*Seeder`）の行き先 ③ テストの mst（`{APP_NAME}-testing-master`）。**本番・ステージングでは行を持たない**（スキーマだけ） |
+| **基底 DB** | `{APP_NAME}-{APP_ENV}-master`（api の `master` 接続の既定名。`.env.example` の `DB_MASTER_DATABASE=${APP_NAME}-${APP_ENV}-master`。`make migrate` の対象） | ① **スキーマの雛形**（版の DB は、ここの `mst_%` の表定義を複製して作る。4.3）② 開発のシーダー（`Mst*Seeder`）の行き先 ③ テストの mst（`{APP_NAME}-testing-master`）。**本番・ステージングでは行を持たない**（スキーマだけ） |
 | **版の DB** | `{APP_NAME}-{env}-master-{deploy_key}-{HASH}`（4.2） | ある成果物の内容。**作成後に書き換えない**。`sys_deploy_master.mst_database` が指す |
 
-- **tool の `mst` 接続との関係（読んだ）**: tool の `config/database.php` の `mst` 接続の既定 database は固定値 `nexus-local-master`（`DB_MASTER_DATABASE` が未設定のとき）。api は `{APP_NAME}-{APP_ENV}-master` を既定にする。docker では共有の `.env`（`DB_MASTER_DATABASE=${APP_NAME}-${APP_ENV}-master`）を両方が読むので揃うが、**tool は版の DB 名を `config('app.name')`・`config('app.env')` から組み、基底 DB 名は接続の設定をそのまま使う**ので、2 つが食い違うと、雛形（基底）の環境と版の DB の環境が別になる。**仮置き**: build・import の最初（排他の前）に「`mst` 接続の database == `{APP_NAME}-{APP_ENV}-master`」を検査し、違えば `base_database_mismatch` で拒否する。tool の既定値は固定の `nexus-local-master` から `{APP_NAME}-{APP_ENV}-master` に直した（#71。13.1）。**`base_database_mismatch` の前提**（**仮置き**。tool の既定を一般則に揃えた後は、この検査は「設定が同じであること」の確認に単純化された）: **`.env` の `APP_NAME`・`APP_ENV` が api と tool で同じ**であること。`config/app.php` の `APP_NAME` の既定は Laravel の既定値で、`.env.example` と docker の既定が `nexus`。api の `mst` 接続の既定は `env('APP_NAME', 'laravel')`、tool は `config('app.name')` から組むので、`.env` で値を揃えないと、2 つのアプリで版の DB 名の接頭辞が食い違う。
+- **tool の `master` 接続との関係（読んだ）**: tool の `config/database.php` の `master` 接続の既定 database は固定値 `nexus-local-master`（`DB_MASTER_DATABASE` が未設定のとき）。api は `{APP_NAME}-{APP_ENV}-master` を既定にする。docker では共有の `.env`（`DB_MASTER_DATABASE=${APP_NAME}-${APP_ENV}-master`）を両方が読むので揃うが、**tool は版の DB 名を `config('app.name')`・`config('app.env')` から組み、基底 DB 名は接続の設定をそのまま使う**ので、2 つが食い違うと、雛形（基底）の環境と版の DB の環境が別になる。**仮置き**: build・import の最初（排他の前）に「`master` 接続の database == `{APP_NAME}-{APP_ENV}-master`」を検査し、違えば `base_database_mismatch` で拒否する。tool の既定値は固定の `nexus-local-master` から `{APP_NAME}-{APP_ENV}-master` に直した（#71。13.1）。**`base_database_mismatch` の前提**（**仮置き**。tool の既定を一般則に揃えた後は、この検査は「設定が同じであること」の確認に単純化された）: **`.env` の `APP_NAME`・`APP_ENV` が api と tool で同じ**であること。`config/app.php` の `APP_NAME` の既定は Laravel の既定値で、`.env.example` と docker の既定が `nexus`。api の `master` 接続の既定は `env('APP_NAME', 'laravel')`、tool は `config('app.name')` から組むので、`.env` で値を揃えないと、2 つのアプリで版の DB 名の接頭辞が食い違う。
 - API は本番で基底 DB を直接読まない（版が無ければ 299。8.1）。開発は `SysDeploySeeder` が基底 DB を 1 つの版として登録するので、`make seed` だけで動く（3.1）。
 - tool の build は基底 DB の行を使わない（シートだけが元）。**シートに行が無い表は、版の DB でも空の表になる**（**決定**。2026-11-23 のユーザー確認。R33。旧設計の「行の無い表は触らない（mst の行を残す）」はやめる。版ごとに新しい DB を作るので、mst に残っていた行（シーダーで入った行など）は引き継がない。**運営シートが `mst_` の全表を持つかは問わない**）。
 
@@ -230,7 +230,7 @@ CREATE TABLE `nexus-local-master-2026120101-0f3c1a2b3c4d5e6f`.`mst_item`
 
 - 「自分が作った版の `DROP`」は、MySQL の権限では**作成者で絞れない**（`GRANT` は DB 名のパターンの単位）。したがって権限は接頭辞のパターンに付け、**「この run が作った DB だけを `DROP` する」「登録済みの版は掃除の規則（4.6）でしか消さない」はアプリ側の規則で守る**（**仮置き**。4.7 と 4.1 の `DROP` の保護）。
 - `GRANT` のパターンは `` `{APP_NAME}-{env}-master-%`.* `` の形（`%` が末尾）で書く。パターンの `_` は 1 文字ワイルドカードなので、`APP_NAME` や env に `_` を含むときは `\_` で書く。
-- 接続は既存の `mst` 接続（tool の `config/database.php`）を DDL 可能なユーザーで使い、api は読み取り専用のユーザーを使う（接続の設定だけで分ける）。
+- 接続は既存の `master` 接続（tool の `config/database.php`）を DDL 可能なユーザーで使い、api は読み取り専用のユーザーを使う（接続の設定だけで分ける）。
 - **付与の方法**（**決定**。人。2026-12-03）: `GRANT` は**インフラ側が環境ごとに手動または IaC で付与する**（この節の表とパターンの形を手順として渡す。アプリは付与しない）。**確認の方法**（**決定**。人。2026-12-03）: 検証環境（review・QA）で**実際に `master:build` を通す**（権限不足があればその場で分かる）。
 - **確認済み**（インフラ。人。2026-12-04）: 本番の DB は MySQL 8.0.31 以降、プロキシ型の接続プールは無い、本番の `APP_NAME`・env は `len(APP_NAME) + len(env) ≤ 28` を満たす。ローカルは root なので問題無い。**未確認**: 実機での動作（検証環境で `master:build` を通して確認する）。
 
@@ -257,7 +257,7 @@ CREATE TABLE `nexus-local-master-2026120101-0f3c1a2b3c4d5e6f`.`mst_item`
 **問題**: 残してある古い版の DB は古いスキーマのまま。新しいコード（新しいスキーマ）で巻き戻すと壊れうる。`.claude/database.md` 3 節は、共有の検証環境を作る**まで**は既存ファイルの書き換えを許す。
 
 - **凍結前（今）**: 書き換えでスキーマを変えたら、**版の DB は作り直す**（作り直せない環境は無いという S0 での人の明言を引き継ぐ。10.1）。このとき古い版の DB は「現行のスキーマ版と違う」状態になり、**tool の巻き戻し・復元は `schema_mismatch` で拒否**する（API は指紋を見ない。性能のため。検査はリリース手順と巻き戻しの操作が担う）。
-- **凍結後**: mst のスキーマ変更は新しいマイグレーションファイル（追加）で行う。**保持している全版の DB にも同じマイグレーションを流す**（リリース手順の一部。コマンド `mst:migrate-versions` は api 側で、`sys_deploy_master` の `mst_dropped_at IS NULL` の全 DB へ、`mst` 接続の database を差し替えて同じマイグレーションを流し、`schema_fingerprint` を更新する。**`sys_deploy_master` の更新は api の書き込み規約に従う**（`SysDeployMasterRepository` の `setModel()` を `executeWithTransaction()` の中で。Model の `save()`・`update()` は使わない）。**デプロイ操作と同時に動かない**ように、api 側にも**排他の部品**を持ち（tool の `MasterDeployLock` と**同じ名前**のロック `nexus_master_deploy:{sys の DB 名}` を `sys` 接続の `GET_LOCK` で取る。api と tool は別のアプリなので、ロック名の組み立てを**2 か所に置き、互いのコメントで参照する**。`ID_RULES` と同じ扱い）、取れなければ待たずに失敗する。）変更は**追加を基本**とする（列の追加は NULL 可または既定値つき。削除・改名・型の縮小は、全版への適用が済んでからの別の変更にする）。追加のみ + 全版に適用、の両方を採る（ADR 0007 の未決の 2 案の併用。**仮置き**）。
+- **凍結後**: mst のスキーマ変更は新しいマイグレーションファイル（追加）で行う。**保持している全版の DB にも同じマイグレーションを流す**（リリース手順の一部。コマンド `mst:migrate-versions` は api 側で、`sys_deploy_master` の `mst_dropped_at IS NULL` の全 DB へ、`master` 接続の database を差し替えて同じマイグレーションを流し、`schema_fingerprint` を更新する。**`sys_deploy_master` の更新は api の書き込み規約に従う**（`SysDeployMasterRepository` の `setModel()` を `executeWithTransaction()` の中で。Model の `save()`・`update()` は使わない）。**デプロイ操作と同時に動かない**ように、api 側にも**排他の部品**を持ち（tool の `MasterDeployLock` と**同じ名前**のロック `nexus_master_deploy:{sys の DB 名}` を `system` 接続の `GET_LOCK` で取る。api と tool は別のアプリなので、ロック名の組み立てを**2 か所に置き、互いのコメントで参照する**。`ID_RULES` と同じ扱い）、取れなければ待たずに失敗する。）変更は**追加を基本**とする（列の追加は NULL 可または既定値つき。削除・改名・型の縮小は、全版への適用が済んでからの別の変更にする）。追加のみ + 全版に適用、の両方を採る（ADR 0007 の未決の 2 案の併用。**仮置き**）。
 - **版の DB の `migrations` 表（決定。人の決定 2026-12-03。Nexus 台帳 R59。#72）**: tool が版の DB を作るとき基底 DB の `migrations` 表（定義と行）を複製する（4.3・6.6 の `version_db`）。`mst:migrate-versions` は、表がある版はそれを信じて普通に `migrate` を流す（表が空なら全マイグレーションが再実行されるので失敗にする）。**この複製が入る前に作られた旧版**（表が無い）だけ、一度きりの初期化をする: 版の指紋が基底 DB と同じなら基底の全行を写し、違うなら基底の最新の batch を除いた行を写す（最新の batch が今回のリリースの追加分、という前提）。基底の記録が空、または指紋が違うのに batch が 1 つだけ（前提が成り立たない）なら、推測せずその版を失敗として一覧に出す。準備は非原子なので、写しの途中で失敗したら作りかけの `migrations` 表を `DROP` してから失敗にする。 **旧版の初期化が外れるケース（許容する。人の決定 2026-12-03。失敗にならず黙って取りこぼす）**: ① 2 回分のリリースが溜まった旧版は、指紋は違うが前の batch も適用済みとして写る ② 指紋が変わらない追加マイグレーション（データ移行など）が基底に先に流れている旧版は、指紋が同じなので全行を写し、実際には流れない。運用規則は「旧版は作り直すか、リリースごとに必ず流す」（人の決定）。**ロックが取れないときの終了コードは 1**（tool の `deploy_locked` は 3 のまま。人の決定 2026-12-03）。
 - **未決**（R34）: スキーマ変更**後**に、古い成果物（古いスキーマ版）を復元・import できるか（成果物のスキーマを移行する仕組み。いまは `schema_mismatch` で拒否）。新しい未決として台帳に足す（14.4）。
   - **hash の入力にスキーマ版を含めている帰結**（6.5.2）: スキーマ更新だけで、**同じデータでも hash が変わる**。次の詰まりが起きうる（レビューの再現）: ① review が `(K, h1)` を取り込み済み ② 本番がスキーマ更新（リリース）③ production で `(K, h1)` を import しようとすると I3 が `schema_mismatch` で拒否 ④ QA で**同じ `K` を再 build**すると、スキーマが新しいので hash は `h2` ⑤ review に `(K, h2)` を import しようとすると、review は `(K, h1)` を持つので **R3（同じ `deploy_key` で別 hash。import 全体＝review にも効く。3.6）で拒否**され、詰まる。回避の運用: スキーマ更新を伴うリリースは、**未配信の版が review・production の手前に溜まっていない**ときに行う、または QA で新しいキーの版を作り直す。恒久策（成果物のスキーマ移行、R3 の例外）は**未決**（R34）。
@@ -441,7 +441,7 @@ for 各 __l10n テーブル:
 - **現行 `tool/public/masterdata/{hash}/` からの移行**: **作り直しで足りる**（旧ディレクトリは消し、sys も `make migrate-fresh` で作り直す。共有環境が無いという人の明言の範囲。10.5）。
 
 ### 6.6 build と import の流れ（C7）
-**排他**: デプロイ操作（build・import・巻き戻し・予約の取り消し・掃除・QA 完了（finalize）・`master:resolve-unknown`、および api 側の `mst:migrate-versions`。4.8。dry-run は一覧だけなのでロックを取らない）の二重実行は禁止する。既存の `MasterDeployLock`（MySQL の `GET_LOCK`。sys 接続。待たない）を使う（残る）。
+**排他**: デプロイ操作（build・import・巻き戻し・予約の取り消し・掃除・QA 完了（finalize）・`master:resolve-unknown`、および api 側の `mst:migrate-versions`。4.8。dry-run は一覧だけなのでロックを取らない）の二重実行は禁止する。既存の `MasterDeployLock`（MySQL の `GET_LOCK`。system 接続。待たない）を使う（残る）。
 
 #### 版の DB を確定する（`version_db`。build の 6・import の 5 で共通。M3）
 「登録してよい版の DB がある」状態にするための共通の手順。**成果物のディレクトリが有るかではなく、DB の状態で決める**（成果物が残っていて DB が無い、という状態で登録しないため）。
@@ -540,11 +540,11 @@ for 各 __l10n テーブル:
 ## 8. ゲーム API の「いまの mst」とキャッシュ（C5。R22。旧 8 節を置き換え）
 
 ### 8.1 接続の動的切り替え（**仮置き**。R22）
-現行は mst の接続名が `mst` で固定、`database` は設定の静的な値（読んだ。`api/config/database.php`）。モデル（`_BaseMst` の `$connection = 'mst'`）・Repository（`_BaseMstRepository` の `$connection`）・生の `DB::connection('mst')`（`RewardTrackMasterRepositoryAdapter`・`MigrateItemsCommand`・シーダーなど）が接続名で書かれている。
+現行は mst の接続名が `master` で固定、`database` は設定の静的な値（読んだ。`api/config/database.php`）。モデル（`_BaseMst` の `$connection = 'master'`）・Repository（`_BaseMstRepository` の `$connection`）・生の `DB::connection('master')`（`RewardTrackMasterRepositoryAdapter`・`MigrateItemsCommand`・シーダーなど）が接続名で書かれている。
 
-**方式: 接続名は `mst` のまま、`database` だけを差し替える。**
+**方式: 接続名は `master` のまま、`database` だけを差し替える。**
 1. **リクエストの始め**（ミドルウェア `ResolveMasterVersion`（仮称）。`ResolvePlatform` などと同じ api のグループ）で、`CurrentMasterVersion`（リクエスト単位のサービス。`scoped` 束縛）が、`ApiSession::getNow()`（リクエスト時刻）で「いまの版」を決める（3.3・8.3）。
-2. 決めた版の `sys_deploy_master.mst_database` を `config(['database.connections.mst.database' => $name])` に設定し、**`DB::purge('mst')`**（まだ接続していなければ何もしない）。以降の `DB::connection('mst')`・Eloquent の `$connection = 'mst'`・Repository は**そのままの記述**で、その版の DB に繋がる。**モデル・Repository の `$connection` は書き換えない**。
+2. 決めた版の `sys_deploy_master.mst_database` を `config(['database.connections.master.database' => $name])` に設定し、**`DB::purge('master')`**（まだ接続していなければ何もしない）。以降の `DB::connection('master')`・Eloquent の `$connection = 'master'`・Repository は**そのままの記述**で、その版の DB に繋がる。**モデル・Repository の `$connection` は書き換えない**。
 3. リクエストの途中で `start_at` を過ぎても、**そのリクエストは同じ版を使い続ける**（`CurrentMasterVersion` が固定。`CheckMasterHash` もこの版の hash と比べる。応答と比較対象がずれない）。
 4. いまの版が無い（`start_at` が未来のものしか無い・本番で予約帯しか無い・掃除済み）→ 299 / `SystemDataException::deploy()`。基底 DB に**フォールバックしない**（本番で空の基底 DB を読まないため）。
 - 検討した他の案: ① 版ごとに接続名を作る（`mst_{id}` など）→ 全モデル・Repository の接続名を動的にする改修が大きい（不採用）② クエリで `{DB名}.表` と連結する → trx からの JOIN と同じ問題（不採用）③ 最初に mst に触れたときに解決する（`DatabaseManager` を拡張）→ mst を読まないルートで 299 にならない利点はあるが、全 DB 利用に影響する。**ミドルウェアのほうが明示的で影響が小さい**ので既定案。mst を読まないルート（メンテ・管理 API など）のためにミドルウェアを外すかは S3 で確かめる（**未確認**）。
@@ -573,16 +573,16 @@ for 各 __l10n テーブル:
 - **版の DB は作成後に書き換えない**ので、このキーのデータは**永久に正しい**。したがって **mst のキャッシュの破棄は不要**（版が変われば別のキーを引く）。旧設計の「mst の全件キャッシュの破棄・M1（全破棄の判定）」・運営ツールの `MasterCacheInvalidator` の mst 側は**不要**になる（R7・R18 は、残る破棄 = schedule キーだけに縮む）。TTL は 3600 秒のまま（メモリの解放のため）。
 - **例外: 基底 DB**（開発のシーダーが書き換える）。基底 DB を指す版のキーは、従来どおりシーダーが破棄するか TTL で切れるのを待つ（開発だけの問題。今のまま）。
 
-### 8.5 trx から mst への JOIN と生の `DB::connection('mst')`
-- **`RewardTrackMilestoneRepositoryAdapter::findByPlayerAndTrack`**: 今は `DB::connection('mst')->getDatabaseName().'.mst_reward_track_milestone'` を JOIN に連結している（読んだ）。**版ごとの DB では DB 名が毎回違うので、この連結はやめる**。同じファイルの `findReceivedKeySet` が既に「mst と trx は別の DB サーバーに載っているため、跨いだ JOIN はできない」として、**mst で対象の `id` を引いてから trx を `whereIn` で絞る**形を取っている。**`findByPlayerAndTrack` も同じ形（`findReceivedKeySet` と同形）に統一する**（**決定**。マイルストーンはトラックごとに少数）。**決定**（2026-11-23 のユーザー確認）: trx から mst への JOIN はやめ、二段引きにする。**確認済み**: ローカルの docker では `db-master` と `db-shard*` が別コンテナ（別の MySQL サーバー）なので、今の JOIN は成立しない（`RewardTrackMilestoneRepositoryAdapter.php` の 27 行目の JOIN と、74〜75 行目の `findReceivedKeySet` のコメント「別の DB サーバーに載っているため、跨いだ JOIN はできない（'Unknown database' で落ちる）」）。
-- **生の `DB::connection('mst')`**（`RewardTrackMasterRepositoryAdapter` の 6 か所。`MigrateItemsCommand`。シーダー）: 接続名のままなので、8.1 の方式では**変更不要**（HTTP のリクエストでは版の DB に、CLI・シーダーでは基底 DB に繋がる）。DB 名の連結・`getDatabaseName()` の使用は 1 か所だけ（上）。S3 で `grep` して他に無いことを確かめる（**仮置き**）。
-- **モデルの `$connection`**: `_BaseMst`・`MstVipLoginBonus`・`MstVipLoginBonusContent` の `$connection = 'mst'` は変えない。`_BaseMstRepository::$connection` も同じ。
+### 8.5 trx から mst への JOIN と生の `DB::connection('master')`
+- **`RewardTrackMilestoneRepositoryAdapter::findByPlayerAndTrack`**: 今は `DB::connection('master')->getDatabaseName().'.mst_reward_track_milestone'` を JOIN に連結している（読んだ）。**版ごとの DB では DB 名が毎回違うので、この連結はやめる**。同じファイルの `findReceivedKeySet` が既に「mst と trx は別の DB サーバーに載っているため、跨いだ JOIN はできない」として、**mst で対象の `id` を引いてから trx を `whereIn` で絞る**形を取っている。**`findByPlayerAndTrack` も同じ形（`findReceivedKeySet` と同形）に統一する**（**決定**。マイルストーンはトラックごとに少数）。**決定**（2026-11-23 のユーザー確認）: trx から mst への JOIN はやめ、二段引きにする。**確認済み**: ローカルの docker では `db-master` と `db-shard*` が別コンテナ（別の MySQL サーバー）なので、今の JOIN は成立しない（`RewardTrackMilestoneRepositoryAdapter.php` の 27 行目の JOIN と、74〜75 行目の `findReceivedKeySet` のコメント「別の DB サーバーに載っているため、跨いだ JOIN はできない（'Unknown database' で落ちる）」）。
+- **生の `DB::connection('master')`**（`RewardTrackMasterRepositoryAdapter` の 6 か所。`MigrateItemsCommand`。シーダー）: 接続名のままなので、8.1 の方式では**変更不要**（HTTP のリクエストでは版の DB に、CLI・シーダーでは基底 DB に繋がる）。DB 名の連結・`getDatabaseName()` の使用は 1 か所だけ（上）。S3 で `grep` して他に無いことを確かめる（**仮置き**）。
+- **モデルの `$connection`**: `_BaseMst`・`MstVipLoginBonus`・`MstVipLoginBonusContent` の `$connection = 'master'` は変えない。`_BaseMstRepository::$connection` も同じ。
 
 ### 8.6 テスト基盤（`api/tests/RefreshMultipleDatabases.php`）への影響（**仮置き**）
 - 既存のテストは、`connectionsToMigrate()` の `mst`（テスト用の基底 DB）に流し、**そのまま基底 DB を読む**。`ResolveMasterVersion` は、テストで `sys_deploy` に**基底 DB を指す版**を 1 つ入れる（`SysDeploySeeder`・テスト用ヘルパー）か、テスト用の固定の `CurrentMasterVersion` に差し替える。既存の Feature テストは影響を受けない形にする（ヘルパーを `TestCase` の基本に入れる）。
-- **版の切り替えを試すテスト**は、2 つ目の mst DB が要る。テストの DB サーバーで `CREATE DATABASE` に頼らず、**`docker-compose.yml` の `DB_NAMES`（`docker/mysql/init/create-databases.sh` が作る一覧）にテスト用の 2 つ目の mst DB（固定の名前。版の DB の命名規則に合わせた例 `${APP_NAME}-testing-master-2026010101-0000000000000000`）を足し**、`connectionsToMigrate()` に接続（例 `mst_alt`。同じ `mst` の設定の database 違い）を足して同じマイグレーションを流す。マイグレーションの指紋（今は migration ファイルの変化で作り直す）はそのまま使える。
+- **版の切り替えを試すテスト**は、2 つ目の mst DB が要る。テストの DB サーバーで `CREATE DATABASE` に頼らず、**`docker-compose.yml` の `DB_NAMES`（`docker/mysql/init/create-databases.sh` が作る一覧）にテスト用の 2 つ目の mst DB（固定の名前。版の DB の命名規則に合わせた例 `${APP_NAME}-testing-master-2026010101-0000000000000000`）を足し**、`connectionsToMigrate()` に接続（例 `master_alt`。同じ `mst` の設定の database 違い）を足して同じマイグレーションを流す。マイグレーションの指紋（今は migration ファイルの変化で作り直す）はそのまま使える。
 - **既存の開発者環境には作られない**（R-e）: `create-databases.sh` は MySQL のデータディレクトリが空のとき（**ボリュームの初回作成時だけ**）に実行される。`DB_NAMES` に足しても、**既にボリュームがある環境には 2 つ目の DB は作られない**。対処: 開発者に `docker compose down -v`（DB のボリュームを消して作り直す。開発データは `make migrate-fresh`・`make seed` で戻る）を案内するか、手で `CREATE DATABASE` する。**10.1 と `.claude/development.md`（13 節）に書く**。
-- **別接続 `mst_alt` だけのテストは、8.1 の実経路を通らない**: `mst_alt` は別の接続名なので、「`mst` 接続の database を差し替えて `purge` する」経路・ミドルウェア・`CurrentMasterVersion` の実装を検査しない。**実経路を通すテスト**（**仮置き**）: ① `sys_deploy_master` に 2 つの版（基底 DB と 2 つ目の DB の名前）を入れ、`start_at` を過去と未来に置く ② 2 つ目の DB にだけある行（`mst_config` の値など）を入れる ③ **HTTP のリクエストを送って（ミドルウェアを通して）**、版の切り替えの前後で、API の応答がそれぞれの DB の値になることを確かめる（時刻は `ClockUtility` で動かす）。接続名の差し替えだけを見る単体のテストは、実経路のテストの補助にとどめる。
+- **別接続 `master_alt` だけのテストは、8.1 の実経路を通らない**: `master_alt` は別の接続名なので、「`master` 接続の database を差し替えて `purge` する」経路・ミドルウェア・`CurrentMasterVersion` の実装を検査しない。**実経路を通すテスト**（**仮置き**）: ① `sys_deploy_master` に 2 つの版（基底 DB と 2 つ目の DB の名前）を入れ、`start_at` を過去と未来に置く ② 2 つ目の DB にだけある行（`mst_config` の値など）を入れる ③ **HTTP のリクエストを送って（ミドルウェアを通して）**、版の切り替えの前後で、API の応答がそれぞれの DB の値になることを確かめる（時刻は `ClockUtility` で動かす）。接続名の差し替えだけを見る単体のテストは、実経路のテストの補助にとどめる。
 - `CurrentMasterVersion` の単体テスト（`start_at` の境界・同点の並び・予約帯・掃除済み・版なしの 299）と、キャッシュ一覧の TTL をまたぐ挙動（時刻を `ClockUtility` で動かす）を足す。
 
 ## 9. 9 桁の値の変換（残る。担当・時期は**仮置き**。Nexus overview 6.2）
@@ -837,8 +837,8 @@ erDiagram
 | CDN ドメインと s3 の root（R24。#81） | 人の決定 2026-12-03（ADR 0008）。version 応答の `master` に加算的に `base_url`（`MASTER_PUBLIC_BASE_URL`。未設定・不正ならキーごと返さない）を足し、tool の s3 ディスク 2 つに `root = masterdata` を付けた（キー `masterdata/{deploy_key}_{hash16}/{file}`）。`url`・`public_url` は相対パスのまま。キー名・値の形・未設定の扱いは**仮置き**（人の確認待ち）。クライアントは別 PR。実 S3・CloudFront での動作は**未確認** |
 | アセットの基準 URL（ADR 0008 の追記。#82） | 人の決定 2026-12-03。version 応答の `asset` に加算的な予約として `base_url`（`ASSET_PUBLIC_BASE_URL`。`master.base_url` とは別の設定）を足した。検査は master と共通の `PublicBaseUrl`（`MasterBaseUrl` から改名。警告ログのキー名・環境変数名は呼び出し側から渡す）。未設定・不正ならキーごと返さず、`asset` が出ないときも出さない。クライアントは今は使わない。tool の `asset_artifact` の root は R23 で決める。キー名・環境変数名は**仮置き**（人の確認待ち） |
 | DB 権限の細部（R38） | 人の決定 2026-12-03。tool の権限の範囲は 4.5 の表どおり、`GRANT` はインフラが環境ごとに手動または IaC で付与、確認は検証環境で実際に `master:build` を通す。コードの変更は無い。本番の DB の種類・接続プール・名前の長さは 2026-12-04 に確認済み（4.5） |
-| tool の `mst` 接続の既定値（P16） | `tool/config/database.php` の `DB_MASTER_DATABASE` の既定を、固定の `nexus-local-master` から `{APP_NAME}-{APP_ENV}-master`（api と同じ）に直した（#71）。`base_database_mismatch` の検査は残す |
-| `mst:migrate-versions`（api 側。#72） | `api/app/Console/Commands/Master/MigrateVersionsCommand.php`。`sys_deploy_master` の `mst_dropped_at IS NULL` の全版へ `mst` 接続の database を差し替えて流し、`schema_fingerprint` を `SysDeployMasterRepository` の `setModel()`（`executeWithTransaction()` の中）で更新する。`--dry-run`・失敗しても続行して終了コード 1・失敗した版は指紋を更新しない・基底 DB は対象外・作業後に接続を戻す。ロック（`packages/nexus-core/src/MasterDeploy/MasterDeployLock.php`）と指紋の算出（同 `MstSchemaFingerprint.php`）は tool と同じ名前・同じ算出で、tool の `MasterDeployLock`・`MasterVersionDatabase` と互いのコメントで参照し、一致は tool の `MasterDeployLockNameParityTest`・`MstSchemaFingerprintParityTest` が確かめる。3 つの md の「未実装」は外した。版の DB の作成時に基底の `migrations` 表も複製する（旧版は条件つきの初期化。4.8） |
+| tool の `master` 接続の既定値（P16） | `tool/config/database.php` の `DB_MASTER_DATABASE` の既定を、固定の `nexus-local-master` から `{APP_NAME}-{APP_ENV}-master`（api と同じ）に直した（#71）。`base_database_mismatch` の検査は残す |
+| `mst:migrate-versions`（api 側。#72） | `api/app/Console/Commands/Master/MigrateVersionsCommand.php`。`sys_deploy_master` の `mst_dropped_at IS NULL` の全版へ `master` 接続の database を差し替えて流し、`schema_fingerprint` を `SysDeployMasterRepository` の `setModel()`（`executeWithTransaction()` の中）で更新する。`--dry-run`・失敗しても続行して終了コード 1・失敗した版は指紋を更新しない・基底 DB は対象外・作業後に接続を戻す。ロック（`packages/nexus-core/src/MasterDeploy/MasterDeployLock.php`）と指紋の算出（同 `MstSchemaFingerprint.php`）は tool と同じ名前・同じ算出で、tool の `MasterDeployLock`・`MasterVersionDatabase` と互いのコメントで参照し、一致は tool の `MasterDeployLockNameParityTest`・`MstSchemaFingerprintParityTest` が確かめる。3 つの md の「未実装」は外した。版の DB の作成時に基底の `migrations` 表も複製する（旧版は条件つきの初期化。4.8） |
 
 ### 13.2 まだ直っていない行
 | 場所 | 現状と直し方 |
@@ -882,7 +882,7 @@ erDiagram
 | P23 | import の検査 I1〜I6。参照版 A は「登録済みの最大 `deploy_key` の master」（巻き戻しで取り消した版も含む）。A の DB が使えなければ成果物から復元、成果物も無ければ拒否（`reference_unavailable`）。逆結合は `<=>` | 6.7 | R25・R26 |
 | P24 | `row_digest` と `master:verify-sheet`（シートの追従検出）。ゲートの置き場は未決 | 6.7 | R28 |
 | P25 | 環境設定 `explicit_key`（`MASTER_DEPLOY_KEY`）・`role`・`reject_past_start_at`・`start_at_past_grace`・`enforce_confirmed_rows`・`schedule_ttl` | 7.2 | |
-| P26 | 接続は `mst` のまま database を差し替える。**リクエストの始め**（ミドルウェア）で版を決めてリクエスト中は固定。版なしは 299（基底 DB にフォールバックしない）。常駐では `$this->models` も捨てる | 8.1・8.2 | R22 |
+| P26 | 接続は `master` のまま database を差し替える。**リクエストの始め**（ミドルウェア）で版を決めてリクエスト中は固定。版なしは 299（基底 DB にフォールバックしない）。常駐では `$this->models` も捨てる | 8.1・8.2 | R22 |
 | P27 | 切り替え予定の**一覧**をキャッシュし、リクエスト時刻で選ぶ。TTL 60 秒 + 登録時の `forget` | 8.3 | |
 | P28 | キャッシュキー `mst:{DB名}:{表}:all`。mst の破棄は不要（基底 DB を除く） | 8.4 | |
 | P29 | テスト基盤: 基底 DB を指す版を入れる。2 つ目のテスト用 mst DB を `DB_NAMES` に足す（既存環境は `down -v` が要る）。実経路（ミドルウェア）を通すテストを別に置く | 8.6 | |

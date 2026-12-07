@@ -44,7 +44,7 @@ class MasterDeployTargetService
         $baseName = $this->databases->baseDatabase();
         $baseFingerprint = $this->baseFingerprint();
 
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $deployRows = $sys->table('sys_deploy as d')
             ->join('sys_deploy_master as m', 'm.id', '=', 'd.sys_deploy_master_id')
             ->select(['d.id', 'd.deploy_key', 'd.start_at', 'd.is_active', 'd.sys_deploy_master_id', 'm.hash as master_hash'])
@@ -131,7 +131,7 @@ class MasterDeployTargetService
 
         $baseFingerprint = $this->baseFingerprint();
         $known = [];
-        foreach (DB::connection('sys')->table('sys_deploy_master')->get(['deploy_key', 'hash']) as $master) {
+        foreach (DB::connection('system')->table('sys_deploy_master')->get(['deploy_key', 'hash']) as $master) {
             $known[((int) $master->deploy_key).'_'.(string) $master->hash] = true;
         }
 
@@ -234,7 +234,7 @@ class MasterDeployTargetService
         $future = array_values(array_filter($deployRows, static fn (object $r): bool => (string) $r->start_at > $nowString));
 
         $list = [];
-        $masters = DB::connection('sys')->table('sys_deploy_master')->orderByDesc('id')->get();
+        $masters = DB::connection('system')->table('sys_deploy_master')->orderByDesc('id')->get();
         foreach ($masters as $master) {
             $id = (int) $master->id;
             $schemaMatches = $baseFingerprint !== null && (string) $master->schema_fingerprint === $baseFingerprint;
@@ -361,7 +361,7 @@ class MasterDeployTargetService
         }
 
         $tool = DB::connection('tool');
-        $knownDatabases = DB::connection('sys')->table('sys_deploy_master')->pluck('mst_database')->all();
+        $knownDatabases = DB::connection('system')->table('sys_deploy_master')->pluck('mst_database')->all();
 
         // 直近の run の中断・失敗で版の DB が残っていないか
         $last = $tool->table('tol_master_deploy_run')->orderByDesc('id')->first();

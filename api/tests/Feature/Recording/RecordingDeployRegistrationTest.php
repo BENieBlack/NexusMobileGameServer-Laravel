@@ -36,7 +36,7 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
     public function 本番では何もせず例外で止まる(): void
     {
         $this->prepareRecordingVersion();
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $before = $sys->table('sys_deploy')->count();
         $this->app['env'] = 'production';
 
@@ -54,7 +54,7 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
     #[Test]
     public function 成果物が無いときは何も書かずに中止する(): void
     {
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $deployBefore = $sys->table('sys_deploy')->count();
         $masterBefore = $sys->table('sys_deploy_master')->count();
 
@@ -68,18 +68,18 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
     public function 成果物の出力先のディレクトリ自体が無くても例外にせず中止する(): void
     {
         config(['recording.masterdata_dir' => $this->masterDataDir.'/missing']);
-        $before = DB::connection('sys')->table('sys_deploy')->count();
+        $before = DB::connection('system')->table('sys_deploy')->count();
 
         $this->seedDeployWithoutPreparing();
 
-        $this->assertSame($before, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame($before, DB::connection('system')->table('sys_deploy')->count());
     }
 
     #[Test]
     public function 版の_d_bが実在しないときはsysを何も書かずに中止する(): void
     {
         $this->prepareRecordingVersion(withDatabase: false);
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $deployBefore = $sys->table('sys_deploy')->count();
         $masterBefore = $sys->table('sys_deploy_master')->count();
 
@@ -98,14 +98,14 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
 
         $this->assertNull(RecordingDeploySeeder::findLatestArtifact());
         $this->seedDeployWithoutPreparing();
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy')->where('deploy_key', self::KEY)->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy')->where('deploy_key', self::KEY)->count());
     }
 
     #[Test]
     public function 版の_d_bがあれば登録し_sysだけ消えた後の再実行でも同じ版を登録し直す(): void
     {
         $version = $this->prepareRecordingVersion();
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
 
         $this->runSeeder(RecordingDeploySeeder::class);
 
@@ -137,7 +137,7 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
     public function build_が作った行があれば_masterを再利用し_行を増やさず_無効に戻したdeployを有効に戻す(): void
     {
         $this->prepareRecordingVersion();
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
 
         $this->runSeeder(RecordingDeploySeeder::class);
         $first = $sys->table('sys_deploy')->where('deploy_key', self::KEY)->first();
@@ -165,7 +165,7 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
 
         $this->seedDeployWithoutPreparing();
 
-        $this->assertSame([$new['hash']], DB::connection('sys')->table('sys_deploy_master')->where('deploy_key', self::KEY)->pluck('hash')->all());
+        $this->assertSame([$new['hash']], DB::connection('system')->table('sys_deploy_master')->where('deploy_key', self::KEY)->pluck('hash')->all());
         $this->assertNotSame($old['hash'], $new['hash']);
         $this->assertNotSame($older['hash'], $new['hash']);
     }
@@ -178,14 +178,14 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
 
         $this->seedDeployWithoutPreparing();
 
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy_master')->where('deploy_key', self::KEY)->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy_master')->where('deploy_key', self::KEY)->count());
     }
 
     #[Test]
     public function start_atが未来の予約済みデプロイがあれば何もしない(): void
     {
         $this->prepareRecordingVersion();
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $sys->table('sys_deploy')->insert([
             'deploy_key' => 2026112201, 'start_at' => '2999-01-01 00:00:00',
             'sys_deploy_master_id' => 1, 'sys_deploy_asset_id' => 1, 'is_active' => true,
@@ -204,7 +204,7 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
     public function リセットは録画用のキーの行と成果物を消し_版の_d_bと他の成果物は残す(): void
     {
         $version = $this->prepareRecordingVersion();
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $other = $this->masterDataDir.'/'.str_repeat('b', 64);
         mkdir($other, 0755, true);
         $sys->table('sys_deploy')->insert([
@@ -235,7 +235,7 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
         $this->prepareRecordingVersion();
         $redis = Cache::store('redis');
         $this->runSeeder(RecordingDeploySeeder::class);
-        $id = (int) DB::connection('sys')->table('sys_deploy')->where('deploy_key', self::KEY)->value('id');
+        $id = (int) DB::connection('system')->table('sys_deploy')->where('deploy_key', self::KEY)->value('id');
 
         $repository = app(SysDeployRepository::class);
         $keys = [$repository->scheduleCacheKey(), $repository->legacyLatestDownloadableCacheKey(), 'sys:sys_deploy:deploy_key:'.self::KEY, 'sys:sys_deploy:id:'.$id];
@@ -254,7 +254,7 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
     public function 登録した配信ファイルの一覧とassetはbuildと同じ形になる(): void
     {
         $version = $this->prepareRecordingVersion();
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
 
         $this->runSeeder(RecordingDeploySeeder::class);
 
@@ -275,7 +275,7 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
     public function 掃除済みの印や別の_d_b名の行を再利用するときは実在確認した版の_d_bに揃える(): void
     {
         $version = $this->prepareRecordingVersion();
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $this->runSeeder(RecordingDeploySeeder::class);
         $sys->table('sys_deploy_master')->where('deploy_key', self::KEY)->update(['mst_dropped_at' => '2026-11-01 00:00:00', 'mst_database' => 'other-db']);
 
@@ -310,7 +310,7 @@ class RecordingDeployRegistrationTest extends RecordingTestCase
     public function リセットで残したmasterの成果物は消さない(): void
     {
         $version = $this->prepareRecordingVersion();
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $this->runSeeder(RecordingDeploySeeder::class);
         $masterId = $sys->table('sys_deploy_master')->where('deploy_key', self::KEY)->value('id');
         $sys->table('sys_deploy')->insert([

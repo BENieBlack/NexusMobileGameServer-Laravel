@@ -16,7 +16,7 @@ use Throwable;
  *
  * 設計: docs/design/master-distribution/db.md 3.6・4.2〜4.7・5 節・6.6、api.md 11 節・13 節
  *
- * - 排他: MasterDeployLock（sys 接続の GET_LOCK。待たない）。取れなければ deploy_locked（実行記録は作らない）
+ * - 排他: MasterDeployLock（system 接続の GET_LOCK。待たない）。取れなければ deploy_locked（実行記録は作らない）
  * - 実行記録: `tol_master_deploy_run`（tool 接続。各更新は autocommit。sys の COMMIT の前は書けなければ中止、後は握る）
  * - 失敗したときは、この run が新規に作った DB（`created`）だけを `DROP` する（4.7。ベストエフォート）。sys の COMMIT の成否が不明のときは DROP しない
  * - 版の DB の確定（`version_db`）: 既存の使える DB の再利用・孤児の採用・成果物の行データからの新規作成（6.6）
@@ -402,7 +402,7 @@ abstract class MasterDeployOperation
         $tables = array_map(static fn (array $t): array => ['name' => (string) $t['name'], 'row_count' => (int) $t['row_count'], 'data_sha256' => (string) $t['data_sha256']], (array) $manifest['tables']);
 
         if ($temporaryName === null && $this->databases->databaseExists($name)) {
-            $row = DB::connection('sys')->table('sys_deploy_master')->where('mst_database', $name)->first();
+            $row = DB::connection('system')->table('sys_deploy_master')->where('mst_database', $name)->first();
             $adoptable = ($row === null || ($existingMaster !== null && (int) $row->id === (int) $existingMaster->id))
                 && $this->databases->schemaFingerprint($name) === (string) $manifest['schema_fingerprint']
                 && $this->databases->roundTripMatches($name, $tables);
@@ -531,7 +531,7 @@ abstract class MasterDeployOperation
     {
         Log::error('sys の COMMIT 中にエラー（登録されたか確認する）', ['exception' => $cause, 'run_id' => $this->runId]);
         try {
-            $sys = DB::connection('sys');
+            $sys = DB::connection('system');
             $master = $sys->table('sys_deploy_master')->where('mst_database', $database)->first();
             $deploy = null;
             if ($master !== null) {

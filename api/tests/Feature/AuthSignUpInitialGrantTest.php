@@ -36,7 +36,7 @@ class AuthSignUpInitialGrantTest extends TestCase
     protected function tearDown(): void
     {
         // 初期スタミナのテストが書き換えた値を、既定（TestCase::ensureInitialLevelMaster の 50）に戻す
-        DB::connection('mst')->table('mst_player_level')->where('level', 1)->update(['max_stamina' => 50]);
+        DB::connection('master')->table('mst_player_level')->where('level', 1)->update(['max_stamina' => 50]);
         $this->refreshMstCache();
         TidbMode::resetForTest();
 
@@ -110,7 +110,7 @@ class AuthSignUpInitialGrantTest extends TestCase
     #[Test]
     public function 初期スタミナはレベル1の最大値で_type_normal_最終回復は作成時刻(): void
     {
-        DB::connection('mst')->table('mst_player_level')->where('level', 1)->update(['max_stamina' => 77]);
+        DB::connection('master')->table('mst_player_level')->where('level', 1)->update(['max_stamina' => 77]);
         $this->refreshMstCache();
 
         $before = now()->subSeconds(5);
@@ -131,7 +131,7 @@ class AuthSignUpInitialGrantTest extends TestCase
     #[Test]
     public function レベル1のマスターが無いとsign_upは失敗し何も残らない(): void
     {
-        DB::connection('mst')->table('mst_player_level')->where('level', 1)->delete();
+        DB::connection('master')->table('mst_player_level')->where('level', 1)->delete();
         $this->refreshMstCache();
         $snapshot = $this->snapshot();
 
@@ -139,7 +139,7 @@ class AuthSignUpInitialGrantTest extends TestCase
 
         $this->assertNotSame(200, $response->status(), 'マスター不備は成功にせず、デプロイの不備として失敗させる');
         $this->assertSame($snapshot, $this->snapshot(), '何も残らない');
-        $this->assertSame(0, DB::connection('sys')->table('sys_player_device')->where('uuid', $deviceId)->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_player_device')->where('uuid', $deviceId)->count());
     }
 
     #[Test]
@@ -164,7 +164,7 @@ class AuthSignUpInitialGrantTest extends TestCase
 
         // sys も trx も、行が残らない
         $this->assertSame($snapshot, $this->snapshot());
-        $this->assertSame(0, DB::connection('sys')->table('sys_player_device')->where('uuid', $deviceId)->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_player_device')->where('uuid', $deviceId)->count());
     }
 
     #[Test]
@@ -235,11 +235,11 @@ class AuthSignUpInitialGrantTest extends TestCase
     /**
      * TiDB モードの検証は「可能な範囲」。テスト DB は MySQL のスキーマ（trx の id が bigint）なので、
      * TiDB モードで本物の付与を流すと uuid の id が入らず落ちる（trx_wallet_balance）。
-     * そこで付与を記録だけの代役に差し替え、付与の時点で「割り当てを作らず、書き込み先が trx1」に
+     * そこで付与を記録だけの代役に差し替え、付与の時点で「割り当てを作らず、書き込み先が shard1」に
      * なっていることを確かめる。付与そのものの中身は、MySQL モードのテストで確かめている。
      */
     #[Test]
-    public function tidbモードではシャード割り当てを作らず付与の時点で書き込み先がtrx1になる(): void
+    public function tidbモードではシャード割り当てを作らず付与の時点で書き込み先がshard1になる(): void
     {
         TidbMode::fakeForTest(true);
 
@@ -263,17 +263,17 @@ class AuthSignUpInitialGrantTest extends TestCase
         try {
             $this->assertSame($player->id, $seen->playerId);
             $this->assertSame('Apple', $seen->platform);
-            $this->assertSame('trx1', $seen->connection);
+            $this->assertSame('shard1', $seen->connection);
             $this->assertSame(
                 0,
-                DB::connection('sys')->table('sys_sharding_node_player')->where('sys_player_id', $player->id)->count(),
+                DB::connection('system')->table('sys_sharding_node_player')->where('sys_player_id', $player->id)->count(),
                 'TiDB モードでは割り当てを作らない'
             );
         } finally {
             foreach (['sys_player_device', 'sys_player_token'] as $table) {
-                DB::connection('sys')->table($table)->where('sys_player_id', $player->id)->delete();
+                DB::connection('system')->table($table)->where('sys_player_id', $player->id)->delete();
             }
-            DB::connection('sys')->table('sys_player')->where('id', $player->id)->delete();
+            DB::connection('system')->table('sys_player')->where('id', $player->id)->delete();
         }
     }
 
@@ -307,10 +307,10 @@ class AuthSignUpInitialGrantTest extends TestCase
         $counts = [];
 
         foreach (['sys_player', 'sys_player_device', 'sys_player_token', 'sys_sharding_node_player'] as $table) {
-            $counts["sys.{$table}"] = DB::connection('sys')->table($table)->count();
+            $counts["sys.{$table}"] = DB::connection('system')->table($table)->count();
         }
 
-        foreach (['trx1', 'trx2'] as $connection) {
+        foreach (['shard1', 'shard2'] as $connection) {
             foreach (self::TRX_TABLES as $table) {
                 $counts["{$connection}.{$table}"] = DB::connection($connection)->table($table)->count();
             }

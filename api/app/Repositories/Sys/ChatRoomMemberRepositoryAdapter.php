@@ -20,7 +20,7 @@ use NexusChat\DataTransferObjects\ChatRoomMember;
  */
 class ChatRoomMemberRepositoryAdapter implements ChatRoomMemberRepositoryInterface
 {
-    private const CONNECTION = 'sys';
+    private const CONNECTION = 'system';
 
     private const TABLE = 'sys_chat_room_member';
 

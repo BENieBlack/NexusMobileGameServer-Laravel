@@ -119,7 +119,7 @@ class RetentionCacheService
         $today = Carbon::today();
         $cohort = Carbon::parse($cohortDate);
 
-        $newUserRows = DB::connection('trx')
+        $newUserRows = DB::connection('shard1')
             ->table('log_action_api_access')
             ->selectRaw('sys_player_id, MIN(DATE(system_at)) as first_day')
             ->groupBy('sys_player_id')
@@ -140,7 +140,7 @@ class RetentionCacheService
 
         $playerIds = $newUserRows->pluck('sys_player_id')->all();
 
-        $allVisits = DB::connection('trx')
+        $allVisits = DB::connection('shard1')
             ->table('log_action_api_access')
             ->whereIn('sys_player_id', $playerIds)
             ->selectRaw('sys_player_id, DATE(system_at) as visit_date')

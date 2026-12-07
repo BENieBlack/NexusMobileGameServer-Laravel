@@ -105,7 +105,7 @@ class MasterCleanupService extends MasterDeployOperation
      */
     private function plan(): array
     {
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $now = now()->utc();
         $nowString = $now->format('Y-m-d H:i:s');
         /** @var array<int, string> $keepReason */
@@ -258,14 +258,14 @@ class MasterCleanupService extends MasterDeployOperation
             case 'version':
                 // DROP を先、mst_dropped_at の更新を後（途中で止まっても再実行で冪等に完了する）
                 $this->databases->drop($name);
-                DB::connection('sys')->table('sys_deploy_master')->where('id', (int) $item['sys_deploy_master_id'])->update([
+                DB::connection('system')->table('sys_deploy_master')->where('id', (int) $item['sys_deploy_master_id'])->update([
                     'mst_dropped_at' => $this->nowString(),
                     'updated_at' => $this->nowString(),
                 ]);
                 break;
             case 'orphan':
                 // DROP の前に sys を再確認する（登録されていたら消さない）
-                if (DB::connection('sys')->table('sys_deploy_master')->where('mst_database', $name)->exists()) {
+                if (DB::connection('system')->table('sys_deploy_master')->where('mst_database', $name)->exists()) {
                     throw new MasterDeployRunException(MasterDeployRunException::DROP_FORBIDDEN, "sys に登録されている DB は孤児として消せません: {$name}", 403);
                 }
                 $this->databases->drop($name);

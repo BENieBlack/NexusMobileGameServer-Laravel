@@ -184,7 +184,7 @@ class MstGachaStepBonusRepositoryTest extends TestCase
         int $position,
         bool $isActive = true,
     ): void {
-        DB::connection('mst')->table('mst_gacha_step_bonus')->insert([
+        DB::connection('master')->table('mst_gacha_step_bonus')->insert([
             'deploy_key' => 2026010101,
             'id' => $id,
             'mst_gacha_step_id' => $stepId,
@@ -205,7 +205,7 @@ class MstGachaStepBonusRepositoryTest extends TestCase
         string $contentMstId = 'item_default',
         bool $isActive = true,
     ): void {
-        DB::connection('mst')->table('mst_gacha_step_bonus_content')->insert([
+        DB::connection('master')->table('mst_gacha_step_bonus_content')->insert([
             'deploy_key' => 2026010101,
             'id' => $id,
             'mst_gacha_step_bonus_id' => $bonusId,
@@ -223,8 +223,8 @@ class MstGachaStepBonusRepositoryTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_gacha_step_bonus')->delete();
-        DB::connection('mst')->table('mst_gacha_step_bonus_content')->delete();
+        DB::connection('master')->table('mst_gacha_step_bonus')->delete();
+        DB::connection('master')->table('mst_gacha_step_bonus_content')->delete();
 
         $this->refreshMstCache();
     }

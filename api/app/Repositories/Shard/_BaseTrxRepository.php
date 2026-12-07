@@ -38,7 +38,7 @@ abstract class _BaseTrxRepository extends PersistenceBaseTrxRepository implement
             return null;
         }
 
-        return ApiSession::resolveConnectionName('trx');
+        return ApiSession::resolveConnectionName('shard');
     }
 
     protected static function hasSysPlayerId(): bool

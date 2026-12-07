@@ -400,6 +400,6 @@ class TrxUnitRepositoryTest extends TestCase
             'mst_unit_id' => 'unit_flush_001',
             'grade' => 3,
             'level' => 7,
-        ], 'trx1');
+        ], 'shard1');
     }
 }

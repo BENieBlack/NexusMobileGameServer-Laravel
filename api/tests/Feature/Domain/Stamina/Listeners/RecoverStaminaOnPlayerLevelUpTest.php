@@ -48,14 +48,14 @@ class RecoverStaminaOnPlayerLevelUpTest extends TestCase
         $this->queryManager = app(QueryManager::class);
 
         $this->cleanUp();
-        DB::connection('mst')->table('mst_player_level')->insert([
+        DB::connection('master')->table('mst_player_level')->insert([
             'id' => MstPlayerLevel::makeId(2),
             'deploy_key' => self::DEPLOY_KEY,
             'level' => 2,
             'required_exp' => 50,
             'max_stamina' => self::NEW_MAX_STAMINA,
         ]);
-        DB::connection('sys')->table('sys_player')->insert([
+        DB::connection('system')->table('sys_player')->insert([
             'id' => $this->sysPlayerId,
             'uuid' => 'test-uuid-levelup-stamina',
             'my_id' => 'TEST0005',
@@ -93,7 +93,7 @@ class RecoverStaminaOnPlayerLevelUpTest extends TestCase
     #[Test]
     public function mst_configの回復間隔に従って自然回復を反映する(): void
     {
-        DB::connection('mst')->table('mst_config')->insert([
+        DB::connection('master')->table('mst_config')->insert([
             'deploy_key' => self::DEPLOY_KEY,
             'id' => MstConfigKey::StaminaRecoveryIntervalSeconds->value,
             'value' => '600',
@@ -128,7 +128,7 @@ class RecoverStaminaOnPlayerLevelUpTest extends TestCase
 
     private function findStaminaRow(): object
     {
-        return DB::connection('trx1')->table('trx_stamina')
+        return DB::connection('shard1')->table('trx_stamina')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('type', StaminaConst::TYPE_NORMAL)
             ->first();
@@ -136,7 +136,7 @@ class RecoverStaminaOnPlayerLevelUpTest extends TestCase
 
     private function createStamina(int $currentStamina, string $lastRecoveryAt): void
     {
-        DB::connection('trx1')->table('trx_stamina')->insert([
+        DB::connection('shard1')->table('trx_stamina')->insert([
             'sys_player_id' => $this->sysPlayerId,
             'type' => StaminaConst::TYPE_NORMAL,
             'current_stamina' => $currentStamina,
@@ -149,10 +149,10 @@ class RecoverStaminaOnPlayerLevelUpTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_player_level')->delete();
-        DB::connection('mst')->table('mst_config')->delete();
+        DB::connection('master')->table('mst_player_level')->delete();
+        DB::connection('master')->table('mst_config')->delete();
         app(MstConfigRepository::class)->clearCache();
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
-        DB::connection('trx1')->table('trx_stamina')->delete();
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
+        DB::connection('shard1')->table('trx_stamina')->delete();
     }
 }

@@ -29,10 +29,10 @@ return [
     |--------------------------------------------------------------------------
     |
     | PITRで使用するTrxDB接続のリスト
-    | カンマ区切りで指定（例: trx1,trx2）
+    | カンマ区切りで指定（例: shard1,shard2）
     |
     */
-    'active_trx_connections' => explode(',', env('PITR_ACTIVE_TRX_CONNECTIONS', 'trx')),
+    'active_shard_connections' => explode(',', env('PITR_ACTIVE_TRX_CONNECTIONS', 'shard1')),
 
     /*
     |--------------------------------------------------------------------------

@@ -161,19 +161,19 @@ class MailboxEndpointTest extends TestCase
         $mailbox = $this->makeMailbox($player->id, mstMailboxId: 'mailbox_shape_001');
 
         // マスター: メッセージ（ja / en）・メール・添付 2 件（item と custom）
-        DB::connection('mst')->table('mst_message')->insert(['id' => 'message_shape_001']);
+        DB::connection('master')->table('mst_message')->insert(['id' => 'message_shape_001']);
         foreach (['ja' => ['題名', '本文'], 'en' => ['Title', 'Body']] as $language => [$title, $body]) {
-            DB::connection('mst')->table('mst_message__l10n')->insert([
+            DB::connection('master')->table('mst_message__l10n')->insert([
                 'mst_message_id' => 'message_shape_001', 'language' => $language, 'title' => $title, 'body' => $body,
             ]);
         }
-        DB::connection('mst')->table('mst_mailbox')->insert([
+        DB::connection('master')->table('mst_mailbox')->insert([
             'id' => 'mailbox_shape_001', 'mst_message_id' => 'message_shape_001',
             'category' => 'reward', 'priority' => 'important', 'sender_type' => 'system',
             'icon_url' => 'https://example.com/icon.png',
         ]);
         foreach ([['item', 'item_shape_001', 5, 'SR', true, 2], ['custom', 'custom_shape_001', 1, null, false, 1]] as [$type, $id, $amount, $rarity, $highlight, $sort]) {
-            DB::connection('mst')->table('mst_mailbox_content')->insert([
+            DB::connection('master')->table('mst_mailbox_content')->insert([
                 'id' => MstMailboxContent::makeId('mailbox_shape_001', $type, $id),
                 'mst_mailbox_id' => 'mailbox_shape_001', 'content_type' => $type, 'content_mst_id' => $id,
                 'content_quantity' => $amount, 'amount' => $amount, 'rarity' => $rarity,
@@ -185,10 +185,10 @@ class MailboxEndpointTest extends TestCase
         try {
             $json = $this->withHeaders($this->authHeaders($token))->postJson('/api/mailbox/list')->assertOk()->json();
         } finally {
-            DB::connection('mst')->table('mst_mailbox_content')->where('mst_mailbox_id', 'mailbox_shape_001')->delete();
-            DB::connection('mst')->table('mst_mailbox')->where('id', 'mailbox_shape_001')->delete();
-            DB::connection('mst')->table('mst_message__l10n')->where('mst_message_id', 'message_shape_001')->delete();
-            DB::connection('mst')->table('mst_message')->where('id', 'message_shape_001')->delete();
+            DB::connection('master')->table('mst_mailbox_content')->where('mst_mailbox_id', 'mailbox_shape_001')->delete();
+            DB::connection('master')->table('mst_mailbox')->where('id', 'mailbox_shape_001')->delete();
+            DB::connection('master')->table('mst_message__l10n')->where('mst_message_id', 'message_shape_001')->delete();
+            DB::connection('master')->table('mst_message')->where('id', 'message_shape_001')->delete();
             $this->refreshMstCache();
         }
 

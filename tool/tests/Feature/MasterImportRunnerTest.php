@@ -37,23 +37,23 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
         $this->assertFalse($deploy['database_reused']);
         $this->assertSame('2026-11-23 15:00:00', $deploy['start_at']);
         // 行は成果物のとおり
-        $this->assertSame(['a', 'b'], DB::connection('mst')->table($a['mst_database'].'.mst_item')->orderBy('id')->pluck('id')->all());
-        $this->assertNull(DB::connection('mst')->table($a['mst_database'].'.mst_item')->where('id', 'b')->value('price'));
-        $this->assertSame('1970-01-01 00:00:00', DB::connection('mst')->table($a['mst_database'].'.mst_item')->where('id', 'a')->value('created_at'));
-        $this->assertSame(1, DB::connection('mst')->table($a['mst_database'].'.mst_item__l10n')->count());
-        $this->assertSame(0, DB::connection('mst')->table($a['mst_database'].'.mst_empty')->count());
+        $this->assertSame(['a', 'b'], DB::connection('master')->table($a['mst_database'].'.mst_item')->orderBy('id')->pluck('id')->all());
+        $this->assertNull(DB::connection('master')->table($a['mst_database'].'.mst_item')->where('id', 'b')->value('price'));
+        $this->assertSame('1970-01-01 00:00:00', DB::connection('master')->table($a['mst_database'].'.mst_item')->where('id', 'a')->value('created_at'));
+        $this->assertSame(1, DB::connection('master')->table($a['mst_database'].'.mst_item__l10n')->count());
+        $this->assertSame(0, DB::connection('master')->table($a['mst_database'].'.mst_empty')->count());
         // 自環境のストレージ
         $this->assertTrue(Storage::disk(MasterArtifactStore::DISK)->exists($a['artifact_dir'].'/manifest.json'));
         $this->assertTrue(Storage::disk(MasterArtifactStore::DISK)->exists($a['artifact_dir'].'/data/mst_item.ndjson'));
         // sys
-        $master = DB::connection('sys')->table('sys_deploy_master')->first();
+        $master = DB::connection('system')->table('sys_deploy_master')->first();
         $this->assertSame('import', $master->source_kind);
         $this->assertSame('master_import', $master->deployed_by);
         $this->assertSame($a['artifact_dir'], $master->artifact_dir);
         $this->assertNull($master->mst_dropped_at);
-        $sysDeploy = DB::connection('sys')->table('sys_deploy')->first();
+        $sysDeploy = DB::connection('system')->table('sys_deploy')->first();
         $this->assertSame('2026-11-23 15:00:00', $sysDeploy->start_at);
-        $this->assertSame(3, DB::connection('sys')->table('sys_deploy_master_table')->count());
+        $this->assertSame(3, DB::connection('system')->table('sys_deploy_master_table')->count());
         // 実行記録
         $run = $this->lastRun();
         $this->assertSame('import', $run->kind);
@@ -73,7 +73,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
 
         $deploy = $this->runner()->run($a['artifact_dir'], ['start_at' => '2026-11-23 15:00:00'])['deploy'];
 
-        $rows = DB::connection('mst')->table($deploy['mst_database'].'.migrations')->orderBy('id')->pluck('batch', 'migration')->all();
+        $rows = DB::connection('master')->table($deploy['mst_database'].'.migrations')->orderBy('id')->pluck('batch', 'migration')->all();
         $this->assertSame(['2026_01_01_000001_create_a' => 1, '2026_02_01_000001_add_b' => 2], $rows);
     }
 
@@ -101,8 +101,8 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
         $this->assertTrue($second['deploy']['database_reused']);
         $this->assertTrue($second['artifact']['reused']);
         $this->assertSame($first['deploy']['sys_deploy_master_id'], $second['deploy']['sys_deploy_master_id']);
-        $this->assertSame(2, DB::connection('sys')->table('sys_deploy')->count());
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(2, DB::connection('system')->table('sys_deploy')->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy_master')->count());
         $this->assertSame([], $this->summaryOf($this->lastRun())['created_database_list']);
         $this->assertSame('skipped', collect($second['import']['check_list'])->firstWhere('check', 'I5')['result']);
     }
@@ -117,7 +117,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
         $second = $this->runner()->run($a['artifact_dir'], ['start_at' => '2026-11-23 15:00:00']);
 
         $this->assertSame($first['deploy']['sys_deploy_id'], $second['deploy']['sys_deploy_id']);
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy')->count());
         $this->assertContains('already_registered', array_column($second['import']['warning_list'], 'code'));
     }
 
@@ -174,7 +174,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
 
         $this->assertSame([], $this->databaseList());
         $this->assertSame('verify', $this->lastRun()->phase);
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy_master')->count());
     }
 
     #[Test]
@@ -222,7 +222,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
 
         $ok = $this->runner()->run($a['artifact_dir'], ['start_at' => null]);
         $this->assertSame('success', $ok['status']);
-        $this->assertSame(0, (int) DB::connection('sys')->table('sys_deploy_master')->value('deploy_count'));
+        $this->assertSame(0, (int) DB::connection('system')->table('sys_deploy_master')->value('deploy_count'));
 
         $this->becomeImportEnvironment();
         Config::set('master_deploy.fixed_key_forbidden_envs', [$this->envName()]);
@@ -235,7 +235,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
     {
         $a = $this->buildAndPublish(2026112201);
         $this->becomeImportEnvironment();
-        DB::connection('mst')->statement('ALTER TABLE mst_empty ADD COLUMN note VARCHAR(10) NULL');
+        DB::connection('master')->statement('ALTER TABLE mst_empty ADD COLUMN note VARCHAR(10) NULL');
 
         $this->expectError(MasterDeployRunException::SCHEMA_MISMATCH, $a['artifact_dir']);
 
@@ -329,7 +329,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
         $this->assertSame(1, $error->extra['error_total']);
         $this->assertSame([$a['mst_database']], $this->databaseList(), '参照版の DB は消さず、この run が作った DB だけ捨てる');
         $this->assertSame('check_rows', $this->lastRun()->phase);
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy_master')->count());
     }
 
     #[Test]
@@ -342,13 +342,13 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
         Config::set('master_deploy.enforce_confirmed_rows', true);
         $first = $this->runner()->run($a['artifact_dir'], ['start_at' => null]);
         $this->dropDatabase($a['mst_database']);
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:00:00']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:00:00']);
 
         $result = $this->runner()->run($b['artifact_dir'], ['start_at' => null]);
 
         $this->assertTrue($result['import']['reference']['restored']);
         $this->assertTrue($this->databaseExists($a['mst_database']));
-        $this->assertNull(DB::connection('sys')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->value('mst_dropped_at'));
+        $this->assertNull(DB::connection('system')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->value('mst_dropped_at'));
         $this->assertSame([$b['mst_database']], $this->summaryOf($this->lastRun())['created_database_list'], '復元した A の DB はこの run の作成物から外れる');
     }
 
@@ -362,7 +362,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
         Config::set('master_deploy.enforce_confirmed_rows', true);
         $first = $this->runner()->run($a['artifact_dir'], ['start_at' => null]);
         $this->dropDatabase($a['mst_database']);
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:00:00']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:00:00']);
         Storage::disk(MasterArtifactStore::DISK)->deleteDirectory($a['artifact_dir']);
 
         $this->expectError(MasterDeployRunException::REFERENCE_UNAVAILABLE, $b['artifact_dir']);
@@ -380,7 +380,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
         Config::set('master_deploy.enforce_confirmed_rows', true);
         $first = $this->runner()->run($a['artifact_dir'], ['start_at' => null]);
         $this->dropDatabase($a['mst_database']);
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:00:00']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:00:00']);
         $failingStore = new class extends MasterArtifactStore
         {
             public function put(string $localDir, string $artifactDir): void
@@ -392,7 +392,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
         $this->expectError(MasterDeployRunException::STORE_FAILED, $b['artifact_dir'], ['start_at' => null], $failingStore);
 
         $this->assertSame([$a['mst_database']], $this->databaseList());
-        $this->assertNull(DB::connection('sys')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->value('mst_dropped_at'));
+        $this->assertNull(DB::connection('system')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->value('mst_dropped_at'));
     }
 
     #[Test]
@@ -405,8 +405,8 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
         Config::set('master_deploy.enforce_confirmed_rows', true);
         $first = $this->runner()->run($a['artifact_dir'], ['start_at' => null]);
         // A は「掃除済み」扱いだが DB 本体は（同じ名前・同じ中身で）残っている → 採用される
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->update(['mst_database' => 'old-name', 'mst_dropped_at' => '2026-11-23 11:00:00']);
-        DB::connection('sys')->statement("CREATE TRIGGER fail_master_update BEFORE UPDATE ON sys_deploy_master BEGIN SELECT RAISE(ABORT, 'denied'); END");
+        DB::connection('system')->table('sys_deploy_master')->where('id', $first['deploy']['sys_deploy_master_id'])->update(['mst_database' => 'old-name', 'mst_dropped_at' => '2026-11-23 11:00:00']);
+        DB::connection('system')->statement("CREATE TRIGGER fail_master_update BEFORE UPDATE ON sys_deploy_master BEGIN SELECT RAISE(ABORT, 'denied'); END");
 
         $this->expectError(MasterDeployRunException::REFERENCE_UNAVAILABLE, $b['artifact_dir']);
 
@@ -459,7 +459,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
 
         $this->assertSame([], $this->databaseList());
         $this->assertSame('register', $this->lastRun()->phase);
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy')->count());
     }
 
     #[Test]
@@ -472,7 +472,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
 
         $this->assertTrue($this->databaseExists($a['mst_database']));
         $this->assertSame([$a['mst_database']], $this->summaryOf($this->lastRun())['created_database_list']);
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy_master')->count());
 
         // 次の import は、sys に行が無い孤児を（中身が一致するので）採用する。この run が作ったものではない
         $result = $this->runner()->run($a['artifact_dir'], ['start_at' => null]);
@@ -538,7 +538,7 @@ class MasterImportRunnerTest extends MasterVersionedTestCase
         $this->assertNull($result['deploy']['mst_database']);
         $this->assertSame(['I1', 'I2', 'I3', 'I4', 'I6', 'I5'], array_column($result['import']['check_list'], 'check'));
         $this->assertSame(0, DB::connection('tool')->table('tol_master_deploy_run')->count());
-        $this->assertSame(0, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertSame(0, DB::connection('system')->table('sys_deploy_master')->count());
         $this->assertSame([], $this->databaseList(), '一時の DB は片付ける');
         $this->assertSame([], Storage::disk(MasterArtifactStore::DISK)->allFiles());
     }

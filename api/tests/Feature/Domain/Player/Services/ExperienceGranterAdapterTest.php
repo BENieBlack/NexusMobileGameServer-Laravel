@@ -70,7 +70,7 @@ class ExperienceGranterAdapterTest extends TestCase
         $this->granter->grantExperience($this->sysPlayerId, 150);
         $this->queryManager->execAllQuery();
 
-        $player = DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->first();
+        $player = DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->first();
         $this->assertSame(150, (int) $player->level_exp);
         // レベル2の必要累積経験値は100
         $this->assertSame(2, $player->level);
@@ -87,7 +87,7 @@ class ExperienceGranterAdapterTest extends TestCase
         );
         $this->queryManager->execAllQuery();
 
-        $unit = DB::connection('trx1')->table('trx_unit')->where('id', $this->trxUnitId)->first();
+        $unit = DB::connection('shard1')->table('trx_unit')->where('id', $this->trxUnitId)->first();
         $this->assertSame(200, (int) $unit->level_exp);
         // SRのレベル3は累積200
         $this->assertSame(3, $unit->level);
@@ -104,7 +104,7 @@ class ExperienceGranterAdapterTest extends TestCase
         );
         $this->queryManager->execAllQuery();
 
-        $equipment = DB::connection('trx1')->table('trx_equipment')->where('id', $this->trxEquipmentId)->first();
+        $equipment = DB::connection('shard1')->table('trx_equipment')->where('id', $this->trxEquipmentId)->first();
         $this->assertSame(300, (int) $equipment->level_exp);
         // SRのレベル3は累積250
         $this->assertSame(3, $equipment->level);
@@ -158,13 +158,13 @@ class ExperienceGranterAdapterTest extends TestCase
 
     private function insertTestData(): void
     {
-        DB::connection('mst')->table('mst_player_level')->insert([
+        DB::connection('master')->table('mst_player_level')->insert([
             ['id' => MstPlayerLevel::makeId(1), 'deploy_key' => self::DEPLOY_KEY, 'level' => 1, 'required_exp' => 0, 'max_stamina' => 50, 'created_at' => now(), 'updated_at' => now()],
             ['id' => MstPlayerLevel::makeId(2), 'deploy_key' => self::DEPLOY_KEY, 'level' => 2, 'required_exp' => 100, 'max_stamina' => 55, 'created_at' => now(), 'updated_at' => now()],
             ['id' => MstPlayerLevel::makeId(3), 'deploy_key' => self::DEPLOY_KEY, 'level' => 3, 'required_exp' => 500, 'max_stamina' => 60, 'created_at' => now(), 'updated_at' => now()],
         ]);
 
-        DB::connection('mst')->table('mst_unit')->insert([
+        DB::connection('master')->table('mst_unit')->insert([
             'deploy_key' => self::DEPLOY_KEY,
             'id' => 'unit_001',
             'type' => 'Attack',
@@ -174,13 +174,13 @@ class ExperienceGranterAdapterTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('mst')->table('mst_unit_level')->insert([
+        DB::connection('master')->table('mst_unit_level')->insert([
             ['id' => MstUnitLevel::makeId('SR', 1), 'deploy_key' => self::DEPLOY_KEY, 'rarity' => 'SR', 'level' => 1, 'required_exp' => 0, 'created_at' => now(), 'updated_at' => now()],
             ['id' => MstUnitLevel::makeId('SR', 2), 'deploy_key' => self::DEPLOY_KEY, 'rarity' => 'SR', 'level' => 2, 'required_exp' => 100, 'created_at' => now(), 'updated_at' => now()],
             ['id' => MstUnitLevel::makeId('SR', 3), 'deploy_key' => self::DEPLOY_KEY, 'rarity' => 'SR', 'level' => 3, 'required_exp' => 200, 'created_at' => now(), 'updated_at' => now()],
         ]);
 
-        DB::connection('mst')->table('mst_equipment')->insert([
+        DB::connection('master')->table('mst_equipment')->insert([
             'deploy_key' => self::DEPLOY_KEY,
             'id' => 'equipment_001',
             'type' => 'Attack',
@@ -194,13 +194,13 @@ class ExperienceGranterAdapterTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('mst')->table('mst_equipment_level')->insert([
+        DB::connection('master')->table('mst_equipment_level')->insert([
             ['id' => MstEquipmentLevel::makeId('SR', 1), 'rarity' => 'SR', 'level' => 1, 'required_exp' => 0, 'created_at' => now(), 'updated_at' => now()],
             ['id' => MstEquipmentLevel::makeId('SR', 2), 'rarity' => 'SR', 'level' => 2, 'required_exp' => 100, 'created_at' => now(), 'updated_at' => now()],
             ['id' => MstEquipmentLevel::makeId('SR', 3), 'rarity' => 'SR', 'level' => 3, 'required_exp' => 250, 'created_at' => now(), 'updated_at' => now()],
         ]);
 
-        DB::connection('sys')->table('sys_player')->insert([
+        DB::connection('system')->table('sys_player')->insert([
             'id' => $this->sysPlayerId,
             'uuid' => 'test-uuid-exp-granter',
             'my_id' => 'TEST0020',
@@ -213,7 +213,7 @@ class ExperienceGranterAdapterTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('trx1')->table('trx_unit')->insert([
+        DB::connection('shard1')->table('trx_unit')->insert([
             'id' => $this->trxUnitId,
             'sys_player_id' => $this->sysPlayerId,
             'mst_unit_id' => 'unit_001',
@@ -225,7 +225,7 @@ class ExperienceGranterAdapterTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('trx1')->table('trx_equipment')->insert([
+        DB::connection('shard1')->table('trx_equipment')->insert([
             'id' => $this->trxEquipmentId,
             'sys_player_id' => $this->sysPlayerId,
             'mst_equipment_id' => 'equipment_001',
@@ -240,15 +240,15 @@ class ExperienceGranterAdapterTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_player_level')->delete();
-        DB::connection('mst')->table('mst_unit_level')->delete();
-        DB::connection('mst')->table('mst_equipment_level')->delete();
-        DB::connection('mst')->table('mst_unit')->where('id', 'unit_001')->delete();
-        DB::connection('mst')->table('mst_equipment')->where('id', 'equipment_001')->delete();
-        DB::connection('sys')->table('sys_player')->whereIn('id', [$this->sysPlayerId, $this->otherPlayerId])->delete();
-        DB::connection('trx1')->table('trx_unit')
+        DB::connection('master')->table('mst_player_level')->delete();
+        DB::connection('master')->table('mst_unit_level')->delete();
+        DB::connection('master')->table('mst_equipment_level')->delete();
+        DB::connection('master')->table('mst_unit')->where('id', 'unit_001')->delete();
+        DB::connection('master')->table('mst_equipment')->where('id', 'equipment_001')->delete();
+        DB::connection('system')->table('sys_player')->whereIn('id', [$this->sysPlayerId, $this->otherPlayerId])->delete();
+        DB::connection('shard1')->table('trx_unit')
             ->whereIn('sys_player_id', [$this->sysPlayerId, $this->otherPlayerId])->delete();
-        DB::connection('trx1')->table('trx_equipment')
+        DB::connection('shard1')->table('trx_equipment')
             ->whereIn('sys_player_id', [$this->sysPlayerId, $this->otherPlayerId])->delete();
     }
 }

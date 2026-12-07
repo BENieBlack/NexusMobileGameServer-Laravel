@@ -16,7 +16,7 @@ abstract class TestCase extends BaseTestCase
      */
     protected function ensureSysPlayerTable(): void
     {
-        DB::connection('sys')->statement(
+        DB::connection('system')->statement(
             'CREATE TABLE IF NOT EXISTS sys_player ('
             .'id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, '
             .'uuid VARCHAR(64) NOT NULL UNIQUE, '

@@ -27,7 +27,7 @@ class RecordingInformationAddSeeder extends RecordingScenarioSeeder
     {
         $now = ClockUtility::nowToString();
 
-        DB::connection('sys')->table('sys_information')->updateOrInsert(
+        DB::connection('system')->table('sys_information')->updateOrInsert(
             ['title' => self::TITLE],
             [
                 'category' => 'important',

@@ -114,8 +114,8 @@ docker compose exec api-php php artisan wallet:migrate-items --dry-run
 ```
 [DRY RUN モード] 実際には移しません
 対象アイテム: coin, gold
-trx1: 12034 件
-trx2: 11987 件
+shard1: 12034 件
+shard2: 11987 件
 移行: 24021 件（合計 48291503）
 ```
 
@@ -135,7 +135,7 @@ docker compose exec api-php php artisan wallet:migrate-items
 docker compose exec api-php php artisan wallet:migrate-items --item=gold
 ```
 
-コマンドは `config('database.pitr.active_trx_connections')` の全シャードを走査し、
+コマンドは `config('database.pitr.active_shard_connections')` の全シャードを走査し、
 主キー `(sys_player_id, mst_item_id)` を辿って `--chunk` 件（既定1000）ずつ読み出し、
 1行ごとに同一シャード内のトランザクションで次を行います。
 

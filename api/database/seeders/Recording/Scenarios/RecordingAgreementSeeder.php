@@ -40,7 +40,7 @@ class RecordingAgreementSeeder extends RecordingScenarioSeeder
         ];
 
         foreach ($agreements as $agreement) {
-            DB::connection('sys')->table('sys_agreement')->updateOrInsert(
+            DB::connection('system')->table('sys_agreement')->updateOrInsert(
                 ['version' => $agreement['version']],
                 $agreement + ['updated_at' => $now],
             );

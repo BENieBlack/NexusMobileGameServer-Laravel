@@ -39,12 +39,12 @@ class MasterProductionGuardTest extends MasterVersionedTestCase
         } catch (MasterDeployRunException $e) {
             $this->assertSame(MasterDeployRunException::RESERVED_KEY_FORBIDDEN, $e->errorCode);
         }
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy')->count());
     }
 
     private function insertMaster(int $deployKey): int
     {
-        return (int) DB::connection('sys')->table('sys_deploy_master')->insertGetId([
+        return (int) DB::connection('system')->table('sys_deploy_master')->insertGetId([
             'deploy_key' => $deployKey, 'hash' => str_pad((string) $deployKey, 64, '0'), 'deploy_date' => '2026-11-23', 'deploy_count' => 0, 'status' => 'completed',
             'mst_database' => $this->appName.'-production-master-'.$deployKey.'-x', 'artifact_dir' => $deployKey.'_x', 'schema_fingerprint' => 'x', 'source_kind' => 'build',
         ]);
@@ -52,7 +52,7 @@ class MasterProductionGuardTest extends MasterVersionedTestCase
 
     private function insertVersion(int $deployKey, string $startAt): int
     {
-        return (int) DB::connection('sys')->table('sys_deploy')->insertGetId([
+        return (int) DB::connection('system')->table('sys_deploy')->insertGetId([
             'deploy_key' => $deployKey, 'start_at' => $startAt, 'sys_deploy_master_id' => $this->insertMaster($deployKey), 'sys_deploy_asset_id' => 1, 'is_active' => 1,
         ]);
     }

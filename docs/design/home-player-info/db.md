@@ -12,7 +12,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 新設 | `mst_config`（接続 `mst`）。キーと値の設定表。最初の行は `stamina_recovery_interval_seconds` = 300 |
+| 新設 | `mst_config`（接続 `master`）。キーと値の設定表。最初の行は `stamina_recovery_interval_seconds` = 300 |
 | 値の置き場所 | **MstConfig の行 1 つ**。コード上の既定値（行が無いときの値）は `MstConfigKey` の 1 か所にだけ置く（3 節） |
 | 置き換える 300 秒 | 3 ファイル・計 7 参照（2 節）。すべて同じ読み出し口（`StaminaRecoveryIntervalProviderInterface`）を通す |
 | P5（行が無いとき） | **既定値（300 秒）で続け、警告ログを出す**（理由は 4 節） |
@@ -63,7 +63,7 @@ B を選んだ理由と、型の安全性の担保:
 
 ### 3.2 テーブル定義
 
-テーブル `mst_config`、接続 `mst`（`_BaseMst` が固定）。
+テーブル `mst_config`、接続 `master`（`_BaseMst` が固定）。
 
 | カラム | 型 | null | 既定 | 索引 | コメント |
 | --- | --- | --- | --- | --- | --- |
@@ -201,7 +201,7 @@ erDiagram
 ### 8.1 現行の事実（読んだ・実行）
 
 - 現行の sign_up は sys だけに書く（`SignUpUseCase`。`sys_player` / `sys_sharding_node_player` / `sys_player_device` / `sys_player_token`）。trx は書かない（title-to-home の sequence.md と一致）。
-- **Q9 の確定**: サインアップ直後の `trx_stamina_list` は**空**。`trx_stamina` の行を作る箇所は、`RecoverStaminaOnPlayerLevelUp::createStamina`（レベルアップ時）だけで、`initializeStamina` の呼び出しはテスト以外に無い（`api/app`・`packages/*/src` を `grep`。読んだ）。開発 DB は `trx1`・`trx2` のプレイヤー計 10 人で `trx_stamina` が 0 行（実行。ただしこれはシーダーのプレイヤーで、sign_up を実行した結果ではない。**sign_up → login の実行は書き込みになるため未実施**。確認の手順は api.md 5 節）。
+- **Q9 の確定**: サインアップ直後の `trx_stamina_list` は**空**。`trx_stamina` の行を作る箇所は、`RecoverStaminaOnPlayerLevelUp::createStamina`（レベルアップ時）だけで、`initializeStamina` の呼び出しはテスト以外に無い（`api/app`・`packages/*/src` を `grep`。読んだ）。開発 DB は `shard1`・`shard2` のプレイヤー計 10 人で `trx_stamina` が 0 行（実行。ただしこれはシーダーのプレイヤーで、sign_up を実行した結果ではない。**sign_up → login の実行は書き込みになるため未実施**。確認の手順は api.md 5 節）。
 - 派生する現行の問題: スタミナ行が無いとき、ログインボーナスのスタミナ報酬（`MstLoginBonusSeeder` の 5 日目 `stamina` 50）や回復アイテムは `recoverStaminaByItem` が「Stamina record not found」を返し、**呼び出し側（`StaminaGranterAdapter`）は結果を見ずに捨てる**ので、付与が黙って無くなる（読んだ）。初期スタミナの行を作れば解消する（影響として 9 節に載せる）。
 - 現行のダイヤ・Coin・アイテムの付与の経路: `ResourceDeliveryService`（ログインボーナスが使っている）の各ハンドラ。`coin` は `CurrencyDeliveryHandler` → nexus-wallet の `CurrencyGranterInterface`、アイテムは `ItemDeliveryHandler` → `ItemGranterAdapter` → `ItemService::addItem`、ダイヤは `DiamondDeliveryHandler`（`platform` は metadata、無指定は `Apple`）→ `DiamondService::addDiamond`（行が無ければ作る）。
 - **`ResourceDeliveryService` は初期付与に使わない（失敗を握りつぶすため）**: `execDeliveryIteration` は `$handler->handle()` の例外を `catch (\Throwable)` でログに出すだけで、送信済みにして続行し、**投げ直さない**（`deliver()` が投げるのは、上限超過のポリシーが設定されているときの `checkAndThrowErrorBySummary` だけ）。これを使うと、付与が失敗しても sign_up が 200 で成功し、初期データの無いプレイヤーが残る（読んだ）。
@@ -278,10 +278,10 @@ erDiagram
 
 - **`SignUpUseCase::handle` の `executeWithTransaction` の中、`shardAssigner->assign()` の後、`flushQueue()` の前**に、初期データの付与を呼ぶ（新しい Service 1 つ。名前・層は S3）。
 - **付与の経路（仮置き。S3 で変えてよい）: `ResourceDeliveryService` を使わず、各サービスを直接呼ぶ**。Coin は nexus-wallet の `CurrencyGranterInterface::grantCurrency`、`trx_diamond` の 0 行は `DiamondService::addDiamond`（platform は `ApiSession::getPlatform()`、amount 0、**`isPaid = true`**。有償側として呼び、`free_amount` を加算する呼び出しにしない。D4）、無償ダイヤは `ItemService::addItem`、スタミナは `StaminaService::initializeStamina`。直接呼べば、失敗の例外が `executeWithTransaction` まで届き、全体がロールバックされる。
-- TiDB モード（`TidbMode::isEnabled()`）では `assign` を呼ばず、trx の接続は `trx1` 固定（`SignUpUseCase`・`ApiSession::resolveConnectionNameForPlayer`。読んだ）。付与は同じ呼び出しで `trx1` に入る見込み（未確認）。
+- TiDB モード（`TidbMode::isEnabled()`）では `assign` を呼ばず、trx の接続は `shard1` 固定（`SignUpUseCase`・`ApiSession::resolveConnectionNameForPlayer`。読んだ）。付与は同じ呼び出しで `shard1` に入る見込み（未確認）。
 - **付与の失敗の HTTP ステータス**: 例外の HTTP ステータスは、`_BaseController::determineStatusCode` が例外の `getCode()` を見て、**100〜599 ならそれをステータスにし、0 や文字列などはそれ以外は 500** にする（読んだ）。したがって「500 を基本とし、例外の code が 100〜599 のときはその値」。テストは「200 でないこと」の検査に留める。
-- 書き込み先の trx シャードは、`ApiSession::resolveConnectionNameForPlayer` が sys 接続で `sys_sharding_node_player` から引く。`ShardAssignmentService::assign` は `insertAssignment` で **`DB::connection('sys')` に即時に INSERT する**（キューに積まない。読んだ）ので、同じトランザクションの sys 接続で読めば見つかる。一方、`flushQueue()` は `QueryManager->flush()` でキュー全体を実行するため、**付与を `flushQueue()` の前に置くと、trx への INSERT はその `flushQueue()` の時点で走る**（失敗の例外もそこで出る。`executeWithTransaction` の中なのでロールバックされる）。sign_up は未認証で `ApiSession` にプレイヤー ID が無いので、**付与の前に `ApiSession::setSysPlayerId($sysPlayer->getId())` を呼ぶ必要がある**（現行の sign_up は trx を書かないので呼んでいない。読んだ。S3 で実行して確かめる。未解決点 U-D）。platform は全 API 共通のミドルウェアが `ApiSession` に載せる（api.md 10.4 節）ので、sign_up でも `ApiSession::getPlatform()` で読める。
-- sys と trx は別 DB のため、コミットは順番に行われる（`executeWithTransaction` が接続を `sys`、`trx1..N`、ログの順にコミット。2 相コミットではない）。付与の失敗・trx の書き込み失敗（クエリ実行時）は、どの DB もコミット前なので**全体をロールバック**する（付与は直接呼びなので例外が届く）。`sys` のコミット後に trx のコミットだけが失敗する窓は残る（既存の性質。そのとき初期データの無いプレイヤーが残る。Q18 の決定で login 時の補完はしないので許容する）。
+- 書き込み先の trx シャードは、`ApiSession::resolveConnectionNameForPlayer` が system 接続で `sys_sharding_node_player` から引く。`ShardAssignmentService::assign` は `insertAssignment` で **`DB::connection('system')` に即時に INSERT する**（キューに積まない。読んだ）ので、同じトランザクションの system 接続で読めば見つかる。一方、`flushQueue()` は `QueryManager->flush()` でキュー全体を実行するため、**付与を `flushQueue()` の前に置くと、trx への INSERT はその `flushQueue()` の時点で走る**（失敗の例外もそこで出る。`executeWithTransaction` の中なのでロールバックされる）。sign_up は未認証で `ApiSession` にプレイヤー ID が無いので、**付与の前に `ApiSession::setSysPlayerId($sysPlayer->getId())` を呼ぶ必要がある**（現行の sign_up は trx を書かないので呼んでいない。読んだ。S3 で実行して確かめる。未解決点 U-D）。platform は全 API 共通のミドルウェアが `ApiSession` に載せる（api.md 10.4 節）ので、sign_up でも `ApiSession::getPlatform()` で読める。
+- sys と trx は別 DB のため、コミットは順番に行われる（`executeWithTransaction` が接続を `system`、`shard1..N`、ログの順にコミット。2 相コミットではない）。付与の失敗・trx の書き込み失敗（クエリ実行時）は、どの DB もコミット前なので**全体をロールバック**する（付与は直接呼びなので例外が届く）。`sys` のコミット後に trx のコミットだけが失敗する窓は残る（既存の性質。そのとき初期データの無いプレイヤーが残る。Q18 の決定で login 時の補完はしないので許容する）。
 - S3 のテスト項目（初期付与）: **付与の失敗で sign_up 全体が失敗し、何も残らない**（api.md 5 節）。ほかに、新規プレイヤーの 4 テーブルに期待の行ができること、`free_diamond` の行が `MstItemSeeder` にあること、platform が `X-Platform` の値で `trx_diamond` に入ること。
 
 ### 8.8 D4: `trx_diamond.free_amount` の廃止（別機能 free-diamond-item の範囲）と、ホームの S3 の範囲
@@ -318,7 +318,7 @@ erDiagram
 | U-A | リスナー `RecoverStaminaOnPlayerLevelUp::applyAutoRecovery` がパッケージ版の写し（計算の重複）。値の出どころは揃えるが、重複自体は残る | 別の整理。S3 の範囲外 |
 | U-B | 運営ツールで MstConfig（・`mst_player_level`）を変えたあと、サーバーの mst キャッシュ（Redis、TTL 1 時間、自動では消えない）をどう更新するか | 人の判断（運用手順）。5 節 |
 | U-C | 初期スタミナの「レベル 1」の出どころ（`sys_player` の既定値か定数か。初期付与の定数クラスに置くかも） | S3 で決める |
-| U-D | sign_up で `ApiSession::setSysPlayerId` を呼んで trx の書き込み先が解決できるか、他の処理（ロック・ログの `sys_player_id`）への影響。`assign` は sys に即時 INSERT するので同じトランザクションの sys 接続で読めるはずだが、付与（キュー）と `flushQueue()` の順序での解決は実行で確かめる | S3 で実行して確かめる |
+| U-D | sign_up で `ApiSession::setSysPlayerId` を呼んで trx の書き込み先が解決できるか、他の処理（ロック・ログの `sys_player_id`）への影響。`assign` は sys に即時 INSERT するので同じトランザクションの system 接続で読めるはずだが、付与（キュー）と `flushQueue()` の順序での解決は実行で確かめる | S3 で実行して確かめる |
 | U-E | （**閉じた**）`ItemService` は 2 つあり、初期付与はパッケージ版を直接呼ぶ（8.5 節）。パッケージ版は `mst_item` の存在を検査しない（読んだ） | 8.5 節。運営のシートへの `free_diamond` の追加が S3 の前提作業 |
 | U-F | `Makefile` の `migrate_group` は `../packages/*/database/migrations/mst` を `--path` に渡すので、`nexus-core/database/migrations/mst/` に置けば読まれる（読んだ） | S3 では `make migrate` の実行だけ確認 |
 | U-G | **既存のスタミナの不具合の疑い**（本機能の範囲外。読んだだけで未実行）: 最大値のとき `last_recovery_at` は進まず、`consumeStamina` は `current_stamina` だけ更新して `last_recovery_at` をリセットしない。そのため、初期スタミナ（最大値）のプレイヤーが消費しても、`last_recovery_at` は作成時刻のままで、次に回復を計算した時点で**経過が大きく、一気に満タンまで回復する**恐れがある。初期スタミナの付与（8 節）でこの経路に新規プレイヤーが全員入る | 人に報告。別の修正（`fix/`）として扱う。ホームのスタミナ表示の期待値（動画）に影響しうる |

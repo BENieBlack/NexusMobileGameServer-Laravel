@@ -21,7 +21,7 @@ class MstEquipmentSeeder extends Seeder
         _BaseMst::allowWrites();
 
         // 既存データをクリア
-        DB::connection('mst')->table('mst_equipment')->truncate();
+        DB::connection('master')->table('mst_equipment')->truncate();
 
         $equipments = [
             // 火属性武器

@@ -222,7 +222,7 @@ class UnitLevelUpTest extends TestCase
     #[Test]
     public function 最大レベルのユニットは次のレベルまでがnull(): void
     {
-        DB::connection('trx1')->table('trx_unit')
+        DB::connection('shard1')->table('trx_unit')
             ->where('id', $this->trxUnitId)
             ->update(['level' => 10, 'level_exp' => 2000]);
 
@@ -267,7 +267,7 @@ class UnitLevelUpTest extends TestCase
 
     private function findUnit(?int $trxUnitId = null): object
     {
-        $row = DB::connection('trx1')->table('trx_unit')
+        $row = DB::connection('shard1')->table('trx_unit')
             ->where('id', $trxUnitId ?? $this->trxUnitId)
             ->first();
 
@@ -278,7 +278,7 @@ class UnitLevelUpTest extends TestCase
 
     private function findItemAmount(string $mstItemId): int
     {
-        $row = DB::connection('trx1')->table('trx_item')
+        $row = DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('mst_item_id', $mstItemId)
             ->first();
@@ -288,14 +288,14 @@ class UnitLevelUpTest extends TestCase
 
     private function cleanUpTestData(): void
     {
-        DB::connection('trx1')->table('trx_unit')->whereIn('id', [$this->trxUnitId, $this->otherTrxUnitId])->delete();
-        DB::connection('trx1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->delete();
-        DB::connection('mst')->table('mst_unit__l10n')->where('mst_unit_id', 'unit_001')->delete();
-        DB::connection('mst')->table('mst_unit')->where('id', 'unit_001')->delete();
-        DB::connection('mst')->table('mst_unit_level')->where('rarity', 'SR')->delete();
-        DB::connection('mst')->table('mst_item__l10n')
+        DB::connection('shard1')->table('trx_unit')->whereIn('id', [$this->trxUnitId, $this->otherTrxUnitId])->delete();
+        DB::connection('shard1')->table('trx_item')->where('sys_player_id', $this->sysPlayerId)->delete();
+        DB::connection('master')->table('mst_unit__l10n')->where('mst_unit_id', 'unit_001')->delete();
+        DB::connection('master')->table('mst_unit')->where('id', 'unit_001')->delete();
+        DB::connection('master')->table('mst_unit_level')->where('rarity', 'SR')->delete();
+        DB::connection('master')->table('mst_item__l10n')
             ->whereIn('mst_item_id', [self::EXP_ITEM_ID, self::WRONG_ITEM_ID])->delete();
-        DB::connection('mst')->table('mst_item')
+        DB::connection('master')->table('mst_item')
             ->whereIn('id', [self::EXP_ITEM_ID, self::WRONG_ITEM_ID])->delete();
 
         // 入れたマスターをキャッシュに残さない
@@ -306,7 +306,7 @@ class UnitLevelUpTest extends TestCase
     {
         $this->cleanUpTestData();
 
-        DB::connection('mst')->table('mst_unit')->insert([
+        DB::connection('master')->table('mst_unit')->insert([
             'id' => 'unit_001',
             'type' => 'Attack',
             'element' => 'Fire',
@@ -315,7 +315,7 @@ class UnitLevelUpTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        DB::connection('mst')->table('mst_unit__l10n')->insert([
+        DB::connection('master')->table('mst_unit__l10n')->insert([
             'mst_unit_id' => 'unit_001',
             'language' => 'ja',
             'name' => 'テストユニット',
@@ -324,7 +324,7 @@ class UnitLevelUpTest extends TestCase
         ]);
 
         $levels = [1 => 0, 2 => 100, 3 => 250, 4 => 400, 5 => 600, 6 => 800, 7 => 1050, 8 => 1300, 9 => 1600, 10 => 2000];
-        DB::connection('mst')->table('mst_unit_level')->insert(
+        DB::connection('master')->table('mst_unit_level')->insert(
             array_map(
                 fn (int $level, int $requiredExp) => [
                     'id' => MstUnitLevel::makeId('SR', $level),
@@ -339,7 +339,7 @@ class UnitLevelUpTest extends TestCase
             )
         );
 
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             [
                 'id' => self::EXP_ITEM_ID,
                 'type' => 'UnitEnhancement',
@@ -358,7 +358,7 @@ class UnitLevelUpTest extends TestCase
             ],
         ]);
 
-        DB::connection('mst')->table('mst_item__l10n')->insert([
+        DB::connection('master')->table('mst_item__l10n')->insert([
             [
                 'mst_item_id' => self::EXP_ITEM_ID,
                 'language' => 'ja',
@@ -377,7 +377,7 @@ class UnitLevelUpTest extends TestCase
             ],
         ]);
 
-        DB::connection('trx1')->table('trx_unit')->insert([
+        DB::connection('shard1')->table('trx_unit')->insert([
             [
                 'id' => $this->trxUnitId,
                 'sys_player_id' => $this->sysPlayerId,
@@ -402,7 +402,7 @@ class UnitLevelUpTest extends TestCase
             ],
         ]);
 
-        DB::connection('trx1')->table('trx_item')->insert([
+        DB::connection('shard1')->table('trx_item')->insert([
             [
                 'sys_player_id' => $this->sysPlayerId,
                 'mst_item_id' => self::EXP_ITEM_ID,

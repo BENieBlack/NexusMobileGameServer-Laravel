@@ -63,7 +63,7 @@ class MstVipLoginBonusRepositoryTest extends TestCase
 
     private function makeBonus(string $id, int $vipLevel): void
     {
-        DB::connection('mst')->table('mst_vip_login_bonus')->insert([
+        DB::connection('master')->table('mst_vip_login_bonus')->insert([
             'id' => $id, 'vip_level' => $vipLevel, 'loop_days' => 7, 'is_active' => true,
         ]);
         $this->refreshMstCache();
@@ -71,7 +71,7 @@ class MstVipLoginBonusRepositoryTest extends TestCase
 
     private function makeContent(string $bonusId, int $day, string $contentMstId, int $sortDesc = 0): void
     {
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->insert([
+        DB::connection('master')->table('mst_vip_login_bonus_content')->insert([
             'id' => MstVipLoginBonusContent::makeId($bonusId, $day, 'item', $contentMstId),
             'mst_vip_login_bonus_id' => $bonusId, 'day' => $day,
             'content_type' => 'item', 'content_mst_id' => $contentMstId,
@@ -81,7 +81,7 @@ class MstVipLoginBonusRepositoryTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_vip_login_bonus')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus')->delete();
     }
 }

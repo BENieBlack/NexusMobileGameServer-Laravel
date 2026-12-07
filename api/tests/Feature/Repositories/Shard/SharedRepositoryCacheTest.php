@@ -83,7 +83,7 @@ class SharedRepositoryCacheTest extends TestCase
         $repository = app(TrxItemRepository::class);
         ApiSession::setSysPlayerId($this->playerA);
 
-        DB::connection(ApiSession::resolveConnectionName('trx'))
+        DB::connection(ApiSession::resolveConnectionName('shard'))
             ->table('trx_item')->where('sys_player_id', $this->playerA)->delete();
 
         // 1回目でDBを引き、0件をキャッシュする
@@ -119,7 +119,7 @@ class SharedRepositoryCacheTest extends TestCase
             'フラッシュ後は採番されたIDで引けるべき'
         );
 
-        DB::connection(ApiSession::resolveConnectionName('trx'))
+        DB::connection(ApiSession::resolveConnectionName('shard'))
             ->table('trx_unit')->where('sys_player_id', $this->playerA)->delete();
     }
 
@@ -128,19 +128,19 @@ class SharedRepositoryCacheTest extends TestCase
      */
     private function assignShards(): void
     {
-        $nodeId = DB::connection('sys')->table('sys_sharding_node')->value('id');
+        $nodeId = DB::connection('system')->table('sys_sharding_node')->value('id');
 
         if ($nodeId === null) {
             $this->artisan('db:seed', [
-                '--database' => 'sys',
+                '--database' => 'system',
                 '--class' => 'Database\\Seeders\\SysShardingSeeder',
                 '--force' => true,
             ]);
-            $nodeId = DB::connection('sys')->table('sys_sharding_node')->value('id');
+            $nodeId = DB::connection('system')->table('sys_sharding_node')->value('id');
         }
 
         foreach ([$this->playerA, $this->playerB] as $sysPlayerId) {
-            DB::connection('sys')->table('sys_sharding_node_player')->updateOrInsert(
+            DB::connection('system')->table('sys_sharding_node_player')->updateOrInsert(
                 ['sys_player_id' => $sysPlayerId],
                 [
                     'sys_sharding_node_id' => $nodeId,
@@ -156,7 +156,7 @@ class SharedRepositoryCacheTest extends TestCase
     {
         ApiSession::setSysPlayerId($sysPlayerId);
 
-        DB::connection(ApiSession::resolveConnectionName('trx'))->table('trx_item')->insert([
+        DB::connection(ApiSession::resolveConnectionName('shard'))->table('trx_item')->insert([
             'sys_player_id' => $sysPlayerId,
             'mst_item_id' => $mstItemId,
             'free_amount' => $amount,
@@ -173,12 +173,12 @@ class SharedRepositoryCacheTest extends TestCase
     {
         foreach ([$this->playerA, $this->playerB] as $sysPlayerId) {
             ApiSession::setSysPlayerId($sysPlayerId);
-            DB::connection(ApiSession::resolveConnectionName('trx'))
+            DB::connection(ApiSession::resolveConnectionName('shard'))
                 ->table('trx_item')->where('sys_player_id', $sysPlayerId)->delete();
             ApiSession::clearForTest();
         }
 
-        DB::connection('sys')->table('sys_sharding_node_player')
+        DB::connection('system')->table('sys_sharding_node_player')
             ->whereIn('sys_player_id', [$this->playerA, $this->playerB])->delete();
     }
 }

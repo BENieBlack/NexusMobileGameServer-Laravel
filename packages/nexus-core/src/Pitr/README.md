@@ -10,7 +10,7 @@ TrxDB故障時のポイントインタイムリカバリーシステム
 
 - ✅ **自動変更ログ記録**: すべてのTrxDB操作を自動でLogDBに記録
 - ✅ **完全整合性保証**: TrxDBとLogDBを同時トランザクションで管理（ログ欠損ゼロ）
-- ✅ **LogDBシャーディング対応**: trx1→log1, trx2→log2の1:1マッピング
+- ✅ **LogDBシャーディング対応**: shard1→log1, shard2→log2の1:1マッピング
 - ✅ **差分UPDATE記録**: 変更された列のみ記録（ストレージ削減）
 - ✅ **バッチ書き込み最適化**: デフォルト1000件/バッチ
 
@@ -37,7 +37,7 @@ php artisan trx:migrate   # trx と log のテーブルを全シャードに作�
 
 ```bash
 # PITR設定
-PITR_ACTIVE_TRX_CONNECTIONS=trx1,trx2  # 使用するTrxDB接続（カンマ区切り）
+PITR_ACTIVE_TRX_CONNECTIONS=shard1,shard2  # 使用するTrxDB接続（カンマ区切り）
 PITR_BATCH_SIZE=1000                    # バッチサイズ
 PITR_ENABLE_COMPRESSION=false           # JSON圧縮（オプション）
 ```
@@ -85,7 +85,7 @@ class PlayerService
 | id | UUID | ログID |
 | unique_request_id | VARCHAR(100) | リクエスト一意ID |
 | sys_player_id | BIGINT | プレイヤーID |
-| shard_connection | VARCHAR(20) | シャード接続名（trx1, trx2） |
+| shard_connection | VARCHAR(20) | シャード接続名（shard1, shard2） |
 | table_name | VARCHAR(100) | 対象テーブル名 |
 | operation | ENUM | INSERT/UPDATE/DELETE |
 | before_data | JSON | 変更前データ |
@@ -107,13 +107,13 @@ php artisan test --filter=Pitr
 ### 整合性保証
 
 ```
-1. DB::connection('sys')->beginTransaction()
-2. DB::connection('trx')->beginTransaction()
+1. DB::connection('system')->beginTransaction()
+2. DB::connection('shard1')->beginTransaction()
 3. DB::connection('log')->beginTransaction()  ← 同時開始
 4. ビジネスロジック実行
 5. QueryManager::flush() → TrxDB + LogDB PITR書き込み
-6. DB::connection('sys')->commit()
-7. DB::connection('trx')->commit()
+6. DB::connection('system')->commit()
+7. DB::connection('shard1')->commit()
 8. DB::connection('log')->commit()  ← 同時コミット
 ```
 

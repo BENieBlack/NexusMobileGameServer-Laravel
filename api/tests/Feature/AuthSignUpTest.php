@@ -85,7 +85,7 @@ class AuthSignUpTest extends TestCase
         $response->assertJsonStructure(['sys_player' => ['my_id'], 'token' => ['access_token']]);
 
         // device_info は空として保存される
-        $deviceInfo = DB::connection('sys')->table('sys_player_device')->where('uuid', $deviceId)->value('device_info');
+        $deviceInfo = DB::connection('system')->table('sys_player_device')->where('uuid', $deviceId)->value('device_info');
         $this->assertContains($deviceInfo, [null, '[]', '{}'], 'device_info は空で保存される');
     }
 

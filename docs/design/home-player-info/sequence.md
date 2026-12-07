@@ -195,8 +195,8 @@ sequenceDiagram
 - **sign_up の冪等**: sign_up は冪等ミドルウェアの対象外（未認証）。再送は 2 回目が 10004 になるだけで、初期データは 1 回だけ。クライアントは 10004 を受けたら sign_in に切り替える（title-to-home の方針）。
 - **sign_in → sign_up の切り替え**（sign_in が 10002 を返し、クライアントが sign_up する流れ。title-to-home 3 節）: sign_in は何も書かないので初期データに影響しない。sign_up は上の図のとおり。
 - **レート制限**: sign_up は IP 10/h・device 3/h（title-to-home）。初期データを足しても変わらない。429 のとき署名の検証後なので、初期データは書かれない。
-- **TiDB モード**（`TidbMode::isEnabled()`）では `assign` を呼ばず、trx の接続は `trx1` 固定。付与は同じ呼び出しで `trx1` に入る見込み（未確認）。
-- **書き込み先のシャード**: 割り当て（`assign`）が `sys_sharding_node_player` に書いた行を、同じトランザクションの `sys` 接続で読んで trx の接続名を決める。Redis のシャードキャッシュ（`shard:player:{id}`）は未設定のためミスして DB を引く（読んだ。実行はしていない）。
+- **TiDB モード**（`TidbMode::isEnabled()`）では `assign` を呼ばず、trx の接続は `shard1` 固定。付与は同じ呼び出しで `shard1` に入る見込み（未確認）。
+- **書き込み先のシャード**: 割り当て（`assign`）が `sys_sharding_node_player` に書いた行を、同じトランザクションの `system` 接続で読んで trx の接続名を決める。Redis のシャードキャッシュ（`shard:player:{id}`）は未設定のためミスして DB を引く（読んだ。実行はしていない）。
 - **ログ**: 付与は `log_*`（PITR 変更ログ・ウォレットの履歴など）を同じトランザクションで書く（既存の付与経路の性質。読んだ）。
 
 ## 5. マスターのデプロイ（U1。運用の手順）

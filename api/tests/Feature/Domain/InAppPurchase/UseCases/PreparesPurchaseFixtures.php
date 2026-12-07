@@ -22,10 +22,10 @@ trait PreparesPurchaseFixtures
      */
     private function assertVipPointAndLogsRecorded(): void
     {
-        $player = DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->first();
+        $player = DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->first();
         $this->assertSame(self::VIP_POINT, $player->vip_point);
 
-        $log = DB::connection('trx1')->table('log_action_in_app_purchase')
+        $log = DB::connection('shard1')->table('log_action_in_app_purchase')
             ->where('sys_player_id', $this->sysPlayerId)->first();
         $this->assertNotNull($log);
         $this->assertSame('purchased', $log->status);
@@ -56,7 +56,7 @@ trait PreparesPurchaseFixtures
         string $purchaseLimitReset = 'none',
     ): MstInAppPurchase {
         $platformProductId = MstBillingPlatformProduct::makeId('google_play', strtolower($type));
-        DB::connection('mst')->table('mst_billing_platform_product')->insert([
+        DB::connection('master')->table('mst_billing_platform_product')->insert([
             'id' => $platformProductId,
             'deploy_key' => self::DEPLOY_KEY,
             'platform_product_id' => strtolower($type),
@@ -70,7 +70,7 @@ trait PreparesPurchaseFixtures
         ]);
 
         $id = 'iap_test_'.strtolower($type);
-        DB::connection('mst')->table('mst_in_app_purchase')->insert([
+        DB::connection('master')->table('mst_in_app_purchase')->insert([
             'id' => $id,
             'deploy_key' => self::DEPLOY_KEY,
             'type' => $type,
@@ -86,12 +86,12 @@ trait PreparesPurchaseFixtures
             'updated_at' => now(),
         ]);
 
-        return MstInAppPurchase::on('mst')->findOrFail($id);
+        return MstInAppPurchase::on('master')->findOrFail($id);
     }
 
     private function createPackContents(string $mstInAppPurchaseId): void
     {
-        DB::connection('mst')->table('mst_in_app_purchase_content')->insert([
+        DB::connection('master')->table('mst_in_app_purchase_content')->insert([
             [
                 'deploy_key' => self::DEPLOY_KEY,
                 'id' => MstInAppPurchaseContent::makeId($mstInAppPurchaseId, 'item', 'free_diamond'),
@@ -122,7 +122,7 @@ trait PreparesPurchaseFixtures
 
     private function createPassEffect(string $mstInAppPurchaseId): void
     {
-        DB::connection('mst')->table('mst_in_app_purchase_effect')->insert([
+        DB::connection('master')->table('mst_in_app_purchase_effect')->insert([
             'deploy_key' => self::DEPLOY_KEY,
             'id' => MstInAppPurchaseEffect::makeId($mstInAppPurchaseId, 'exp_boost'),
             'mst_in_app_purchase_id' => $mstInAppPurchaseId,
@@ -135,7 +135,7 @@ trait PreparesPurchaseFixtures
 
     private function createPlayer(): void
     {
-        DB::connection('sys')->table('sys_player')->insert([
+        DB::connection('system')->table('sys_player')->insert([
             'id' => $this->sysPlayerId,
             'uuid' => 'test-uuid-buy-pack-pass',
             'my_id' => 'TEST0002',
@@ -152,13 +152,13 @@ trait PreparesPurchaseFixtures
     private function cleanUp(): void
     {
         foreach (['trx_diamond', 'trx_diamond_balance', 'trx_item', 'trx_unit', 'trx_in_app_purchase', 'trx_in_app_purchase_effect'] as $table) {
-            DB::connection('trx1')->table($table)->delete();
+            DB::connection('shard1')->table($table)->delete();
         }
-        DB::connection('trx1')->table('log_action_in_app_purchase')->delete();
-        DB::connection('trx1')->table('log_action_vip_point_change')->delete();
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
+        DB::connection('shard1')->table('log_action_in_app_purchase')->delete();
+        DB::connection('shard1')->table('log_action_vip_point_change')->delete();
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
         foreach (['mst_in_app_purchase', 'mst_billing_platform_product', 'mst_in_app_purchase_content', 'mst_in_app_purchase_effect'] as $table) {
-            DB::connection('mst')->table($table)->delete();
+            DB::connection('master')->table($table)->delete();
         }
     }
 

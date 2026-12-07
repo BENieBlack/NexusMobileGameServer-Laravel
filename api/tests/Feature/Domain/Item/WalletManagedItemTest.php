@@ -316,13 +316,13 @@ class WalletManagedItemTest extends TestCase
     {
         // is_wallet を立てた直後はキャッシュがまだ false を返す。
         // コマンドがキャッシュ越しに読むと、1件も移さないまま成功扱いで終わる
-        DB::connection('mst')->table('mst_item')
+        DB::connection('master')->table('mst_item')
             ->where('id', self::WALLET_ITEM)->update(['is_wallet' => false]);
         $this->refreshMstCache();
 
         // キャッシュを false で温めてから、DBだけ true に戻す
         $this->assertFalse(app(MstItemRepository::class)->isWalletManaged(self::WALLET_ITEM));
-        DB::connection('mst')->table('mst_item')
+        DB::connection('master')->table('mst_item')
             ->where('id', self::WALLET_ITEM)->update(['is_wallet' => true]);
 
         $this->makeTrxItem(self::WALLET_ITEM, freeAmount: 700);
@@ -402,7 +402,7 @@ class WalletManagedItemTest extends TestCase
 
     private function makeMstItems(): void
     {
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             [
                 'id' => self::WALLET_ITEM,
                 'type' => 'Currency',
@@ -433,7 +433,7 @@ class WalletManagedItemTest extends TestCase
                 ->where('sys_player_id', $this->sysPlayerId)->delete();
         }
 
-        DB::connection('mst')->table('mst_item')
+        DB::connection('master')->table('mst_item')
             ->whereIn('id', [self::WALLET_ITEM, self::NORMAL_ITEM])->delete();
 
         $this->refreshMstCache();

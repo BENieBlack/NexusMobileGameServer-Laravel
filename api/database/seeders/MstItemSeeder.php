@@ -22,8 +22,8 @@ class MstItemSeeder extends Seeder
 
         // 既存データをクリア。表示名（mst_item__l10n）も mst_item と一緒に消して作り直す
         // （どちらか片方だけ残ると、行の過不足や主キー重複で冪等でなくなるため）
-        DB::connection('mst')->table('mst_item')->truncate();
-        DB::connection('mst')->table('mst_item__l10n')->truncate();
+        DB::connection('master')->table('mst_item')->truncate();
+        DB::connection('master')->table('mst_item__l10n')->truncate();
 
         // 各行は 'name'（ja の表示名。必須）と 'description'（省略可。省略は null）を持つ。
         // ID と名前を別の配列に分けず、足し漏れを防ぐ（設計 free-diamond-item db.md 10.2 節）。
@@ -218,7 +218,7 @@ class MstItemSeeder extends Seeder
             // mst_item__l10n から名前を引く。他言語は運営がマスター投入で足す。
             // l10n は L10n モデルを持たない方針（設計 U-S10）なのでクエリビルダーで入れる。
             // created_at / updated_at はテーブルの既定値（CURRENT_TIMESTAMP）に任せる
-            DB::connection('mst')->table('mst_item__l10n')->insert([
+            DB::connection('master')->table('mst_item__l10n')->insert([
                 'deploy_key' => self::DEPLOY_KEY,
                 'mst_item_id' => $itemData['id'],
                 'language' => 'ja',

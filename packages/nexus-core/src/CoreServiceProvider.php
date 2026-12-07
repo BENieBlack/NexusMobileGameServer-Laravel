@@ -63,7 +63,7 @@ class CoreServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // マイグレーションをロード（動的シャーディング対応）
-        // 注意: php artisan trx:migrate で全シャード（trx1, trx2, ...）に実行（trx と log のテーブルを含む）
+        // 注意: php artisan trx:migrate で全シャード（shard1, shard2, ...）に実行（trx と log のテーブルを含む）
         $this->publishes([
             __DIR__.'/../config/nexus-core.php' => config_path('nexus-core.php'),
         ], 'nexus-core-config');

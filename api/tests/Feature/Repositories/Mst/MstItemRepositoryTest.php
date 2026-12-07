@@ -95,7 +95,7 @@ class MstItemRepositoryTest extends TestCase
 
     private function makeItem(string $id, bool $isWallet): void
     {
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             'id' => $id,
             'type' => $isWallet ? 'Currency' : 'Recovery',
             'effect' => $isWallet ? 'None' : 'HealHP',
@@ -108,7 +108,7 @@ class MstItemRepositoryTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_item')
+        DB::connection('master')->table('mst_item')
             ->whereIn('id', ['gold', 'coin', 'item_potion'])->delete();
 
         $this->refreshMstCache();

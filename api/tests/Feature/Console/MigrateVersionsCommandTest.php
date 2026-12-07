@@ -43,7 +43,7 @@ class MigrateVersionsCommandTest extends TestCase
     {
         parent::setUp();
 
-        $this->baseDatabase = (string) config('database.connections.mst.database');
+        $this->baseDatabase = (string) config('database.connections.master.database');
         $this->altDatabase = $this->ensureAltMstMigrated();
         $this->scratchDatabase = config('app.name').'-testing-master-9999999999-migratescratch';
 
@@ -63,14 +63,14 @@ class MigrateVersionsCommandTest extends TestCase
             {
                 public function up(): void
                 {
-                    Schema::connection('mst')->create('mst_migrate_probe', function (Blueprint $table) {
+                    Schema::connection('master')->create('mst_migrate_probe', function (Blueprint $table) {
                         $table->string('id')->primary();
                     });
                 }
 
                 public function down(): void
                 {
-                    Schema::connection('mst')->dropIfExists('mst_migrate_probe');
+                    Schema::connection('master')->dropIfExists('mst_migrate_probe');
                 }
             };
             PHP);
@@ -81,9 +81,9 @@ class MigrateVersionsCommandTest extends TestCase
     protected function tearDown(): void
     {
         $this->cleanProbe();
-        DB::connection('mst_alt')->statement('DROP DATABASE IF EXISTS `'.$this->scratchDatabase.'`');
+        DB::connection('master_alt')->statement('DROP DATABASE IF EXISTS `'.$this->scratchDatabase.'`');
         File::deleteDirectory($this->pathDir);
-        DB::purge('mst_alt');
+        DB::purge('master_alt');
 
         parent::tearDown();
     }
@@ -94,8 +94,8 @@ class MigrateVersionsCommandTest extends TestCase
         SysDeployFixture::insert(2026010101, null, true, $this->altDatabase);
         SysDeployFixture::insert(2026010201, null, true, $this->scratchDatabase);
         SysDeployFixture::insert(2026010301, null, true, 'nexus-testing-master-dropped', true);
-        DB::connection('sys')->table('sys_deploy_master')->where('mst_database', $this->altDatabase)->update(['schema_fingerprint' => str_repeat('a', 64)]);
-        DB::connection('sys')->table('sys_deploy_master')->where('mst_database', $this->scratchDatabase)->update(['schema_fingerprint' => str_repeat('b', 64)]);
+        DB::connection('system')->table('sys_deploy_master')->where('mst_database', $this->altDatabase)->update(['schema_fingerprint' => str_repeat('a', 64)]);
+        DB::connection('system')->table('sys_deploy_master')->where('mst_database', $this->scratchDatabase)->update(['schema_fingerprint' => str_repeat('b', 64)]);
         $before = $this->fingerprintMap();
 
         $output = new BufferedOutput;
@@ -133,8 +133,8 @@ class MigrateVersionsCommandTest extends TestCase
         }
         $this->assertSame($droppedBefore, $map['nexus-testing-master-dropped'], '掃除済みの版は触らない');
 
-        $this->assertSame($this->baseDatabase, config('database.connections.mst.database'));
-        $this->assertSame($this->baseDatabase, DB::connection('mst')->getDatabaseName());
+        $this->assertSame($this->baseDatabase, config('database.connections.master.database'));
+        $this->assertSame($this->baseDatabase, DB::connection('master')->getDatabaseName());
         $this->assertLockFree();
     }
 
@@ -155,7 +155,7 @@ class MigrateVersionsCommandTest extends TestCase
         $map = $this->fingerprintMap();
         $this->assertSame($before['nexus-testing-master-missing-db'], $map['nexus-testing-master-missing-db']);
         $this->assertNotSame($before[$this->scratchDatabase], $map[$this->scratchDatabase]);
-        $this->assertSame($this->baseDatabase, config('database.connections.mst.database'));
+        $this->assertSame($this->baseDatabase, config('database.connections.master.database'));
         $this->assertLockFree();
     }
 
@@ -165,8 +165,8 @@ class MigrateVersionsCommandTest extends TestCase
         SysDeployFixture::insert(2026010101, null, true, $this->scratchDatabase);
         $before = $this->fingerprintMap();
 
-        config(['database.connections.sys_other' => config('database.connections.sys')]);
-        $holder = DB::connection('sys_other');
+        config(['database.connections.system_other' => config('database.connections.system')]);
+        $holder = DB::connection('system_other');
         $name = (new MasterDeployLock)->name();
         $this->assertSame(1, (int) $holder->selectOne('SELECT GET_LOCK(?, 0) AS l', [$name])->l);
 
@@ -176,7 +176,7 @@ class MigrateVersionsCommandTest extends TestCase
                 ->assertExitCode(1);
         } finally {
             $holder->selectOne('SELECT RELEASE_LOCK(?) AS l', [$name]);
-            DB::purge('sys_other');
+            DB::purge('system_other');
         }
 
         $this->assertFalse($this->hasProbe($this->scratchDatabase));
@@ -187,30 +187,30 @@ class MigrateVersionsCommandTest extends TestCase
     public function ロック名は_nexus_master_deploy_にsysのd_b名を付け_64文字を超えたらmd5で縮める(): void
     {
         $lock = new MasterDeployLock;
-        $this->assertSame('nexus_master_deploy:'.config('database.connections.sys.database'), $lock->name());
+        $this->assertSame('nexus_master_deploy:'.config('database.connections.system.database'), $lock->name());
 
         $long = str_repeat('x', 60);
-        config(['database.connections.sys_long' => [...config('database.connections.sys'), 'database' => $long]]);
+        config(['database.connections.system_long' => [...config('database.connections.system'), 'database' => $long]]);
         $name = 'nexus_master_deploy:'.md5('nexus_master_deploy:'.$long);
-        $this->assertSame($name, $this->nameOn('sys_long'));
+        $this->assertSame($name, $this->nameOn('system_long'));
     }
 
     #[Test]
     public function 指紋は_mst表の構造だけで決まり_表の追加で変わる(): void
     {
-        // mst 接続はテストのトランザクションの中で information_schema が古いままなので、別の接続で読む
-        $fingerprint = new MstSchemaFingerprint('mst_alt');
+        // master 接続はテストのトランザクションの中で information_schema が古いままなので、別の接続で読む
+        $fingerprint = new MstSchemaFingerprint('master_alt');
         $first = $fingerprint->fingerprint($this->scratchDatabase);
 
         $this->assertSame($first, $fingerprint->fingerprint($this->scratchDatabase));
         $this->assertSame(hash('sha256', json_encode($fingerprint->definition($this->scratchDatabase), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)), $first);
 
-        DB::connection('mst_alt')->statement('CREATE TABLE `'.$this->scratchDatabase.'`.`'.self::PROBE_TABLE.'` (id VARCHAR(255) NOT NULL PRIMARY KEY)');
+        DB::connection('master_alt')->statement('CREATE TABLE `'.$this->scratchDatabase.'`.`'.self::PROBE_TABLE.'` (id VARCHAR(255) NOT NULL PRIMARY KEY)');
         $this->assertNotSame($first, $fingerprint->fingerprint($this->scratchDatabase));
 
         // mst_ で始まらない表（migrations など）は指紋に入らない
-        DB::connection('mst_alt')->statement('DROP TABLE `'.$this->scratchDatabase.'`.`'.self::PROBE_TABLE.'`');
-        DB::connection('mst_alt')->statement('CREATE TABLE `'.$this->scratchDatabase.'`.`other_table` (id INT)');
+        DB::connection('master_alt')->statement('DROP TABLE `'.$this->scratchDatabase.'`.`'.self::PROBE_TABLE.'`');
+        DB::connection('master_alt')->statement('CREATE TABLE `'.$this->scratchDatabase.'`.`other_table` (id INT)');
         $this->assertSame($first, $fingerprint->fingerprint($this->scratchDatabase));
     }
 
@@ -219,8 +219,8 @@ class MigrateVersionsCommandTest extends TestCase
     {
         SysDeployFixture::insert(2026010101, null, true, $this->scratchDatabase);
 
-        config(['database.connections.sys_other' => config('database.connections.sys')]);
-        $holder = DB::connection('sys_other');
+        config(['database.connections.system_other' => config('database.connections.system')]);
+        $holder = DB::connection('system_other');
         $name = (new MasterDeployLock)->name();
         $holder->selectOne('SELECT GET_LOCK(?, 0) AS l', [$name]);
 
@@ -228,7 +228,7 @@ class MigrateVersionsCommandTest extends TestCase
             $this->artisan('mst:migrate-versions', ['--dry-run' => true])->assertExitCode(0);
         } finally {
             $holder->selectOne('SELECT RELEASE_LOCK(?) AS l', [$name]);
-            DB::purge('sys_other');
+            DB::purge('system_other');
         }
     }
 
@@ -252,12 +252,12 @@ class MigrateVersionsCommandTest extends TestCase
         // tool の版の作成と同じ: mst_% の表定義に加えて migrations 表の定義と行を基底から写す（createScratchDatabase が表定義を写す）
         $this->copyMigrationsToScratch();
         SysDeployFixture::insert(2026010101, null, true, $this->scratchDatabase);
-        $count = DB::connection('mst_alt')->table($this->scratchDatabase.'.migrations')->count();
+        $count = DB::connection('master_alt')->table($this->scratchDatabase.'.migrations')->count();
 
         $this->artisan('mst:migrate-versions')->expectsOutputToContain('Nothing to migrate')->assertExitCode(0);
 
-        $this->assertSame($count, DB::connection('mst_alt')->table($this->scratchDatabase.'.migrations')->count());
-        $fingerprint = new MstSchemaFingerprint('mst_alt');
+        $this->assertSame($count, DB::connection('master_alt')->table($this->scratchDatabase.'.migrations')->count());
+        $fingerprint = new MstSchemaFingerprint('master_alt');
         $this->assertSame($fingerprint->fingerprint($this->baseDatabase), $this->fingerprintMap()[$this->scratchDatabase]);
     }
 
@@ -265,14 +265,14 @@ class MigrateVersionsCommandTest extends TestCase
     public function migrations表が無い旧版は_指紋が違うとき基底の最新のbatchだけが流れる(): void
     {
         // 基底の記録に batch 2（今回のリリースの追加分）を足す。旧版は batch 1 の状態で、指紋は基底と違う
-        DB::connection('mst')->table('migrations')->insert(['migration' => '2099_01_01_000001_create_mst_migrate_probe', 'batch' => 2]);
+        DB::connection('master')->table('migrations')->insert(['migration' => '2099_01_01_000001_create_mst_migrate_probe', 'batch' => 2]);
         $this->makeScratchDiffer();
         SysDeployFixture::insert(2026010101, null, true, $this->scratchDatabase);
 
         $this->artisan('mst:migrate-versions', ['--path' => [$this->pathDir], '--realpath' => true])->assertExitCode(0);
 
         $this->assertTrue($this->hasProbe($this->scratchDatabase), 'batch 2 だけが流れる');
-        $batches = DB::connection('mst_alt')->table($this->scratchDatabase.'.migrations')->pluck('batch', 'migration')->all();
+        $batches = DB::connection('master_alt')->table($this->scratchDatabase.'.migrations')->pluck('batch', 'migration')->all();
         $this->assertSame(2, $batches['2099_01_01_000001_create_mst_migrate_probe']);
         $this->assertSame([1, 2], array_values(array_unique(array_values($batches))));
     }
@@ -295,7 +295,7 @@ class MigrateVersionsCommandTest extends TestCase
     #[Test]
     public function migrations表が空の旧版は失敗にする(): void
     {
-        DB::connection('mst_alt')->statement('CREATE TABLE `'.$this->scratchDatabase.'`.`migrations` LIKE `'.$this->baseDatabase.'`.`migrations`');
+        DB::connection('master_alt')->statement('CREATE TABLE `'.$this->scratchDatabase.'`.`migrations` LIKE `'.$this->baseDatabase.'`.`migrations`');
         SysDeployFixture::insert(2026010101, null, true, $this->scratchDatabase);
 
         $this->artisan('mst:migrate-versions', ['--path' => [$this->pathDir], '--realpath' => true])
@@ -312,18 +312,18 @@ class MigrateVersionsCommandTest extends TestCase
         $command = app(MigrateVersionsCommand::class);
         $method = new ReflectionMethod($command, 'prepareMigrationsTable');
 
-        config(['database.connections.mst.database' => $this->scratchDatabase]);
-        DB::purge('mst');
+        config(['database.connections.master.database' => $this->scratchDatabase]);
+        DB::purge('master');
         try {
-            $fingerprint = (new MstSchemaFingerprint('mst_alt'))->fingerprint($this->scratchDatabase);
+            $fingerprint = (new MstSchemaFingerprint('master_alt'))->fingerprint($this->scratchDatabase);
             // migration 列（255 文字）に入らない値で、写しの INSERT を失敗させる
             $method->invoke($command, $this->scratchDatabase, $fingerprint, [['migration' => str_repeat('x', 300), 'batch' => 1]]);
             $this->fail('例外になるはず');
         } catch (\Throwable $e) {
             $this->assertNotInstanceOf(AssertionFailedError::class, $e);
         } finally {
-            config(['database.connections.mst.database' => $this->baseDatabase]);
-            DB::purge('mst');
+            config(['database.connections.master.database' => $this->baseDatabase]);
+            DB::purge('master');
         }
 
         $this->assertFalse($this->hasMigrationsTable($this->scratchDatabase), '作りかけの表は DROP する');
@@ -331,7 +331,7 @@ class MigrateVersionsCommandTest extends TestCase
 
     private function copyMigrationsToScratch(): void
     {
-        $connection = DB::connection('mst_alt');
+        $connection = DB::connection('master_alt');
         $connection->statement('CREATE TABLE `'.$this->scratchDatabase.'`.`migrations` LIKE `'.$this->baseDatabase.'`.`migrations`');
         $connection->statement('INSERT INTO `'.$this->scratchDatabase.'`.`migrations` SELECT * FROM `'.$this->baseDatabase.'`.`migrations`');
     }
@@ -341,12 +341,12 @@ class MigrateVersionsCommandTest extends TestCase
      */
     private function makeScratchDiffer(): void
     {
-        DB::connection('mst_alt')->statement('CREATE TABLE `'.$this->scratchDatabase.'`.`mst_scratch_extra` (id VARCHAR(64) NOT NULL PRIMARY KEY)');
+        DB::connection('master_alt')->statement('CREATE TABLE `'.$this->scratchDatabase.'`.`mst_scratch_extra` (id VARCHAR(64) NOT NULL PRIMARY KEY)');
     }
 
     private function hasMigrationsTable(string $database): bool
     {
-        return DB::connection('mst_alt')->selectOne(
+        return DB::connection('master_alt')->selectOne(
             "SELECT 1 AS found FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'migrations'",
             [$database],
         ) !== null;
@@ -354,21 +354,21 @@ class MigrateVersionsCommandTest extends TestCase
 
     private function nameOn(string $connection): string
     {
-        // name() は sys 接続を使うので、一時的に sys を差し替えて読む
-        $original = config('database.connections.sys');
-        config(['database.connections.sys' => config("database.connections.{$connection}")]);
-        DB::purge('sys');
+        // name() は system 接続を使うので、一時的に system を差し替えて読む
+        $original = config('database.connections.system');
+        config(['database.connections.system' => config("database.connections.{$connection}")]);
+        DB::purge('system');
         try {
             return (new MasterDeployLock)->name();
         } finally {
-            config(['database.connections.sys' => $original]);
-            DB::purge('sys');
+            config(['database.connections.system' => $original]);
+            DB::purge('system');
         }
     }
 
     private function assertLockFree(): void
     {
-        $row = DB::connection('mst_alt')->selectOne('SELECT IS_FREE_LOCK(?) AS f', [(new MasterDeployLock)->name()]);
+        $row = DB::connection('master_alt')->selectOne('SELECT IS_FREE_LOCK(?) AS f', [(new MasterDeployLock)->name()]);
         $this->assertSame(1, (int) $row->f, '終わったらロックを外す');
     }
 
@@ -377,12 +377,12 @@ class MigrateVersionsCommandTest extends TestCase
      */
     private function fingerprintMap(): array
     {
-        return DB::connection('sys')->table('sys_deploy_master')->pluck('schema_fingerprint', 'mst_database')->all();
+        return DB::connection('system')->table('sys_deploy_master')->pluck('schema_fingerprint', 'mst_database')->all();
     }
 
     private function hasProbe(string $database): bool
     {
-        return DB::connection('mst_alt')->selectOne(
+        return DB::connection('master_alt')->selectOne(
             'SELECT 1 AS found FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?',
             [$database, self::PROBE_TABLE],
         ) !== null;
@@ -390,7 +390,7 @@ class MigrateVersionsCommandTest extends TestCase
 
     private function cleanProbe(): void
     {
-        $connection = DB::connection('mst_alt');
+        $connection = DB::connection('master_alt');
         $connection->statement('DROP TABLE IF EXISTS `'.$this->altDatabase.'`.`'.self::PROBE_TABLE.'`');
         $connection->statement('DROP TABLE IF EXISTS `'.$this->baseDatabase.'`.`'.self::PROBE_TABLE.'`');
         $connection->statement('DROP DATABASE IF EXISTS `'.$this->scratchDatabase.'`');
@@ -401,7 +401,7 @@ class MigrateVersionsCommandTest extends TestCase
 
     private function createScratchDatabase(): void
     {
-        $connection = DB::connection('mst_alt');
+        $connection = DB::connection('master_alt');
         $connection->statement('CREATE DATABASE `'.$this->scratchDatabase.'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
         $tables = $connection->select("SELECT TABLE_NAME AS t FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME LIKE 'mst\\_%'", [$this->baseDatabase]);
         foreach ($tables as $row) {

@@ -13,20 +13,20 @@ class SysDeploySeeder extends Seeder
     public function run(): void
     {
         // べき等性を確保するため、既存データを削除
-        DB::connection('sys')->table('sys_deploy')->truncate();
-        DB::connection('sys')->table('sys_deploy_master_table')->truncate();
-        DB::connection('sys')->table('sys_deploy_asset')->truncate();
-        DB::connection('sys')->table('sys_deploy_master')->truncate();
+        DB::connection('system')->table('sys_deploy')->truncate();
+        DB::connection('system')->table('sys_deploy_master_table')->truncate();
+        DB::connection('system')->table('sys_deploy_asset')->truncate();
+        DB::connection('system')->table('sys_deploy_master')->truncate();
 
         // シャーディング関連データも削除
-        DB::connection('sys')->table('sys_sharding_node')->truncate();
-        DB::connection('sys')->table('sys_sharding')->truncate();
+        DB::connection('system')->table('sys_sharding_node')->truncate();
+        DB::connection('system')->table('sys_sharding')->truncate();
 
         // マスターデータデプロイ履歴を作成
-        // 開発の基底 DB（mst 接続）を 1 つの版として登録する（設計: db.md 3.1）。
+        // 開発の基底 DB（master 接続）を 1 つの版として登録する（設計: db.md 3.1）。
         // 3 つの版が同じ DB を指すと mst_database の UNIQUE に触れるので、最新の版（最後）だけが基底 DB を指し、
         // 古い 2 つは掃除済み（mst_dropped_at あり）の版として、DB 名だけ別の名前（{基底 DB}-{deploy_key}-{hash 先頭 16 文字}）を持つ。
-        $baseDatabase = (string) config('database.connections.mst.database');
+        $baseDatabase = (string) config('database.connections.master.database');
         $masterDeploys = [
             [
                 'deploy_key' => 2026010101,
@@ -83,7 +83,7 @@ class SysDeploySeeder extends Seeder
 
         $masterIds = [];
         foreach ($masterDeploys as $deploy) {
-            $masterIds[] = DB::connection('sys')->table('sys_deploy_master')->insertGetId($deploy);
+            $masterIds[] = DB::connection('system')->table('sys_deploy_master')->insertGetId($deploy);
         }
 
         // アセットデプロイ履歴を作成
@@ -143,7 +143,7 @@ class SysDeploySeeder extends Seeder
 
         $assetIds = [];
         foreach ($assetDeploys as $deploy) {
-            $assetIds[] = DB::connection('sys')->table('sys_deploy_asset')->insertGetId($deploy);
+            $assetIds[] = DB::connection('system')->table('sys_deploy_asset')->insertGetId($deploy);
         }
 
         // デプロイ統合テーブルを作成
@@ -178,11 +178,11 @@ class SysDeploySeeder extends Seeder
         ];
 
         foreach ($deploys as $deploy) {
-            DB::connection('sys')->table('sys_deploy')->insert($deploy);
+            DB::connection('system')->table('sys_deploy')->insert($deploy);
         }
 
         // シャーディング設定を作成
-        $shardingId = DB::connection('sys')->table('sys_sharding')->insertGetId([
+        $shardingId = DB::connection('system')->table('sys_sharding')->insertGetId([
             'name' => 'trx_sharding',
             'target' => 'transaction',
             'strategy' => 'hash',
@@ -197,7 +197,7 @@ class SysDeploySeeder extends Seeder
         // シャーディングノードを作成
         $shardCount = (int) env('DB_SHARD_COUNT', 3);
         for ($i = 1; $i <= $shardCount; $i++) {
-            DB::connection('sys')->table('sys_sharding_node')->insert([
+            DB::connection('system')->table('sys_sharding_node')->insert([
                 'sys_sharding_id' => $shardingId,
                 'node_name' => "node{$i}",
                 'node_no' => $i,

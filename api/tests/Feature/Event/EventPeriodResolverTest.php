@@ -31,11 +31,11 @@ class EventPeriodResolverTest extends TestCase
         $this->cleanUpMaster();
 
         // event_a: 11/10〜11/17（end_at）、11/20（exchange_end_at）。event_b は12月で、期間は重ならない
-        DB::connection('mst')->table('mst_event')->insert([
+        DB::connection('master')->table('mst_event')->insert([
             ['id' => 'event_test_a', 'start_at' => '2026-11-10 10:00:00', 'end_at' => '2026-11-17 10:00:00', 'exchange_end_at' => '2026-11-20 10:00:00', 'sort_order' => 1],
             ['id' => 'event_test_b', 'start_at' => '2026-12-01 10:00:00', 'end_at' => '2026-12-08 10:00:00', 'exchange_end_at' => '2026-12-10 10:00:00', 'sort_order' => 2],
         ]);
-        DB::connection('mst')->table('mst_event_content')->insert([
+        DB::connection('master')->table('mst_event_content')->insert([
             ['id' => MstEventContent::makeId('event_test_a', EventContentType::GACHA, 'gacha_test_reuse'), 'mst_event_id' => 'event_test_a', 'content_type' => EventContentType::GACHA, 'content_mst_id' => 'gacha_test_reuse', 'sort_order' => 2],
             ['id' => MstEventContent::makeId('event_test_b', EventContentType::GACHA, 'gacha_test_reuse'), 'mst_event_id' => 'event_test_b', 'content_type' => EventContentType::GACHA, 'content_mst_id' => 'gacha_test_reuse', 'sort_order' => 1],
             ['id' => MstEventContent::makeId('event_test_a', EventContentType::TRADE, 'trade_test_only_a'), 'mst_event_id' => 'event_test_a', 'content_type' => EventContentType::TRADE, 'content_mst_id' => 'trade_test_only_a', 'sort_order' => 1],
@@ -112,8 +112,8 @@ class EventPeriodResolverTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_event_content')->whereIn('mst_event_id', self::EVENT_IDS)->delete();
-        DB::connection('mst')->table('mst_event__l10n')->whereIn('mst_event_id', self::EVENT_IDS)->delete();
-        DB::connection('mst')->table('mst_event')->whereIn('id', self::EVENT_IDS)->delete();
+        DB::connection('master')->table('mst_event_content')->whereIn('mst_event_id', self::EVENT_IDS)->delete();
+        DB::connection('master')->table('mst_event__l10n')->whereIn('mst_event_id', self::EVENT_IDS)->delete();
+        DB::connection('master')->table('mst_event')->whereIn('id', self::EVENT_IDS)->delete();
     }
 }

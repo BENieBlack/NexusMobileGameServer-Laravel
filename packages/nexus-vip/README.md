@@ -74,8 +74,8 @@ composer update nexus/vip
 ### 3. マイグレーション実行
 
 ```bash
-php artisan migrate --database=sys   # sys_player にVIPカラム追加
-php artisan migrate --database=mst   # mst_vip_level, mst_in_app_purchase.vip_point 追加
+php artisan migrate --database=system   # sys_player にVIPカラム追加
+php artisan migrate --database=master   # mst_vip_level, mst_in_app_purchase.vip_point 追加
 php artisan migrate --database=log   # log_vip_point 作成
 ```
 

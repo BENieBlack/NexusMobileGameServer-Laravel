@@ -154,7 +154,7 @@ class TradeEndpointTest extends TestCase
     public function 無償を使い切って有償にまたがると両方が更新され_balanceも連動する(): void
     {
         // コストを 120 にする: 無償 100 + 有償 20
-        DB::connection('mst')->table('mst_trade_product')->where('id', 'product_by_diamond')->update(['cost_amount' => 120]);
+        DB::connection('master')->table('mst_trade_product')->where('id', 'product_by_diamond')->update(['cost_amount' => 120]);
         $this->refreshMstCache();
 
         $response = $this->exchange('product_by_diamond', quantity: 1);
@@ -177,7 +177,7 @@ class TradeEndpointTest extends TestCase
     #[Test]
     public function 有償だけの商品は有償と_balanceだけを減らし無償は触らない(): void
     {
-        DB::connection('mst')->table('mst_trade_product')->where('id', 'product_by_paid_diamond')->update(['cost_amount' => 20]);
+        DB::connection('master')->table('mst_trade_product')->where('id', 'product_by_paid_diamond')->update(['cost_amount' => 20]);
         $this->refreshMstCache();
 
         $response = $this->exchange('product_by_paid_diamond', quantity: 1);
@@ -197,7 +197,7 @@ class TradeEndpointTest extends TestCase
         DB::connection($this->connection)->table('trx_diamond')->where('sys_player_id', $this->sysPlayerId)->delete();
         DB::connection($this->connection)->table('trx_diamond_balance')->where('sys_player_id', $this->sysPlayerId)->delete();
         $this->seedPaidDiamond($this->sysPlayerId, 'Google', 500);
-        DB::connection('mst')->table('mst_trade_product')->where('id', 'product_by_diamond')->update(['cost_amount' => 120]);
+        DB::connection('master')->table('mst_trade_product')->where('id', 'product_by_diamond')->update(['cost_amount' => 120]);
         $this->refreshMstCache();
 
         $this->assertBusinessError($this->exchange('product_by_diamond', quantity: 1), GameErrorCode::DIAMOND_NOT_ENOUGH);
@@ -211,7 +211,7 @@ class TradeEndpointTest extends TestCase
     #[Test]
     public function コストitemで無償ダイヤを指す商品は拒否され何も変わらない(): void
     {
-        DB::connection('mst')->table('mst_trade_product')->where('id', 'product_by_item')
+        DB::connection('master')->table('mst_trade_product')->where('id', 'product_by_item')
             ->update(['cost_mst_id' => 'free_diamond']);
         $this->refreshMstCache();
 
@@ -344,13 +344,13 @@ class TradeEndpointTest extends TestCase
 
     private function createMaster(): void
     {
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             ['id' => self::COIN_ID, 'type' => 'currency', 'effect' => 'none', 'value' => 0, 'is_wallet' => true],
             ['id' => self::TICKET_ID, 'type' => 'ticket', 'effect' => 'none', 'value' => 0, 'is_wallet' => false],
             ['id' => self::REWARD_ID, 'type' => 'material', 'effect' => 'none', 'value' => 0, 'is_wallet' => false],
         ]);
 
-        DB::connection('mst')->table('mst_trade')->insert([
+        DB::connection('master')->table('mst_trade')->insert([
             ['id' => 'trade_test_general', 'start_at' => '2026-01-01 00:00:00', 'end_at' => null, 'sort_order' => 1],
             ['id' => 'trade_test_closed', 'start_at' => '2026-01-01 00:00:00', 'end_at' => '2026-09-30 23:59:59', 'sort_order' => 0],
         ]);
@@ -368,7 +368,7 @@ class TradeEndpointTest extends TestCase
             'sort_order' => $sortOrder,
             ...$overrides,
         ];
-        DB::connection('mst')->table('mst_trade_product')->insert([
+        DB::connection('master')->table('mst_trade_product')->insert([
             $product('product_by_diamond', 'diamond', null, 30, 1),
             $product('product_by_paid_diamond', 'paid_diamond', null, 80, 2),
             $product('product_by_coin', 'wallet', self::COIN_ID, 200, 3),
@@ -378,7 +378,7 @@ class TradeEndpointTest extends TestCase
             $product('product_in_closed_trade', 'diamond', null, 1, 7, ['mst_trade_id' => 'trade_test_closed']),
         ]);
 
-        DB::connection('mst')->table('mst_trade_product_content')->insert(array_map(
+        DB::connection('master')->table('mst_trade_product_content')->insert(array_map(
             fn (string $productId) => [
                 'id' => MstTradeProductContent::makeId($productId, 'item', self::REWARD_ID),
                 'mst_trade_product_id' => $productId,
@@ -393,9 +393,9 @@ class TradeEndpointTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_trade_product_content')->whereIn('mst_trade_product_id', self::PRODUCT_IDS)->delete();
-        DB::connection('mst')->table('mst_trade_product')->whereIn('id', self::PRODUCT_IDS)->delete();
-        DB::connection('mst')->table('mst_trade')->whereIn('id', self::TRADE_IDS)->delete();
-        DB::connection('mst')->table('mst_item')->whereIn('id', [self::COIN_ID, self::TICKET_ID, self::REWARD_ID])->delete();
+        DB::connection('master')->table('mst_trade_product_content')->whereIn('mst_trade_product_id', self::PRODUCT_IDS)->delete();
+        DB::connection('master')->table('mst_trade_product')->whereIn('id', self::PRODUCT_IDS)->delete();
+        DB::connection('master')->table('mst_trade')->whereIn('id', self::TRADE_IDS)->delete();
+        DB::connection('master')->table('mst_item')->whereIn('id', [self::COIN_ID, self::TICKET_ID, self::REWARD_ID])->delete();
     }
 }

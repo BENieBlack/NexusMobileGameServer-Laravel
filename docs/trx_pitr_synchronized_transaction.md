@@ -1,7 +1,7 @@
 # TrxDB Point-In-Time Recovery 修正版設計書
 
 > **⚠️ 過去の設計資料です（2026-11-03 注記）**
-> 現在のコードと食い違う箇所があります: ログ専用DB（`log` / `log1`〜）は廃止され、`log_*` は `trxN` に同居する（`ShardMapper::resolveLogConnection()` は `trxN` を返す）。
+> 現在のコードと食い違う箇所があります: ログ専用DB（`log` / `log1`〜）は廃止され、`log_*` は `shardN` に同居する（`ShardMapper::resolveLogConnection()` は `shardN` を返す）。
 > 現行の仕組みは [CLAUDE.md](../CLAUDE.md) と `.claude/`（[database.md](../.claude/database.md)・[architecture.md](../.claude/architecture.md)）を参照してください。
 
 
@@ -11,16 +11,16 @@
 
 ```php
 // 現在の実装（UseCaseTrait）
-DB::connection('sys')->beginTransaction();
-DB::connection('trx')->beginTransaction();
+DB::connection('system')->beginTransaction();
+DB::connection('shard1')->beginTransaction();
 
 // ビジネスロジック実行
 $callback();
 $queryManager->flush();
 
 // sys, trx のみコミット
-DB::connection('sys')->commit();
-DB::connection('trx')->commit();
+DB::connection('system')->commit();
+DB::connection('shard1')->commit();
 
 // ログはトランザクション外で実行（非同期）
 $queryManager->execAllLogs(); // log接続は別トランザクション
@@ -32,8 +32,8 @@ $queryManager->execAllLogs(); // log接続は別トランザクション
 
 ```php
 // 修正版実装
-DB::connection('sys')->beginTransaction();
-DB::connection('trx1')->beginTransaction();
+DB::connection('system')->beginTransaction();
+DB::connection('shard1')->beginTransaction();
 DB::connection('log1')->beginTransaction(); // ✅ 同時に開始
 
 // ビジネスロジック実行
@@ -42,13 +42,13 @@ $queryManager->flush(); // TrxDB + LogDBを両方実行
 
 // すべてを同時にコミット（try-catchで完全同期）
 try {
-    DB::connection('sys')->commit();
-    DB::connection('trx1')->commit();
+    DB::connection('system')->commit();
+    DB::connection('shard1')->commit();
     DB::connection('log1')->commit(); // ✅ 同時にコミット
 } catch (\Exception $e) {
     // どれか1つでも失敗したら全てロールバック
-    DB::connection('sys')->rollBack();
-    DB::connection('trx1')->rollBack();
+    DB::connection('system')->rollBack();
+    DB::connection('shard1')->rollBack();
     DB::connection('log1')->rollBack();
     throw $e;
 }
@@ -146,17 +146,17 @@ trait UseCaseTrait
     /**
      * アクティブな接続を取得
      * 
-     * sys + (trx1,trx2,...) + (log1,log2,...)
+     * sys + (shard1,shard2,...) + (log1,log2,...)
      *
      * @return array<string>
      */
     private function getActiveConnections(): array
     {
-        $connections = ['sys'];
+        $connections = ['system'];
         
         // TrxDB接続を追加（現在アクティブなシャードのみ）
         // TODO: 実際に使用されているシャードを動的に判定
-        $trxConnections = ['trx1', 'trx2']; // 現在は固定、将来的に動的判定
+        $trxConnections = ['shard1', 'shard2']; // 現在は固定、将来的に動的判定
         
         foreach ($trxConnections as $trxConn) {
             $connections[] = $trxConn;
@@ -416,7 +416,7 @@ class TrxChangeLogger
 
 ```
 sys.beginTransaction()
-trx1.beginTransaction()
+shard1.beginTransaction()
 log1.beginTransaction()
 
 → ビジネスロジック実行
@@ -424,7 +424,7 @@ log1.beginTransaction()
 → LogDB書き込み
 
 sys.commit()   ✅
-trx1.commit()  ✅
+shard1.commit()  ✅
 log1.commit()  ✅
 
 結果: データとログが完全に一致
@@ -434,7 +434,7 @@ log1.commit()  ✅
 
 ```
 sys.beginTransaction()
-trx1.beginTransaction()
+shard1.beginTransaction()
 log1.beginTransaction()
 
 → ビジネスロジック実行
@@ -442,7 +442,7 @@ log1.beginTransaction()
 
 catch {
     sys.rollBack()   ✅
-    trx1.rollBack()  ✅
+    shard1.rollBack()  ✅
     log1.rollBack()  ✅
 }
 
@@ -453,7 +453,7 @@ catch {
 
 ```
 sys.beginTransaction()
-trx1.beginTransaction()
+shard1.beginTransaction()
 log1.beginTransaction()
 
 → ビジネスロジック実行
@@ -462,28 +462,28 @@ log1.beginTransaction()
 
 catch {
     sys.rollBack()   ✅
-    trx1.rollBack()  ✅
+    shard1.rollBack()  ✅
     log1.rollBack()  ✅
 }
 
 結果: すべてロールバック、整合性維持
 ```
 
-#### ケース4: sys commit成功、trx1 commit失敗
+#### ケース4: sys commit成功、shard1 commit失敗
 
 ```
 sys.beginTransaction()
-trx1.beginTransaction()
+shard1.beginTransaction()
 log1.beginTransaction()
 
 → すべての書き込み成功
 
 sys.commit()   ✅
-trx1.commit()  ❌ Exception発生
+shard1.commit()  ❌ Exception発生
 
 catch {
     sys.rollBack()   ❌ すでにcommit済み（ロールバック不可能）
-    trx1.rollBack()  ✅
+    shard1.rollBack()  ✅
     log1.rollBack()  ✅
 }
 
@@ -495,10 +495,10 @@ catch {
 ```php
 // 修正版commit順序
 log1.commit()  // 最初（最も重要度が低い）
-trx1.commit()  // 次
+shard1.commit()  // 次
 sys.commit()   // 最後（最も重要）
 
-// この順序なら、sysがcommit失敗してもtrx1/log1はロールバック可能
+// この順序なら、sysがcommit失敗してもshard1/log1はロールバック可能
 ```
 
 ### 最終的なcommit順序
@@ -516,7 +516,7 @@ try {
     }
     
     // Phase 3: SysDBを最後にcommit
-    DB::connection('sys')->commit();
+    DB::connection('system')->commit();
     
 } catch (\Exception $e) {
     // ロールバック処理

@@ -181,7 +181,7 @@ public function toArray(): array
 - 置き場所: `api/tests/{Unit,Feature,Architecture}/`、パッケージは `packages/*/tests/`（`api/phpunit.xml` の Packages スイート）。
 - PHPUnit のクラス形式で書く（Pest の関数形式は使っていない）。メソッドは `#[Test]` 属性 + 日本語名が多数派。
 - api 側の基底は `Tests\TestCase`（`api/tests/TestCase.php`）。setUp で署名検証ミドルウェアを外し、`_BaseMst::allowWrites()` と `_BaseModel::allowDirectWrites()` でフィクスチャの直接投入を許し、`ClockUtility::reset()` する。
-- DBを使うテストは `use Tests\RefreshMultipleDatabases;`。sys / mst / trxN を各テストでトランザクションに包んでロールバックする。UseCase を通すテストは UseCase が自分でトランザクションを張るので、`beginDatabaseTransaction()` を空でオーバーライドし、作った行を tearDown で消す（`api/tests/Feature/Notification/NotificationEndpointTest.php`）。
+- DBを使うテストは `use Tests\RefreshMultipleDatabases;`。sys / mst / shardN を各テストでトランザクションに包んでロールバックする。UseCase を通すテストは UseCase が自分でトランザクションを張るので、`beginDatabaseTransaction()` を空でオーバーライドし、作った行を tearDown で消す（`api/tests/Feature/Notification/NotificationEndpointTest.php`）。
 - パッケージのユニットテストは `PHPUnit\Framework\TestCase` を直接継承し、Repository interface の Fake 実装を差し込む（`packages/nexus-friend/tests/Unit/Services/FriendServiceTest.php`）。
 - `Tests\TestCase` のヘルパー: `signUpPlayer()` と `authHeaders($token)`（エンドポイントを通すとき）、`useSessionPlayer($sysPlayerId)`（シャード割り当て + セッション差し替え）、`playerConnection()` / `playerLogConnection()`（フィクスチャを入れる接続名）、`flushQueue()`（UseCase を通さず Repository を検証するときにキューを反映）、`refreshMstCache()`（マスターを作った後）、`nonExistentId()`（存在しないIDを決め打ちしない）。
 - セッションを自分で差し替えるときは `ApiSession::clearForTest()` してから `ApiSession::setSysPlayerId()`（`api/tests/Unit/Domain/Login/Services/LoginBonusServiceTest.php`）。

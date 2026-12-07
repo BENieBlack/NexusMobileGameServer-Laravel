@@ -193,17 +193,17 @@ Game-specific implementation:
 #### Models (Eloquent ORM)
 
 **SysGuild** (`Models/SysGuild.php`)
-- Connection: `sys` database
+- Connection: `system` database
 - Table: `sys_guild`
 - Fillable: name, description, level, exp, max_members
 
 **SysGuildMember** (`Models/SysGuildMember.php`)
-- Connection: `sys` database
+- Connection: `system` database
 - Table: `sys_guild_member`
 - Fillable: sys_guild_id, sys_player_id, role, joined_at
 
 **SysGuildApply** (`Models/SysGuildApply.php`)
-- Connection: `sys` database
+- Connection: `system` database
 - Table: `sys_guild_apply`
 - Fillable: sys_guild_id, sys_player_id, status
 

@@ -9,18 +9,17 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 
 | 接続名 | コンテナ | DB名の末尾 | 置くテーブル | 使う側 |
 |---|---|---|---|---|
-| `sys` | db-system | `-system` | `sys_*`（全プレイヤー共通） | API |
-| `mst` | db-master | `-master`（基底 DB）。API は版ごとの DB `-master-{deploy_key}-{HASH16}` へ切り替えて使う（7 節） | `mst_*`（マスターデータ、読み取り専用） | API・Tool |
-| `trx1`..`trxN` | db-shard1..N | `-shard`（全シャード共通） | `trx_*` と `log_*` | API |
-| `trx` | db-shard1 | `-shard` | `trx1` の別名（テスト互換用） | API |
+| `system` | db-system | `-system` | `sys_*`（全プレイヤー共通） | API |
+| `master` | db-master | `-master`（基底 DB）。API は版ごとの DB `-master-{deploy_key}-{HASH16}` へ切り替えて使う（7 節） | `mst_*`（マスターデータ、読み取り専用） | API・Tool |
+| `shard1`..`shardN` | db-shard1..N | `-shard`（全シャード共通） | `trx_*` と `log_*` | API |
 | `admin` | db-admin | `-admin` | `adm_*`（管理者アカウント・権限） | Tool |
 | `tool` | db-tool | `-tool` | `tol_*`（運営ツールの機能データ） | Tool |
 
 - シャード数 N は `DB_SHARD_COUNT`（.env.example は 3、`api/phpunit.xml` は 2、未設定時は 2）。docker-compose.yml のシャードコンテナは3台なので3を超えない。
 - ホスト名は `DB_SHARD_HOST`（既定 `db-shard`）にシャード番号を付けたもの。シャード個別に変えるときだけ `DB_SHARD{N}_HOST` などで上書きする。
-- **log 専用のDB・接続は無い**。`log_*` は対応する `trxN` と同じDBに入る（`packages/nexus-core/src/Pitr/Logger/ShardMapper.php::resolveLogConnection()` が `trxN` → `trxN` を返す）。
+- **log 専用のDB・接続は無い**。`log_*` は対応する `shardN` と同じDBに入る（`packages/nexus-core/src/Pitr/Logger/ShardMapper.php::resolveLogConnection()` が `shardN` → `shardN` を返す）。
 - 既定接続（`DB_CONNECTION`）は sqlite のまま。どのDBへのクエリも接続名を明示する。
-- TiDB モード（`DB_IS_TIDB=true`）ではシャード割り当てをせず常に `trx1` を使い、trx/log の単一主キー `id` を UUID に変換する（`packages/nexus-tidb`）。主キーの型と書き込みの偏りは11節。
+- TiDB モード（`DB_IS_TIDB=true`）ではシャード割り当てをせず常に `shard1` を使い、trx/log の単一主キー `id` を UUID に変換する（`packages/nexus-tidb`）。主キーの型と書き込みの偏りは11節。
 
 ### sys と trx の使い分け
 
@@ -32,16 +31,16 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 
 - Shard の中は、Trx 系（更新する状態。接頭辞 `Trx`、基底 `_BaseTrx`）と Log 系（追記のみの記録。接頭辞 `Log`、基底 `_BaseLog`）を、クラス名の接頭辞と基底で区別する。ディレクトリは DB 単位（Sys / Mst / Shard）で分け、trx と log は同じシャード DB なので同居させる。
 - 基底モデルは `packages/nexus-core/src/Models/{Sys,Mst,Shard}/_Base*.php`、API側の拡張は `api/app/Models/{Sys,Mst,Shard}/_Base*.php`。
-- `_BaseSys` は `sys`、`_BaseMst` は `mst` に固定。`_BaseTrx` / `_BaseLog` は `$connection = null` で、ログイン中プレイヤーのシャードを自動で解決する（未ログイン時は `trx1`）。
-- 書き込みは Repository 経由で `executeWithTransaction()` の中で行う（Model の直接 save は例外。詳細は architecture.md）。`mst` は読み取り専用で、シーダーだけ `_BaseMst::allowWrites()` で書く。
+- `_BaseSys` は `system`、`_BaseMst` は `master` に固定。`_BaseTrx` / `_BaseLog` は `$connection = null` で、ログイン中プレイヤーのシャードを自動で解決する（未ログイン時は `shard1`）。
+- 書き込みは Repository 経由で `executeWithTransaction()` の中で行う（Model の直接 save は例外。詳細は architecture.md）。`master` は読み取り専用で、シーダーだけ `_BaseMst::allowWrites()` で書く。
 
 ## 2. シャーディングの仕組み
 
 テーブル定義: `packages/nexus-core/database/migrations/sys/2026_01_01_000001_create_core_tables.php`
 
-1. `sys_sharding`（name = `trx_sharding`, strategy）→ `sys_sharding_node`（`node_no` が接続名 `trx{node_no}` の番号）→ `sys_sharding_node_player`（`sys_player_id` が主キー、どのノードか）。
-2. 割り当てはプレイヤー作成時に `api/app/Domain/Sharding/Services/ShardAssignmentService.php::assign()` で一度だけ行う。対象は status=active かつ is_writable で、接続設定がある（`config('database.pitr.active_trx_connections')`）ノードだけ。strategy=hash なら `sys_player_id % ノード数`、それ以外は人数の少ないノード。
-3. リクエスト中は `ApiSession::resolveConnectionName()`（`api/app/Persistence/ApiSession.php`）が `trx{node_no}` を返す。リクエスト内はインスタンスに、リクエスト間は Redis `shard:player:{sys_player_id}` に1時間キャッシュする。
+1. `sys_sharding`（name = `trx_sharding`, strategy）→ `sys_sharding_node`（`node_no` が接続名 `shard{node_no}` の番号）→ `sys_sharding_node_player`（`sys_player_id` が主キー、どのノードか）。
+2. 割り当てはプレイヤー作成時に `api/app/Domain/Sharding/Services/ShardAssignmentService.php::assign()` で一度だけ行う。対象は status=active かつ is_writable で、接続設定がある（`config('database.pitr.active_shard_connections')`）ノードだけ。strategy=hash なら `sys_player_id % ノード数`、それ以外は人数の少ないノード。
+3. リクエスト中は `ApiSession::resolveConnectionName()`（`api/app/Persistence/ApiSession.php`）が `shard{node_no}` を返す。リクエスト内はインスタンスに、リクエスト間は Redis `shard:player:{sys_player_id}` に1時間キャッシュする。
 4. 開発環境のシャード定義は `api/database/seeders/SysShardingSeeder.php` で投入する。
 
 ## 3. マイグレーション
@@ -50,9 +49,9 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 
 | グループ | 置き場所 | 流し先 |
 |---|---|---|
-| sys | `packages/*/database/migrations/sys/`、`api/database/migrations/sys/` | `sys` |
-| mst | `packages/*/database/migrations/mst/`、`api/database/migrations/mst/` | `mst` |
-| shard（trx と log） | `packages/*/database/migrations/shard/`、`api/database/migrations/shard/` | `trx1`..`trxN` 全部 |
+| sys | `packages/*/database/migrations/sys/`、`api/database/migrations/sys/` | `system` |
+| mst | `packages/*/database/migrations/mst/`、`api/database/migrations/mst/` | `master` |
+| shard（trx と log） | `packages/*/database/migrations/shard/`、`api/database/migrations/shard/` | `shard1`..`shardN` 全部 |
 | adm | `tool/database/migrations/adm/` | `admin` |
 | tol | `tool/database/migrations/tol/` | `tool` |
 
@@ -179,14 +178,14 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
   - `sys_deploy_master` / `sys_deploy_master_table`: 成果物（`(deploy_key, hash)` が UNIQUE）、その版の mst DB 名（`mst_database`）、成果物のディレクトリ名（`artifact_dir`）、テーブルごとのファイル
   - `sys_deploy_asset`: アセットのバージョン（実体の無いダミー）
   - `sys_deploy`: 切り替えの行（`deploy_key`、`start_at`（UTC。いまの版になる日時）、`is_active`（緊急停止用））。**最新は `start_at` が最も新しい（現在以前の）行**
-- mst DB は 2 種類ある。**基底 DB**（`{APP_NAME}-{APP_ENV}-master`）はスキーマの雛形と開発用シーダーの行き先、**版の DB**（`{APP_NAME}-{APP_ENV}-master-{deploy_key}-{HASH16}`。HASH16 は成果物の hash の先頭 16 文字）はデプロイごとに tool が作る、作成後に書き換えない中身。API はリクエストの頭で「いまの版」を決め、`mst` 接続の database を `mst_database` に切り替える。
+- mst DB は 2 種類ある。**基底 DB**（`{APP_NAME}-{APP_ENV}-master`）はスキーマの雛形と開発用シーダーの行き先、**版の DB**（`{APP_NAME}-{APP_ENV}-master-{deploy_key}-{HASH16}`。HASH16 は成果物の hash の先頭 16 文字）はデプロイごとに tool が作る、作成後に書き換えない中身。API はリクエストの頭で「いまの版」を決め、`master` 接続の database を `mst_database` に切り替える。
 - 版の DB は `make migrate` / `make migrate-fresh` の対象外（基底 DB だけ）。凍結後に版の DB へ流すのは `mst:migrate-versions`（`make migrate` の後に実行）。
 - マスターの投入は Tool（スプレッドシート → build → 作業用 DB → 成果物と版の DB → sys に登録。上流の成果物を取り込む import もある。`MasterBuildRunner`・`MasterImportRunner`）。開発環境では `api/database/seeders/Mst*Seeder.php` が基底 DB に投入し、`SysDeploySeeder` が基底 DB を 1 つの版として登録する。設計は `docs/design/master-distribution/db.md`、操作は [tool.md](tool.md)。
 - API 側のバージョンチェックとマスター配信の流れは [api.md](api.md)。
 
 ## 8. ログテーブル
 
-`log_*` は対応するシャード（`trxN`）と同じDBに入り、`_BaseLog` / `_BaseLogRepository` が接続を解決する。書き込みはトランザクションの最後にまとめて行われる（architecture.md）。
+`log_*` は対応するシャード（`shardN`）と同じDBに入り、`_BaseLog` / `_BaseLogRepository` が接続を解決する。書き込みはトランザクションの最後にまとめて行われる（architecture.md）。
 
 | 種類 | 内容 | 定義 |
 |---|---|---|

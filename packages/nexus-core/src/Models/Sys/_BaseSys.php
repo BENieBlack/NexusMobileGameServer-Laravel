@@ -17,7 +17,7 @@ abstract class _BaseSys extends _BaseModel implements _BaseSysInterface
      *
      * @var string
      */
-    protected $connection = 'sys';
+    protected $connection = 'system';
 
     /**
      * Unit of Workパターンを使用しない

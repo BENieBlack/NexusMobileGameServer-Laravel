@@ -9,11 +9,11 @@ use Illuminate\Support\Facades\Schema;
  * PITR用テーブル作成マイグレーション
  *
  * 注意: このマイグレーションは`php artisan trx:migrate`で実行してください。
- * TrxMigrateCommandが全シャード（trx1, trx2, ...）に対して自動的に実行します。
+ * TrxMigrateCommandが全シャード（shard1, shard2, ...）に対して自動的に実行します。
  *
  * 直接実行する場合（非推奨）:
- *   php artisan migrate --database=trx1 --path=database/migrations/shard
- *   php artisan migrate --database=trx2 --path=database/migrations/shard
+ *   php artisan migrate --database=shard1 --path=database/migrations/shard
+ *   php artisan migrate --database=shard2 --path=database/migrations/shard
  */
 return new class extends Migration
 {
@@ -32,7 +32,7 @@ return new class extends Migration
             $table->uuid('id')->primary()->comment('ログID (UUID)');
             $table->string('unique_request_id', 100)->comment('リクエスト一意ID');
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
-            $table->string('shard_connection', 20)->comment('シャード接続名 (trx1, trx2, ...)');
+            $table->string('shard_connection', 20)->comment('シャード接続名 (shard1, shard2, ...)');
             $table->string('table_name', 100)->comment('対象テーブル名');
             $table->enum('operation', ['INSERT', 'UPDATE', 'DELETE'])->comment('操作種別');
             $table->json('before_data')->nullable()->comment('変更前データ (JSON)');

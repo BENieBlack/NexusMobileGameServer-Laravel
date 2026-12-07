@@ -53,7 +53,7 @@ class SameTransactionItemTest extends TestCase
         $this->queryManager = app(QueryManager::class);
 
         $this->cleanUp();
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             ['id' => self::WALLET_ITEM, 'type' => 'Currency', 'effect' => 'None', 'value' => 0, 'is_wallet' => true, 'created_at' => now(), 'updated_at' => now()],
             ['id' => self::NORMAL_ITEM, 'type' => 'Recovery', 'effect' => 'HealHP', 'value' => 100, 'is_wallet' => false, 'created_at' => now(), 'updated_at' => now()],
         ]);
@@ -150,7 +150,7 @@ class SameTransactionItemTest extends TestCase
                 ->where('sys_player_id', $this->sysPlayerId ?? 0)->delete();
         }
 
-        DB::connection('mst')->table('mst_item')->whereIn('id', [self::WALLET_ITEM, self::NORMAL_ITEM])->delete();
+        DB::connection('master')->table('mst_item')->whereIn('id', [self::WALLET_ITEM, self::NORMAL_ITEM])->delete();
         $this->refreshMstCache();
     }
 }

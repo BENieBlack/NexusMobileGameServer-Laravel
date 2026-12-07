@@ -60,7 +60,7 @@ class RecordingMailboxTest extends RecordingTestCase
 
     private function cleanUp(): void
     {
-        $mst = DB::connection('mst');
+        $mst = DB::connection('master');
         $mst->table('mst_mailbox_content')->where('mst_mailbox_id', 'like', 'rec\\_mail\\_%')->delete();
         $mst->table('mst_mailbox')->where('id', 'like', 'rec\\_mail\\_%')->delete();
         $mst->table('mst_message__l10n')->where('mst_message_id', 'like', 'rec\\_mail\\_%')->delete();
@@ -92,7 +92,7 @@ class RecordingMailboxTest extends RecordingTestCase
     /** @return list<int> */
     private function mstCounts(): array
     {
-        $mst = DB::connection('mst');
+        $mst = DB::connection('master');
 
         return [
             $mst->table('mst_message')->where('id', 'like', 'rec\\_mail\\_%')->count(),
@@ -169,17 +169,17 @@ class RecordingMailboxTest extends RecordingTestCase
         $this->assertTrue((bool) $inbox['deleted']->is_delete);
         // 無期限・添付なし
         $this->assertNull($inbox['no_expiry']->expires_at);
-        $this->assertSame(0, DB::connection('mst')->table('mst_mailbox_content')->where('mst_mailbox_id', 'rec_mail_no_expiry')->count());
+        $this->assertSame(0, DB::connection('master')->table('mst_mailbox_content')->where('mst_mailbox_id', 'rec_mail_no_expiry')->count());
         // content_quantity が 1 以外
         $this->assertSame(
             2,
-            DB::connection('mst')->table('mst_mailbox_content')->where('mst_mailbox_id', 'rec_mail_multi_quantity')->where('content_quantity', '!=', 1)->count(),
+            DB::connection('master')->table('mst_mailbox_content')->where('mst_mailbox_id', 'rec_mail_multi_quantity')->where('content_quantity', '!=', 1)->count(),
         );
         // 文言（ja）・id の規則・送信者・custom_params 無し
-        $this->assertSame(9, DB::connection('mst')->table('mst_message__l10n')->where('mst_message_id', 'like', 'rec\\_mail\\_%')->where('language', 'ja')->count());
-        $this->assertSame('rec_mail_unread:gold:gold', DB::connection('mst')->table('mst_mailbox_content')->where('mst_mailbox_id', 'rec_mail_unread')->value('id'));
-        $this->assertSame(['system'], DB::connection('mst')->table('mst_mailbox')->where('id', 'like', 'rec\\_mail\\_%')->distinct()->pluck('sender_type')->all());
-        $this->assertSame(3, DB::connection('mst')->table('mst_mailbox')->where('id', 'like', 'rec\\_mail\\_%')->distinct()->count('priority'));
+        $this->assertSame(9, DB::connection('master')->table('mst_message__l10n')->where('mst_message_id', 'like', 'rec\\_mail\\_%')->where('language', 'ja')->count());
+        $this->assertSame('rec_mail_unread:gold:gold', DB::connection('master')->table('mst_mailbox_content')->where('mst_mailbox_id', 'rec_mail_unread')->value('id'));
+        $this->assertSame(['system'], DB::connection('master')->table('mst_mailbox')->where('id', 'like', 'rec\\_mail\\_%')->distinct()->pluck('sender_type')->all());
+        $this->assertSame(3, DB::connection('master')->table('mst_mailbox')->where('id', 'like', 'rec\\_mail\\_%')->distinct()->count('priority'));
         $this->assertNull($inbox['unread']->custom_params);
     }
 

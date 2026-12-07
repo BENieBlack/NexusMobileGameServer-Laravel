@@ -40,7 +40,7 @@ class PlayerHistoryController extends Controller
         $playerId = (int) $request->input('player_id');
         $activeTab = (string) $request->input('tab', array_key_first(self::LOG_TABLES));
         $player = $playerId > 0
-            ? DB::connection('sys')->table('sys_player')->where('id', $playerId)->first()
+            ? DB::connection('system')->table('sys_player')->where('id', $playerId)->first()
             : null;
         $records = [];
 
@@ -76,8 +76,8 @@ class PlayerHistoryController extends Controller
         $count = max(1, (int) config('database.shard_count', 2));
 
         return array_merge(
-            ['trx'],
-            array_map(static fn (int $number): string => "trx{$number}", range(2, $count)),
+            ['shard1'],
+            array_map(static fn (int $number): string => "shard{$number}", range(2, $count)),
         );
     }
 }

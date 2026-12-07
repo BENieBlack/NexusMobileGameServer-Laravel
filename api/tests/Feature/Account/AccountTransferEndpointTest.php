@@ -72,7 +72,7 @@ class AccountTransferEndpointTest extends TestCase
     {
         // サインアップで作ったプレイヤーの sys の行は TestCase が消す
         foreach (['sys_player_transfer_code', 'sys_player_external_account'] as $table) {
-            DB::connection('sys')->table($table)->whereIn('sys_player_id', $this->sysPlayerIds)->delete();
+            DB::connection('system')->table($table)->whereIn('sys_player_id', $this->sysPlayerIds)->delete();
         }
 
         ClockUtility::reset();
@@ -173,7 +173,7 @@ class AccountTransferEndpointTest extends TestCase
 
         $this->transferByCode($transferCode, 'wrong-pass');
 
-        $failedCount = DB::connection('sys')->table('sys_player_transfer_code')
+        $failedCount = DB::connection('system')->table('sys_player_transfer_code')
             ->where('sys_player_id', $this->sysPlayerId)->value('failed_count');
         $this->assertSame(1, (int) $failedCount);
     }
@@ -204,7 +204,7 @@ class AccountTransferEndpointTest extends TestCase
 
         // 端末は引き継いだプレイヤーのものになり、元のプレイヤーのトークンは無効になる
         $this->assertSame($this->sysPlayerId, $this->sysPlayerIdOfDevice($newDeviceId));
-        $this->assertSame(0, DB::connection('sys')->table('sys_player_token')
+        $this->assertSame(0, DB::connection('system')->table('sys_player_token')
             ->where('sys_player_id', $otherPlayer->id)->whereNull('revoked_at')->count());
         $this->signIn($newDeviceId)->assertOk()->assertJsonPath('sys_player.my_id', $this->myIdOf($this->sysPlayerId));
     }
@@ -255,7 +255,7 @@ class AccountTransferEndpointTest extends TestCase
         $this->link('google', 'valid:google-user')->assertOk();
         $this->link('google', 'valid:google-user')->assertOk();
 
-        $this->assertSame(1, DB::connection('sys')->table('sys_player_external_account')
+        $this->assertSame(1, DB::connection('system')->table('sys_player_external_account')
             ->where('sys_player_id', $this->sysPlayerId)->count());
     }
 
@@ -368,21 +368,21 @@ class AccountTransferEndpointTest extends TestCase
 
     private function deviceIdOf(int $sysPlayerId): string
     {
-        return DB::connection('sys')->table('sys_player_device')->where('sys_player_id', $sysPlayerId)->value('uuid');
+        return DB::connection('system')->table('sys_player_device')->where('sys_player_id', $sysPlayerId)->value('uuid');
     }
 
     private function sysPlayerIdOfDevice(string $deviceId): int
     {
-        return (int) DB::connection('sys')->table('sys_player_device')->where('uuid', $deviceId)->value('sys_player_id');
+        return (int) DB::connection('system')->table('sys_player_device')->where('uuid', $deviceId)->value('sys_player_id');
     }
 
     private function myIdOf(int $sysPlayerId): string
     {
-        return DB::connection('sys')->table('sys_player')->where('id', $sysPlayerId)->value('my_id');
+        return DB::connection('system')->table('sys_player')->where('id', $sysPlayerId)->value('my_id');
     }
 
     private function sysPlayerIdOfMyId(string $myId): int
     {
-        return (int) DB::connection('sys')->table('sys_player')->where('my_id', $myId)->value('id');
+        return (int) DB::connection('system')->table('sys_player')->where('my_id', $myId)->value('id');
     }
 }

@@ -12,7 +12,7 @@ interface ShardAssignerInterface
     /**
      * プレイヤーをシャードへ割り当てる
      *
-     * @return int ノード番号（1始まり。trx1, trx2, ... に対応）
+     * @return int ノード番号（1始まり。shard1, shard2, ... に対応）
      *
      * @throws \RuntimeException 割り当て可能なノードが無い場合
      */

@@ -90,12 +90,12 @@ class BuyPassUseCaseTest extends TestCase
         // 応答は updated_resources だけ（paid_diamond_amount は載せない）。量は trx_diamond で確かめる
         $this->assertSame(['updated_resources'], array_keys($result->toArray()));
 
-        $diamond = DB::connection('trx1')->table('trx_diamond')
+        $diamond = DB::connection('shard1')->table('trx_diamond')
             ->where('sys_player_id', $this->sysPlayerId)->first();
         $this->assertSame(100, $diamond->paid_amount);
 
         // パス効果が有効期限付きで登録される
-        $effect = DB::connection('trx1')->table('trx_in_app_purchase_effect')
+        $effect = DB::connection('shard1')->table('trx_in_app_purchase_effect')
             ->where('sys_player_id', $this->sysPlayerId)->first();
         $this->assertNotNull($effect);
         $this->assertSame('exp_boost', $effect->effect_type);

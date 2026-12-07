@@ -58,11 +58,11 @@ class TrxUnitRepositoryLogTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['trx1', 'trx2'] as $connection) {
+        foreach (['shard1', 'shard2'] as $connection) {
             DB::connection($connection)->table('log_action_unit_levelup')
                 ->where('sys_player_id', $this->sysPlayerId)->delete();
         }
-        DB::connection('trx1')->table('trx_unit')->where('sys_player_id', $this->sysPlayerId)->delete();
+        DB::connection('shard1')->table('trx_unit')->where('sys_player_id', $this->sysPlayerId)->delete();
 
         ApiSession::clearForTest();
         ClockUtility::reset();
@@ -136,7 +136,7 @@ class TrxUnitRepositoryLogTest extends TestCase
                 'level_exp' => $levelExp,
                 'is_delete' => false,
             ]);
-            $unit->setConnection('trx1');
+            $unit->setConnection('shard1');
             $unit->save();
 
             return $unit;
@@ -160,7 +160,7 @@ class TrxUnitRepositoryLogTest extends TestCase
 
     private function findLog(): ?object
     {
-        foreach (['trx1', 'trx2'] as $connection) {
+        foreach (['shard1', 'shard2'] as $connection) {
             $log = DB::connection($connection)->table('log_action_unit_levelup')
                 ->where('sys_player_id', $this->sysPlayerId)->first();
 

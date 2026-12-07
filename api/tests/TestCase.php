@@ -160,7 +160,7 @@ abstract class TestCase extends BaseTestCase
      */
     protected function ensureInitialLevelMaster(): void
     {
-        $mst = DB::connection('mst');
+        $mst = DB::connection('master');
 
         // DB を使わない Unit テスト（先に実行されると、CI のテスト DB はまだ未マイグレーション）では
         // テーブル自体が無い。その場合は何もしない。DB を使うテストは RefreshMultipleDatabases が
@@ -232,7 +232,7 @@ abstract class TestCase extends BaseTestCase
             $this->deleteInitialGrant($playerId);
         }
 
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
 
         foreach (['sys_player_device', 'sys_player_token', 'sys_sharding_node_player'] as $table) {
             $sys->table($table)->whereIn('sys_player_id', $this->signedUpPlayerIds)->delete();
@@ -325,7 +325,7 @@ abstract class TestCase extends BaseTestCase
      */
     protected function playerConnection(int $sysPlayerId): string
     {
-        $nodeNo = DB::connection('sys')->table('sys_sharding_node_player as p')
+        $nodeNo = DB::connection('system')->table('sys_sharding_node_player as p')
             ->join('sys_sharding_node as n', 'n.id', '=', 'p.sys_sharding_node_id')
             ->where('p.sys_player_id', $sysPlayerId)
             ->value('n.node_no');
@@ -334,7 +334,7 @@ abstract class TestCase extends BaseTestCase
             throw new \RuntimeException("Shard assignment not found for player: {$sysPlayerId}");
         }
 
-        return 'trx'.$nodeNo;
+        return 'shard'.$nodeNo;
     }
 
     /**
@@ -360,7 +360,7 @@ abstract class TestCase extends BaseTestCase
      * ログイン中プレイヤーは存在しない。IDを決め打ちするテストでは同じ状態を
      * ここで用意する。
      *
-     * 既定はノード1（trx1 / trx1）。テストが直接 connection('trx1') で
+     * 既定はノード1（shard1 / shard1）。テストが直接 connection('shard1') で
      * フィクスチャを差すため、そこへ揃える。
      */
     protected function useSessionPlayer(int $sysPlayerId, int $nodeNo = 1): void
@@ -381,7 +381,7 @@ abstract class TestCase extends BaseTestCase
      * 実行を重ねるほど決め打ちの値へ近づく（実際 sys_player は1200番台まで進んでいた）。
      * 現在の最大値の次であれば、その時点で必ず存在しない。
      */
-    protected function nonExistentId(string $table, string $connection = 'sys', string $column = 'id'): int
+    protected function nonExistentId(string $table, string $connection = 'system', string $column = 'id'): int
     {
         return (int) DB::connection($connection)->table($table)->max($column) + 1;
     }
@@ -399,7 +399,7 @@ abstract class TestCase extends BaseTestCase
      */
     protected function assignShard(int $sysPlayerId, int $nodeNo = 1): void
     {
-        $nodeId = DB::connection('sys')->table('sys_sharding_node')
+        $nodeId = DB::connection('system')->table('sys_sharding_node')
             ->where('node_no', $nodeNo)
             ->value('id');
 
@@ -407,7 +407,7 @@ abstract class TestCase extends BaseTestCase
             throw new \RuntimeException("Sharding node not found: node_no={$nodeNo}");
         }
 
-        DB::connection('sys')->table('sys_sharding_node_player')->updateOrInsert(
+        DB::connection('system')->table('sys_sharding_node_player')->updateOrInsert(
             ['sys_player_id' => $sysPlayerId],
             [
                 'sys_sharding_node_id' => $nodeId,

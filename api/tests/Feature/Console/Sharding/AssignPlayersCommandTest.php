@@ -35,7 +35,7 @@ class AssignPlayersCommandTest extends TestCase
 
         // 他のテストが割り当ての無いプレイヤーを残すと、人数の検証が実行順によって落ちる。
         // 残した側を突き止められるよう、残っていた行を出して止める
-        $leftovers = DB::connection('sys')->table('sys_player as p')
+        $leftovers = DB::connection('system')->table('sys_player as p')
             ->leftJoin('sys_sharding_node_player as a', 'a.sys_player_id', '=', 'p.id')
             ->whereNull('a.sys_player_id')
             ->get(['p.id', 'p.uuid', 'p.name', 'p.created_at']);
@@ -70,9 +70,9 @@ class AssignPlayersCommandTest extends TestCase
     #[Test]
     public function 既にデータがあるシャードへ寄せる(): void
     {
-        // 割り当てが無かった頃のデータは trx2 にある想定
+        // 割り当てが無かった頃のデータは shard2 にある想定
         $sysPlayerId = $this->makePlayerWithoutAssignment();
-        $this->makeUnitOn('trx2', $sysPlayerId);
+        $this->makeUnitOn('shard2', $sysPlayerId);
 
         $this->artisan('sharding:assign-players')
             ->expectsOutputToContain('うち既存データのあるシャードへ寄せた: 1 人')
@@ -81,7 +81,7 @@ class AssignPlayersCommandTest extends TestCase
         $this->assertSame(
             2,
             $this->findAssignedNodeNo($sysPlayerId),
-            'データのあるtrx2へ割り当てられていない'
+            'データのあるshard2へ割り当てられていない'
         );
     }
 
@@ -119,7 +119,7 @@ class AssignPlayersCommandTest extends TestCase
         $this->assertSame($before, $this->findAssignedNodeNo($player->id), '割り当ては動かさない');
         $this->assertSame(
             1,
-            DB::connection('sys')->table('sys_sharding_node_player')
+            DB::connection('system')->table('sys_sharding_node_player')
                 ->where('sys_player_id', $player->id)->count(),
             '割り当てが重複して作られている'
         );
@@ -152,7 +152,7 @@ class AssignPlayersCommandTest extends TestCase
      */
     private function makePlayerWithoutAssignment(): int
     {
-        $sysPlayerId = DB::connection('sys')->table('sys_player')->insertGetId([
+        $sysPlayerId = DB::connection('system')->table('sys_player')->insertGetId([
             'uuid' => 'backfill-'.uniqid(),
             'my_id' => substr(uniqid(), -8),
             'name' => 'backfill',
@@ -178,7 +178,7 @@ class AssignPlayersCommandTest extends TestCase
 
     private function findAssignedNodeNo(int $sysPlayerId): ?int
     {
-        $nodeNo = DB::connection('sys')->table('sys_sharding_node_player as p')
+        $nodeNo = DB::connection('system')->table('sys_sharding_node_player as p')
             ->join('sys_sharding_node as n', 'n.id', '=', 'p.sys_sharding_node_id')
             ->where('p.sys_player_id', $sysPlayerId)
             ->value('n.node_no');
@@ -192,12 +192,12 @@ class AssignPlayersCommandTest extends TestCase
             return;
         }
 
-        DB::connection('sys')->table('sys_sharding_node_player')
+        DB::connection('system')->table('sys_sharding_node_player')
             ->whereIn('sys_player_id', $this->sysPlayerIds)->delete();
-        DB::connection('sys')->table('sys_player')
+        DB::connection('system')->table('sys_player')
             ->whereIn('id', $this->sysPlayerIds)->delete();
 
-        foreach (['trx1', 'trx2'] as $connection) {
+        foreach (['shard1', 'shard2'] as $connection) {
             DB::connection($connection)->table('trx_unit')
                 ->whereIn('sys_player_id', $this->sysPlayerIds)->delete();
         }

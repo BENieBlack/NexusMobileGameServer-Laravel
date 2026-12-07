@@ -172,7 +172,7 @@ class MstInAppPurchaseRepositoryTest extends TestCase
         int $sortDesc = 1,
         bool $isActive = true,
     ): void {
-        DB::connection('mst')->table('mst_in_app_purchase')->insert([
+        DB::connection('master')->table('mst_in_app_purchase')->insert([
             'id' => $id,
             'type' => $type,
             'paid_diamond_amount' => 100,
@@ -189,7 +189,7 @@ class MstInAppPurchaseRepositoryTest extends TestCase
 
     private function makeContent(string $productId, string $contentType, string $contentMstId): void
     {
-        DB::connection('mst')->table('mst_in_app_purchase_content')->insert([
+        DB::connection('master')->table('mst_in_app_purchase_content')->insert([
             'id' => MstInAppPurchaseContent::makeId($productId, $contentType, $contentMstId),
             'mst_in_app_purchase_id' => $productId,
             'content_type' => $contentType,
@@ -206,7 +206,7 @@ class MstInAppPurchaseRepositoryTest extends TestCase
 
     private function makeEffect(string $productId, string $effectType): void
     {
-        DB::connection('mst')->table('mst_in_app_purchase_effect')->insert([
+        DB::connection('master')->table('mst_in_app_purchase_effect')->insert([
             'id' => MstInAppPurchaseEffect::makeId($productId, $effectType),
             'mst_in_app_purchase_id' => $productId,
             'effect_type' => $effectType,
@@ -220,9 +220,9 @@ class MstInAppPurchaseRepositoryTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_in_app_purchase_content')->delete();
-        DB::connection('mst')->table('mst_in_app_purchase_effect')->delete();
-        DB::connection('mst')->table('mst_in_app_purchase')->delete();
+        DB::connection('master')->table('mst_in_app_purchase_content')->delete();
+        DB::connection('master')->table('mst_in_app_purchase_effect')->delete();
+        DB::connection('master')->table('mst_in_app_purchase')->delete();
         $this->refreshMstCache();
     }
 }

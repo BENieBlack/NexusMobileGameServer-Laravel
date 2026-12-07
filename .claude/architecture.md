@@ -11,7 +11,7 @@ tool/ (運営ツール, Laravel)          api/ (ゲームAPI, Laravel)
   │                                  ▼
   │                         packages/nexus-* (汎用実装。App\ を参照しない)
   ▼                                  │
- admin / tool DB ・ mst / sys / trxN DB ◀┘
+ admin / tool DB ・ mst / sys / shardN DB ◀┘
 ```
 
 - `api/` … クライアント向けAPI。ゲーム固有の処理は `api/app` に置く
@@ -199,7 +199,7 @@ api/app/Providers/AppServiceProvider                                 ← bind(�
 `App\Traits\UseCaseTrait::executeWithTransaction()`（`_BaseUseCase` が use）の流れ:
 
 ```
-1. sys と全シャード trx1..N で beginTransaction（N は config('database.pitr.active_trx_connections')）
+1. sys と全シャード shard1..N で beginTransaction（N は config('database.pitr.active_shard_connections')）
 2. callback 実行（読み取り + Repository へのキューイング）
 3. QueryManager::flush()       … INSERT / UPDATE / DELETE をバッチ実行し、trx の変更ログ（PITR）を書く
 4. QueryManager::execAllLogs() … log_* と課金ログを同じトランザクションで INSERT
@@ -207,7 +207,7 @@ api/app/Providers/AppServiceProvider                                 ← bind(�
 ```
 
 - トランザクションは callback より前に開始する。callback 内の読み取りもトランザクション内で行われる
-- log_* テーブルは対応する trxN と同じDBに入る（`Nexus\Core\Pitr\Logger\ShardMapper::resolveLogConnection()`）。独立した log 接続は無い
+- log_* テーブルは対応する shardN と同じDBに入る（`Nexus\Core\Pitr\Logger\ShardMapper::resolveLogConnection()`）。独立した log 接続は無い
 - sys_player だけ個別INSERTで採番し、他はバッチINSERT
 - INSERT で採番されたIDを callback 内で直後に使う必要があるときだけ `flushQueue()` でキューを先に流す
 - 読み取りだけの UseCase は `executeWithTransaction()` を使わなくてよい
@@ -248,7 +248,7 @@ api/app/Providers/AppServiceProvider                                 ← bind(�
 - 複数行をロックするときは主キーの昇順に取る（並びが揃わないとデッドロックする）。順序は `player.lock` → 他人の行を昇順。
 - 共用の件数・残高は、行ロックより原子的な UPDATE（`SET n = n + 1`、条件つき UPDATE の影響行数で成否判定）で足りる場合がある。trx の「読む → メモリで計算 → 絶対値で UPDATE」の規約とは別の書き方なので、使うときは Repository のメソッドに閉じ込める。
 - **他人が書く行は、原則 sys に置く**（`database.md` の「trx は本人だけが読み書きする」と揃える）。trx に他人が書く行を作るなら、設計変更として扱う。
-- 他人のデータが別シャード（trx1〜3）にある場合、または trx と sys をまたぐ場合は、1つのトランザクションで両方をロックできない。まず別機能として設計する。この規約では決めない。
+- 他人のデータが別シャード（shard1〜3）にある場合、または trx と sys をまたぐ場合は、1つのトランザクションで両方をロックできない。まず別機能として設計する。この規約では決めない。
 - Repository の行ロック読みは、基底の `selectForUpdate()`（Builder の作りは Sys / Trx の各基底に残してあり、Sys は固定の接続、Trx は `getConnection()` で決めた接続を使う）を使う。トランザクション外の検査は `_BaseRepository::assertInTransactionForLock()`、「キャッシュに同じ行があれば最新の値で差し替える」処理は `replaceCachedModelIfPresent()` に共通化してあり、外で呼ぶと `LogicException`（「トランザクションの中で呼ぶこと」）になる。**未統合**: `ChatRoomRepositoryAdapter`（229 行付近）と `ChatRoomMemberRepositoryAdapter`（144 行付近）は private の `assertInTransaction()` で同じ趣旨の検査を持ち、例外メッセージが Sys / Trx（「トランザクションの中で呼ぶこと」）とずれている。
 - 行ロックは Repository のメソッドに閉じ込める（例: `selectByIdForUpdate()`）。`lockForUpdate()` を UseCase / Service / Controller に書かない。書き込みは従来どおり `setModel()` でキューに積む。trx の行をロックするメソッドは、`setConnection()` で接続を固定する。`_BaseRepository` が `connection` と `connectionExplicitlySet` を設定し、明示すると自動シャード解決を止める。バッチ向けには `forgetCachedModels()` とセットで使う（`api/app/Console/Commands/Mailbox/DeleteExpiredCommand.php` が参考）。
 - 既存の `WalletItemMigrator`（`api/app/Domain/Item/Support/`）は、Domain 層で `lockForUpdate()` を呼び、`moveRow` が `DB::connection($connection)` も直書きしている（「Repository に閉じ込める」の例外）。バッチはメンテナンス中に流す運用に頼っている実例で、通常運用で流すなら上の `trx_item` の行を見直す。
@@ -257,11 +257,11 @@ api/app/Providers/AppServiceProvider                                 ← bind(�
 
 `api/app/Persistence/ApiSession.php`。リクエストで確定したコンテキストを持つ scoped なクラスで、`NexusSecurity\Contracts\PlayerSessionInterface` と `Nexus\Core\UnitOfWork\Contracts\PlayerSessionResolverInterface` の実装としてもバインドされている。
 
-- static メソッド: `getSysPlayerId()` / `hasSysPlayerId()`（未設定で get すると `RuntimeException`）、`getNow()`（プレイヤーID設定時に `ClockUtility::now()` で固定した `CarbonImmutable`）、`getLanguage()`、`resolveConnectionName()`（`trx{node_no}`）、`clearForTest()`
+- static メソッド: `getSysPlayerId()` / `hasSysPlayerId()`（未設定で get すると `RuntimeException`）、`getNow()`（プレイヤーID設定時に `ClockUtility::now()` で固定した `CarbonImmutable`）、`getLanguage()`、`resolveConnectionName()`（`shard{node_no}`）、`clearForTest()`
 - 値を入れるのは Middleware（`VerifyAccessToken` がプレイヤーIDと時刻、`ResolveLanguage` が Accept-Language から言語）
 - Controller は `ApiSession` をコンストラクタで受け取り、`execute()` のコールバック内で `getSysPlayerId()` を読んで UseCase に渡す
 - Trx Repository はプレイヤーIDと接続先を ApiSession から自分で解決する（`App\Repositories\Shard\_BaseTrxRepository::resolveShardConnection()`）。Service のメソッドにプレイヤーIDを持ち回らなくても Repository は動く
-- `resolveConnectionName()` は sys_sharding_node_player → sys_sharding_node を引き、Redis `shard:player:{id}` に1時間キャッシュする。TiDBモードでは常に `trx1`。プレイヤーが居ない文脈（コンソール等）では Trx Repository は既定接続を使う。シャーディングの詳細は [database.md](./database.md)
+- `resolveConnectionName()` は sys_sharding_node_player → sys_sharding_node を引き、Redis `shard:player:{id}` に1時間キャッシュする。TiDBモードでは常に `shard1`。プレイヤーが居ない文脈（コンソール等）では Trx Repository は既定接続を使う。シャーディングの詳細は [database.md](./database.md)
 
 ## 9. 例外とエラーコード
 

@@ -28,7 +28,7 @@ class RewardTrackMasterRepositoryAdapter implements RewardTrackMasterRepositoryI
     public function selectActiveTracks(): array
     {
         // イベントに入っているトラックは、イベントの期間で判定するため、期間はSQLで絞らず、上書きした後にPHPで判定する
-        $tracks = DB::connection('mst')
+        $tracks = DB::connection('master')
             ->table('mst_reward_track')
             ->where('is_active', true)
             ->orderByDesc('sort_desc')
@@ -42,7 +42,7 @@ class RewardTrackMasterRepositoryAdapter implements RewardTrackMasterRepositoryI
 
     public function selectTrackById(string $trackId): ?RewardTrackMaster
     {
-        $row = DB::connection('mst')
+        $row = DB::connection('master')
             ->table('mst_reward_track')
             ->where('id', $trackId)
             ->first();
@@ -52,7 +52,7 @@ class RewardTrackMasterRepositoryAdapter implements RewardTrackMasterRepositoryI
 
     public function selectLinesByTrackId(string $trackId): array
     {
-        return array_values(DB::connection('mst')
+        return array_values(DB::connection('master')
             ->table('mst_reward_track_line')
             ->where('mst_reward_track_id', $trackId)
             ->where('is_active', true)
@@ -64,7 +64,7 @@ class RewardTrackMasterRepositoryAdapter implements RewardTrackMasterRepositoryI
 
     public function selectMilestonesByTrackId(string $trackId): array
     {
-        return array_values(DB::connection('mst')
+        return array_values(DB::connection('master')
             ->table('mst_reward_track_milestone')
             ->where('mst_reward_track_id', $trackId)
             ->where('is_active', true)
@@ -81,7 +81,7 @@ class RewardTrackMasterRepositoryAdapter implements RewardTrackMasterRepositoryI
             return [];
         }
 
-        return array_values(DB::connection('mst')
+        return array_values(DB::connection('master')
             ->table('mst_reward_track_content')
             ->whereIn('mst_reward_track_milestone_id', $milestoneIds)
             ->where('is_active', true)
@@ -93,7 +93,7 @@ class RewardTrackMasterRepositoryAdapter implements RewardTrackMasterRepositoryI
 
     public function selectFreeLineId(string $trackId): ?string
     {
-        $row = DB::connection('mst')
+        $row = DB::connection('master')
             ->table('mst_reward_track_line')
             ->where('mst_reward_track_id', $trackId)
             ->where('is_free', true)

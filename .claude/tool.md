@@ -19,12 +19,11 @@
 |---|---|---|
 | `admin` | db-admin（`-admin`） | `adm_*`。既定の接続 |
 | `tool` | db-tool（`-tool`） | `tol_*` |
-| `sys` | db-system | `sys_player` の参照、`sys_deploy*` への登録・切り替え、`MasterDeployLock`（`GET_LOCK`） |
-| `mst` | db-master | **基底 DB**（`{APP_NAME}-{APP_ENV}-master`。版の DB の雛形）。版の DB（`{基底}-{deploy_key}-{hash16}`）・作業用 DB は、この接続のサーバー上に作る |
-| `trx` / `trx2` / `trx3` | db-shard1〜3 | プレイヤーのログ参照、ダッシュボードの集計 |
+| `system` | db-system | `sys_player` の参照、`sys_deploy*` への登録・切り替え、`MasterDeployLock`（`GET_LOCK`） |
+| `master` | db-master | **基底 DB**（`{APP_NAME}-{APP_ENV}-master`。版の DB の雛形）。版の DB（`{基底}-{deploy_key}-{hash16}`）・作業用 DB は、この接続のサーバー上に作る |
+| `shard1` / `shard2` / `shard3` | db-shard1〜3 | プレイヤーのログ参照、ダッシュボードの集計 |
 
 - 既定接続は `TOOL_DB_CONNECTION`（既定 `admin`）。共有の `.env` にある `DB_CONNECTION=sqlite` は読まない
-- シャード1の接続名は api 側の `trx1` と違い `trx`
 - Eloquent モデルは `app/Models/Adm/` の4つ（AdmAccount, AdmRole, AdmPage, AdmPermission）だけ。tol と他DBは `DB::connection()` で扱う
 
 ## マイグレーション
@@ -95,7 +94,7 @@ mst を使うテストは実 MySQL（db-master）に、テストごとの使い�
 
 ### ダッシュボード（`/dashboard`）
 
-- 売上は `trx` 接続（シャード1）から集計する
+- 売上は `shard1` 接続（シャード1）から集計する
 - アクセス数と継続率は `tol_dashboard_access_cache` / `tol_dashboard_retention` にキャッシュし、無ければジョブ（`CalculateAccessCacheJob`, `CalculateRetentionJob`）を database キューに積む。キューワーカーのコンテナは無いので、ローカルで集計させるには tool-php で `php artisan queue:work` を動かす
 
 ### プレイヤー（`/player/list`, `/player/index`, `/player/log`）

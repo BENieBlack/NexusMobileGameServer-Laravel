@@ -70,7 +70,7 @@ sequenceDiagram
 ```
 
   - **リスク**: 空の一覧で 200 が返るので、障害に気づきにくい。検知はログ（`error`）に依存する。障害の間は login のたびに `error` が 1 行出る。応答は 2xx なので、冪等ミドルウェアが空の一覧の応答を 24 時間保存する（同じキーの再送には空の一覧が返る）。
-  - **未確認（S3 で確かめる）**: 外での読み取りが失敗した直後に、同じ sys 接続で `beginTransaction` が成功すること（接続断以外の SQL の例外では成功する見込みだが、実行していない）。
+  - **未確認（S3 で確かめる）**: 外での読み取りが失敗した直後に、同じ system 接続で `beginTransaction` が成功すること（接続断以外の SQL の例外では成功する見込みだが、実行していない）。
   - `POST /information/list` は握りつぶさず 500 で返す（仮置き。api.md 2.3 節）。
 - 0 件のときは `information_list` が `[]` で、login は成功する（異常ではない）。
 
@@ -171,4 +171,4 @@ sequenceDiagram
 | nginx の静的配信の設定 | `docker/api-nginx/api-nginx.conf` |
 | mailbox の `list`（トランザクションなし・冪等キーなし） | `docs/design/mailbox/sequence.md` 1 節 |
 
-**未確認**（確かめる段階）: `api/public/information/` の実配信と存在しないパスの応答（S3）／外での読み取りが失敗した直後に同じ sys 接続でトランザクションを開けること・SQL の例外の後に login が通ること（S3）／`Log::error` が本番の監視に流れるか（運用）／login の `information_list` の読み取りが login 全体の所要時間に与える影響（S3 の後）／クライアントが `list` に冪等キーを付けないこと（S4）。
+**未確認**（確かめる段階）: `api/public/information/` の実配信と存在しないパスの応答（S3）／外での読み取りが失敗した直後に同じ system 接続でトランザクションを開けること・SQL の例外の後に login が通ること（S3）／`Log::error` が本番の監視に流れるか（運用）／login の `information_list` の読み取りが login 全体の所要時間に与える影響（S3 の後）／クライアントが `list` に冪等キーを付けないこと（S4）。

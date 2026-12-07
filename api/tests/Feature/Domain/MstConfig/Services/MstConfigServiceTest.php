@@ -115,7 +115,7 @@ class MstConfigServiceTest extends TestCase
         $this->assertSame(600, $this->makeService()->findInt(self::KEY));
 
         // DB を直接書き換えても、Redis のキャッシュが残る間は古い値（運営ツールの更新が最大 TTL 遅れる仕様）
-        DB::connection('mst')->table('mst_config')->where('id', self::KEY->value)->update(['value' => '900']);
+        DB::connection('master')->table('mst_config')->where('id', self::KEY->value)->update(['value' => '900']);
         $this->assertSame(600, $this->makeService()->findInt(self::KEY));
 
         // キャッシュを消すと新しい値になる
@@ -131,7 +131,7 @@ class MstConfigServiceTest extends TestCase
 
     private function insertConfig(string $value, string $valueType): void
     {
-        DB::connection('mst')->table('mst_config')->insert([
+        DB::connection('master')->table('mst_config')->insert([
             'deploy_key' => 2026010101,
             'id' => self::KEY->value,
             'value' => $value,
@@ -143,7 +143,7 @@ class MstConfigServiceTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_config')->delete();
+        DB::connection('master')->table('mst_config')->delete();
         app(MstConfigRepository::class)->clearCache();
     }
 }

@@ -25,7 +25,7 @@ class LoginBonusIntegrationTest extends TestCase
 
     private LoginBonusOrchestrator $orchestrator;
 
-    private string $connectionName = 'trx1';
+    private string $connectionName = 'shard1';
 
     protected function setUp(): void
     {
@@ -51,12 +51,12 @@ class LoginBonusIntegrationTest extends TestCase
     private function createTestPlayer(int $vipPoint = 0): void
     {
         // sys_shardingを作成（SysDeploySeederが既に作っている場合はそれを使う）
-        $shardingId = DB::connection('sys')->table('sys_sharding')
+        $shardingId = DB::connection('system')->table('sys_sharding')
             ->where('name', 'trx_sharding')
             ->value('id');
 
         if (! $shardingId) {
-            $shardingId = DB::connection('sys')->table('sys_sharding')->insertGetId([
+            $shardingId = DB::connection('system')->table('sys_sharding')->insertGetId([
                 'name' => 'trx_sharding',
                 'target' => 'transaction',
                 'strategy' => 'hash',
@@ -70,13 +70,13 @@ class LoginBonusIntegrationTest extends TestCase
         }
 
         // sys_sharding_nodeを作成（存在しなければ）
-        $nodeId = DB::connection('sys')->table('sys_sharding_node')
+        $nodeId = DB::connection('system')->table('sys_sharding_node')
             ->where('sys_sharding_id', $shardingId)
             ->where('node_name', 'node1')
             ->value('id');
 
         if (! $nodeId) {
-            $nodeId = DB::connection('sys')->table('sys_sharding_node')->insertGetId([
+            $nodeId = DB::connection('system')->table('sys_sharding_node')->insertGetId([
                 'sys_sharding_id' => $shardingId,
                 'node_name' => 'node1',
                 'node_no' => 1,
@@ -92,7 +92,7 @@ class LoginBonusIntegrationTest extends TestCase
         }
 
         // sys_playerを作成
-        DB::connection('sys')->table('sys_player')->insert([
+        DB::connection('system')->table('sys_player')->insert([
             'id' => $this->sysPlayerId,
             'uuid' => 'test-uuid-'.uniqid(),
             'my_id' => 'TEST0001',
@@ -104,7 +104,7 @@ class LoginBonusIntegrationTest extends TestCase
 
         // シャーディング情報を作成
         // 他のテストが同じIDへ割り当てを残していることがあるため上書きで入れる
-        DB::connection('sys')->table('sys_sharding_node_player')->updateOrInsert(
+        DB::connection('system')->table('sys_sharding_node_player')->updateOrInsert(
             ['sys_player_id' => $this->sysPlayerId],
             [
                 'sys_sharding_node_id' => $nodeId,
@@ -118,16 +118,16 @@ class LoginBonusIntegrationTest extends TestCase
     protected function tearDown(): void
     {
         // テストデータをクリア
-        DB::connection('trx1')->table('trx_login_bonus')->delete();
-        DB::connection('trx1')->table('trx_vip_login_bonus')->delete();
-        DB::connection('mst')->table('mst_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_login_bonus')->delete();
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_vip_login_bonus')->delete();
-        DB::connection('sys')->table('sys_sharding_node_player')->where('sys_player_id', $this->sysPlayerId)->delete();
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
-        DB::connection('sys')->table('sys_sharding_node')->delete();
-        DB::connection('sys')->table('sys_sharding')->delete();
+        DB::connection('shard1')->table('trx_login_bonus')->delete();
+        DB::connection('shard1')->table('trx_vip_login_bonus')->delete();
+        DB::connection('master')->table('mst_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_login_bonus')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_vip_login_bonus')->delete();
+        DB::connection('system')->table('sys_sharding_node_player')->where('sys_player_id', $this->sysPlayerId)->delete();
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
+        DB::connection('system')->table('sys_sharding_node')->delete();
+        DB::connection('system')->table('sys_sharding')->delete();
 
         ApiSession::clearForTest();
         parent::tearDown();
@@ -141,7 +141,7 @@ class LoginBonusIntegrationTest extends TestCase
         // 日次ボーナスは1件で、日ごとの報酬は content の day で持つ
         $bonusId = 'daily_login';
 
-        DB::connection('mst')->table('mst_login_bonus')->insert([
+        DB::connection('master')->table('mst_login_bonus')->insert([
             'id' => $bonusId,
             'type' => 'daily',
             'loop_days' => 7,
@@ -151,7 +151,7 @@ class LoginBonusIntegrationTest extends TestCase
         ]);
 
         for ($day = 1; $day <= 7; $day++) {
-            DB::connection('mst')->table('mst_login_bonus_content')->insert([
+            DB::connection('master')->table('mst_login_bonus_content')->insert([
                 'id' => MstLoginBonusContent::makeId($bonusId, $day, 'item', 'free_diamond'),
                 'mst_login_bonus_id' => $bonusId,
                 'day' => $day,
@@ -174,7 +174,7 @@ class LoginBonusIntegrationTest extends TestCase
         foreach ([0, 5, 10] as $vipLevel) {
             $bonusId = "vip_login_lv{$vipLevel}";
 
-            DB::connection('mst')->table('mst_vip_login_bonus')->insert([
+            DB::connection('master')->table('mst_vip_login_bonus')->insert([
                 'id' => $bonusId,
                 'vip_level' => $vipLevel,
                 'loop_days' => 7,
@@ -187,7 +187,7 @@ class LoginBonusIntegrationTest extends TestCase
             for ($day = 1; $day <= 7; $day++) {
                 $goldAmount = (int) floor(1000 * $day * $multiplier);
 
-                DB::connection('mst')->table('mst_vip_login_bonus_content')->insert([
+                DB::connection('master')->table('mst_vip_login_bonus_content')->insert([
                     'id' => MstVipLoginBonusContent::makeId($bonusId, $day, 'item', 'free_diamond'),
                     'mst_vip_login_bonus_id' => $bonusId,
                     'day' => $day,
@@ -210,7 +210,7 @@ class LoginBonusIntegrationTest extends TestCase
     {
         $bonusId = 'comeback_bonus_7days';
 
-        DB::connection('mst')->table('mst_login_bonus')->insert([
+        DB::connection('master')->table('mst_login_bonus')->insert([
             'id' => $bonusId,
             'type' => 'comeback',
             'loop_days' => 0,
@@ -223,7 +223,7 @@ class LoginBonusIntegrationTest extends TestCase
         ]);
 
         for ($day = 1; $day <= 7; $day++) {
-            DB::connection('mst')->table('mst_login_bonus_content')->insert([
+            DB::connection('master')->table('mst_login_bonus_content')->insert([
                 'id' => MstLoginBonusContent::makeId($bonusId, 0, 'item', "day_{$day}_diamond"),
                 'mst_login_bonus_id' => $bonusId,
                 'content_type' => 'item',
@@ -241,7 +241,7 @@ class LoginBonusIntegrationTest extends TestCase
     public function 通常と_vi_pのログインボーナスを同じ日に両方受け取れる(): void
     {
         // Arrange: VIP5のプレイヤー
-        DB::connection('sys')->table('sys_player')
+        DB::connection('system')->table('sys_player')
             ->where('id', $this->sysPlayerId)
             ->update(['vip_point' => 5000]); // 5000pt = VIP5
 
@@ -261,7 +261,7 @@ class LoginBonusIntegrationTest extends TestCase
         $firstResult = $this->orchestrator->executeAllMerged($this->sysPlayerId, null);
 
         // VIP5にレベルアップ
-        DB::connection('sys')->table('sys_player')
+        DB::connection('system')->table('sys_player')
             ->where('id', $this->sysPlayerId)
             ->update(['vip_point' => 5000]); // 5000pt = VIP5
 
@@ -279,7 +279,7 @@ class LoginBonusIntegrationTest extends TestCase
     public function カムバックボーナスが最優先で配布される(): void
     {
         // Arrange: 7日以上ログインしていない
-        DB::connection('sys')->table('sys_player')
+        DB::connection('system')->table('sys_player')
             ->where('id', $this->sysPlayerId)
             ->update([
                 'vip_point' => 5000, // 5000pt = VIP5
@@ -312,7 +312,7 @@ class LoginBonusIntegrationTest extends TestCase
         }
 
         // VIP10にレベルアップ
-        DB::connection('sys')->table('sys_player')
+        DB::connection('system')->table('sys_player')
             ->where('id', $this->sysPlayerId)
             ->update(['vip_point' => 100000]); // 100000pt = VIP10
 

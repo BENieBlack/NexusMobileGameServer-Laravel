@@ -35,7 +35,7 @@ class MasterCacheKeyContractTest extends TestCase
     protected function tearDown(): void
     {
         foreach (['sys_deploy', 'sys_deploy_master_table', 'sys_deploy_master', 'sys_deploy_asset'] as $table) {
-            DB::connection('sys')->table($table)->delete();
+            DB::connection('system')->table($table)->delete();
         }
 
         parent::tearDown();
@@ -47,7 +47,7 @@ class MasterCacheKeyContractTest extends TestCase
         (new MstItemRepository)->queryOrMemory();
 
         // テストの基底 DB の名前（phpunit.xml の DB_MASTER_DATABASE）。tool 側の契約テストも同じ形の文字列を持つ
-        $this->assertSame('nexus-testing-master', config('database.connections.mst.database'));
+        $this->assertSame('nexus-testing-master', config('database.connections.master.database'));
         $this->assertContains(self::PHYSICAL_PREFIX.'mst:nexus-testing-master:mst_item:all', $this->physicalKeyList());
     }
 
@@ -91,7 +91,7 @@ class MasterCacheKeyContractTest extends TestCase
     private function insertDeploy(): void
     {
         $now = now();
-        $masterId = DB::connection('sys')->table('sys_deploy_master')->insertGetId([
+        $masterId = DB::connection('system')->table('sys_deploy_master')->insertGetId([
             'deploy_key' => self::DEPLOY_KEY,
             'hash' => hash('sha256', 'cache-contract-master'),
             ...SysDeployMasterColumns::for(self::DEPLOY_KEY, 'cache-contract-master'),
@@ -101,7 +101,7 @@ class MasterCacheKeyContractTest extends TestCase
             'created_at' => $now,
             'updated_at' => $now,
         ]);
-        $assetId = DB::connection('sys')->table('sys_deploy_asset')->insertGetId([
+        $assetId = DB::connection('system')->table('sys_deploy_asset')->insertGetId([
             'deploy_key' => self::DEPLOY_KEY,
             'hash' => hash('sha256', 'cache-contract-asset'),
             'deploy_date' => '2026-01-01',
@@ -110,7 +110,7 @@ class MasterCacheKeyContractTest extends TestCase
             'created_at' => $now,
             'updated_at' => $now,
         ]);
-        $this->sysDeployId = DB::connection('sys')->table('sys_deploy')->insertGetId([
+        $this->sysDeployId = DB::connection('system')->table('sys_deploy')->insertGetId([
             'deploy_key' => self::DEPLOY_KEY,
             'start_at' => now()->subMinute(),
             'sys_deploy_master_id' => $masterId,

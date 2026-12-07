@@ -35,10 +35,10 @@ abstract class _BaseTrxRepository extends _BaseRepository implements _BaseTrxRep
     protected array $selectKeys = [];
 
     /**
-     * データベース接続名（trx1, trx2など）
+     * データベース接続名（shard1, shard2など）
      * サブクラスでオーバーライド可能
      */
-    protected string $connection = 'trx1';
+    protected string $connection = 'shard1';
 
     /**
      * 使用するデータベース接続名を返す

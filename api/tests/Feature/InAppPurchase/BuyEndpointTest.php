@@ -293,7 +293,7 @@ class BuyEndpointTest extends TestCase
         $response->assertOk();
 
         $myId = $response->json('sys_player.my_id');
-        $player = DB::connection('sys')->table('sys_player')->where('my_id', $myId)->first();
+        $player = DB::connection('system')->table('sys_player')->where('my_id', $myId)->first();
 
         return [$response->json('token.access_token'), (int) $player->id];
     }
@@ -319,7 +319,7 @@ class BuyEndpointTest extends TestCase
     private function createDiamondProduct(string $billingPlatform = 'google_play'): string
     {
         $platformProductId = MstBillingPlatformProduct::makeId($billingPlatform, 'diamond_500');
-        DB::connection('mst')->table('mst_billing_platform_product')->insert([
+        DB::connection('master')->table('mst_billing_platform_product')->insert([
             'id' => $platformProductId,
             'deploy_key' => self::DEPLOY_KEY,
             'platform_product_id' => 'diamond_500',
@@ -333,7 +333,7 @@ class BuyEndpointTest extends TestCase
         ]);
 
         $id = 'iap_diamond_500';
-        DB::connection('mst')->table('mst_in_app_purchase')->insert([
+        DB::connection('master')->table('mst_in_app_purchase')->insert([
             'id' => $id,
             'deploy_key' => self::DEPLOY_KEY,
             'type' => 'diamond',
@@ -356,8 +356,8 @@ class BuyEndpointTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_in_app_purchase')->delete();
-        DB::connection('mst')->table('mst_billing_platform_product')->delete();
+        DB::connection('master')->table('mst_in_app_purchase')->delete();
+        DB::connection('master')->table('mst_billing_platform_product')->delete();
     }
 
     /**
@@ -368,7 +368,7 @@ class BuyEndpointTest extends TestCase
     private function cleanUpPurchases(): void
     {
         // setUpのプレイヤー作成前にも呼ぶため、全シャードをまとめて掃除する
-        foreach (['trx1', 'trx2'] as $connection) {
+        foreach (['shard1', 'shard2'] as $connection) {
             DB::connection($connection)->table('trx_in_app_purchase')
                 ->where('transaction_id', 'like', 'GPA.ENDPOINT%')
                 ->delete();

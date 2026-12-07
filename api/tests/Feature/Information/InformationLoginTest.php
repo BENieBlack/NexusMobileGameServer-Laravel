@@ -103,7 +103,7 @@ class InformationLoginTest extends TestCase
         $this->app['events']->listen(MessageLogged::class, function (MessageLogged $event) use (&$logs): void {
             $logs[] = $event;
         });
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->update(['last_login_at' => null]);
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->update(['last_login_at' => null]);
 
         $login = $this->login();
 
@@ -114,7 +114,7 @@ class InformationLoginTest extends TestCase
         // last_login_at が更新された（トランザクションが巻き戻らない）
         $this->assertSame(
             self::NOW,
-            (string) DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->value('last_login_at'),
+            (string) DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->value('last_login_at'),
         );
         // Log::error が文脈つきで出る
         $errors = array_values(array_filter($logs, fn (MessageLogged $e) => $e->level === 'error' && str_contains($e->message, 'お知らせの取得に失敗')));

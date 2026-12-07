@@ -129,14 +129,14 @@ class MstLoginVipContentIdTest extends TestCase
         $this->insertVipReward('item_a');
         $this->insertVipReward('item_b');
 
-        $this->assertSame(2, DB::connection('mst')->table('mst_login_bonus_content')->where('mst_login_bonus_id', self::PARENT)->count());
-        $this->assertSame(2, DB::connection('mst')->table('mst_vip_login_bonus_content')->where('mst_vip_login_bonus_id', self::PARENT)->count());
-        $this->assertSame(2, DB::connection('mst')->table('mst_vip_level_reward')->where('vip_level', self::VIP_LEVEL)->count());
+        $this->assertSame(2, DB::connection('master')->table('mst_login_bonus_content')->where('mst_login_bonus_id', self::PARENT)->count());
+        $this->assertSame(2, DB::connection('master')->table('mst_vip_login_bonus_content')->where('mst_vip_login_bonus_id', self::PARENT)->count());
+        $this->assertSame(2, DB::connection('master')->table('mst_vip_level_reward')->where('vip_level', self::VIP_LEVEL)->count());
     }
 
     private function insertLogin(string $contentMstId, ?string $id = null): void
     {
-        DB::connection('mst')->table('mst_login_bonus_content')->insert([
+        DB::connection('master')->table('mst_login_bonus_content')->insert([
             'id' => $id ?? MstLoginBonusContent::makeId(self::PARENT, 1, 'item', $contentMstId),
             'mst_login_bonus_id' => self::PARENT,
             'day' => 1,
@@ -147,7 +147,7 @@ class MstLoginVipContentIdTest extends TestCase
 
     private function insertVipLogin(string $contentMstId, ?string $id = null): void
     {
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->insert([
+        DB::connection('master')->table('mst_vip_login_bonus_content')->insert([
             'id' => $id ?? MstVipLoginBonusContent::makeId(self::PARENT, 1, 'item', $contentMstId),
             'mst_vip_login_bonus_id' => self::PARENT,
             'day' => 1,
@@ -158,7 +158,7 @@ class MstLoginVipContentIdTest extends TestCase
 
     private function insertVipReward(string $contentMstId, ?string $id = null): void
     {
-        DB::connection('mst')->table('mst_vip_level_reward')->insert([
+        DB::connection('master')->table('mst_vip_level_reward')->insert([
             'id' => $id ?? MstVipLevelReward::makeId(self::VIP_LEVEL, 'item', $contentMstId),
             'vip_level' => self::VIP_LEVEL,
             'content_type' => 'item',
@@ -168,9 +168,9 @@ class MstLoginVipContentIdTest extends TestCase
 
     private function cleanUp(): void
     {
-        DB::connection('mst')->table('mst_login_bonus_content')->where('mst_login_bonus_id', self::PARENT)->delete();
-        DB::connection('mst')->table('mst_vip_login_bonus_content')->where('mst_vip_login_bonus_id', self::PARENT)->delete();
-        DB::connection('mst')->table('mst_vip_level_reward')->where('vip_level', self::VIP_LEVEL)->delete();
+        DB::connection('master')->table('mst_login_bonus_content')->where('mst_login_bonus_id', self::PARENT)->delete();
+        DB::connection('master')->table('mst_vip_login_bonus_content')->where('mst_vip_login_bonus_id', self::PARENT)->delete();
+        DB::connection('master')->table('mst_vip_level_reward')->where('vip_level', self::VIP_LEVEL)->delete();
         $this->refreshMstCache();
     }
 }

@@ -54,12 +54,12 @@ class LoginBonusServiceTest extends TestCase
     private function createTestPlayer(): void
     {
         // sys_shardingを作成（存在しなければ）
-        $shardingId = DB::connection('sys')->table('sys_sharding')
+        $shardingId = DB::connection('system')->table('sys_sharding')
             ->where('name', 'trx_sharding')
             ->value('id');
 
         if (! $shardingId) {
-            $shardingId = DB::connection('sys')->table('sys_sharding')->insertGetId([
+            $shardingId = DB::connection('system')->table('sys_sharding')->insertGetId([
                 'name' => 'trx_sharding',
                 'target' => 'transaction',
                 'strategy' => 'hash',
@@ -73,13 +73,13 @@ class LoginBonusServiceTest extends TestCase
         }
 
         // sys_sharding_nodeを作成（存在しなければ）
-        $nodeId = DB::connection('sys')->table('sys_sharding_node')
+        $nodeId = DB::connection('system')->table('sys_sharding_node')
             ->where('sys_sharding_id', $shardingId)
             ->where('node_name', 'node1')
             ->value('id');
 
         if (! $nodeId) {
-            $nodeId = DB::connection('sys')->table('sys_sharding_node')->insertGetId([
+            $nodeId = DB::connection('system')->table('sys_sharding_node')->insertGetId([
                 'sys_sharding_id' => $shardingId,
                 'node_name' => 'node1',
                 'node_no' => 1,
@@ -96,7 +96,7 @@ class LoginBonusServiceTest extends TestCase
 
         // sys_playerを作成
         // 他のテストが残した行と衝突しないよう、IDは採番に任せる
-        $this->sysPlayerId = DB::connection('sys')->table('sys_player')->insertGetId([
+        $this->sysPlayerId = DB::connection('system')->table('sys_player')->insertGetId([
             'uuid' => 'test-uuid-'.uniqid(),
             'my_id' => 'TEST0001',
             'name' => 'Test Player',
@@ -106,7 +106,7 @@ class LoginBonusServiceTest extends TestCase
 
         // シャーディング情報を作成
         // 他のテストが同じIDへ割り当てを残していることがあるため上書きで入れる
-        DB::connection('sys')->table('sys_sharding_node_player')->updateOrInsert(
+        DB::connection('system')->table('sys_sharding_node_player')->updateOrInsert(
             ['sys_player_id' => $this->sysPlayerId],
             [
                 'sys_sharding_node_id' => $nodeId,
@@ -120,13 +120,13 @@ class LoginBonusServiceTest extends TestCase
     protected function tearDown(): void
     {
         // テストデータをクリア
-        DB::connection('trx1')->table('trx_login_bonus')->delete();
-        DB::connection(ShardMapper::resolveLogConnection('trx1'))->table('log_action_login_bonus_receive')
+        DB::connection('shard1')->table('trx_login_bonus')->delete();
+        DB::connection(ShardMapper::resolveLogConnection('shard1'))->table('log_action_login_bonus_receive')
             ->where('sys_player_id', $this->sysPlayerId)->delete();
-        DB::connection('mst')->table('mst_login_bonus_content')->delete();
-        DB::connection('mst')->table('mst_login_bonus')->delete();
-        DB::connection('sys')->table('sys_sharding_node_player')->where('sys_player_id', $this->sysPlayerId)->delete();
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
+        DB::connection('master')->table('mst_login_bonus_content')->delete();
+        DB::connection('master')->table('mst_login_bonus')->delete();
+        DB::connection('system')->table('sys_sharding_node_player')->where('sys_player_id', $this->sysPlayerId)->delete();
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->delete();
 
         ApiSession::clearForTest();
         parent::tearDown();
@@ -183,7 +183,7 @@ class LoginBonusServiceTest extends TestCase
 
         // 履歴が記録されていることを確認
         $this->flushWrites();
-        $history = DB::connection('trx1')
+        $history = DB::connection('shard1')
             ->table('trx_login_bonus')
             ->where('sys_player_id', $this->sysPlayerId)
             ->whereDate('received_date', '2026-04-20')
@@ -254,7 +254,7 @@ class LoginBonusServiceTest extends TestCase
     public function test_7日目に複数報酬が配布される(): void
     {
         // 既存の7日目データを無効化
-        DB::connection('mst')
+        DB::connection('master')
             ->table('mst_login_bonus')
             ->where('type', 'daily')
             ->update(['is_active' => false]);
@@ -346,7 +346,7 @@ class LoginBonusServiceTest extends TestCase
     public function test_履歴が複数報酬ごとに記録される(): void
     {
         // 既存の1日目データを無効化
-        DB::connection('mst')
+        DB::connection('master')
             ->table('mst_login_bonus')
             ->where('type', 'daily')
             ->update(['is_active' => false]);
@@ -397,7 +397,7 @@ class LoginBonusServiceTest extends TestCase
         // 履歴を確認（アイテムとダイヤの2件）
         // trx_login_bonus はタイプごとに1行の状態テーブル。報酬ごとの記録は受取ログに残る
         $this->flushWrites();
-        $histories = DB::connection(ShardMapper::resolveLogConnection('trx1'))
+        $histories = DB::connection(ShardMapper::resolveLogConnection('shard1'))
             ->table('log_action_login_bonus_receive')
             ->where('sys_player_id', $this->sysPlayerId)
             ->whereDate('received_at', $currentDay->toDateString())
@@ -451,7 +451,7 @@ class LoginBonusServiceTest extends TestCase
 
         // 履歴を確認
         $this->flushWrites();
-        $history = DB::connection('trx1')
+        $history = DB::connection('shard1')
             ->table('trx_login_bonus')
             ->where('sys_player_id', $this->sysPlayerId)
             ->where('received_date', $currentDay->toDateString())
@@ -560,7 +560,7 @@ class LoginBonusServiceTest extends TestCase
     public function ログインボーナスが設定されていない場合は何も配布されない(): void
     {
         // すべてのログインボーナスを無効化
-        DB::connection('mst')
+        DB::connection('master')
             ->table('mst_login_bonus')
             ->update(['is_active' => false]);
 
@@ -584,7 +584,7 @@ class LoginBonusServiceTest extends TestCase
     public function 報酬が設定されていない日は何も配布されない(): void
     {
         // 1日目の報酬内容を削除
-        DB::connection('mst')
+        DB::connection('master')
             ->table('mst_login_bonus_content')
             ->where('mst_login_bonus_id', 'daily_login')
             ->delete();

@@ -1,7 +1,7 @@
 # VIPポイント管理システム設計書
 
 > **⚠️ 過去の設計資料です（2026-11-03 注記）**
-> 現在のコードと食い違う箇所があります: ログ専用DB（`DB::connection('log')`）は廃止され、`log_*` は `trxN` に同居する。
+> 現在のコードと食い違う箇所があります: ログ専用DB（`DB::connection('log')`）は廃止され、`log_*` は `shardN` に同居する。
 > 現行の仕組みは [CLAUDE.md](../CLAUDE.md) と `.claude/`（[database.md](../.claude/database.md)・[architecture.md](../.claude/architecture.md)）を参照してください。
 
 
@@ -763,7 +763,7 @@ public function up(): void
                 $vipPoint = (int) floor($purchase->total_amount);
                 
                 // sys_player を更新（vip_levelは不要）
-                DB::connection('sys')->table('sys_player')
+                DB::connection('system')->table('sys_player')
                     ->where('id', $purchase->sys_player_id)
                     ->update([
                         'vip_point' => $vipPoint,

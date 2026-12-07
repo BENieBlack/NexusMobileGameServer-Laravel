@@ -182,7 +182,7 @@ class GachaValidationServiceTest extends TestCase
      */
     private function makeGacha(array $overrides = []): MstGacha
     {
-        DB::connection('mst')->table('mst_gacha')->insert(array_merge([
+        DB::connection('master')->table('mst_gacha')->insert(array_merge([
             'id' => self::GACHA_ID,
             'is_active' => true,
             'start_at' => null,
@@ -198,7 +198,7 @@ class GachaValidationServiceTest extends TestCase
 
     private function makeCost(int $drawCount, int $costAmount): void
     {
-        DB::connection('mst')->table('mst_gacha_cost')->insert([
+        DB::connection('master')->table('mst_gacha_cost')->insert([
             'id' => self::GACHA_ID.'_cost_'.$drawCount,
             'mst_gacha_id' => self::GACHA_ID,
             'draw_count' => $drawCount,
@@ -218,8 +218,8 @@ class GachaValidationServiceTest extends TestCase
 
     private function cleanUpMaster(): void
     {
-        DB::connection('mst')->table('mst_gacha_cost')->where('mst_gacha_id', self::GACHA_ID)->delete();
-        DB::connection('mst')->table('mst_gacha')->where('id', self::GACHA_ID)->delete();
+        DB::connection('master')->table('mst_gacha_cost')->where('mst_gacha_id', self::GACHA_ID)->delete();
+        DB::connection('master')->table('mst_gacha')->where('id', self::GACHA_ID)->delete();
         $this->refreshMstCache();
     }
 }

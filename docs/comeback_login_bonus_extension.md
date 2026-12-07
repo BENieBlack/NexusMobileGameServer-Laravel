@@ -311,7 +311,7 @@ class ComeBackLoginBonusServiceTest extends TestCase
         // isEligibleはtrueだが、beforeGrantでfalseになる想定
         $this->assertTrue($service->isEligible($player->id, $lastLoginAt));
         
-        $rewards = $service->process($player->id, $lastLoginAt, 'trx1');
+        $rewards = $service->process($player->id, $lastLoginAt, 'shard1');
         
         // beforeGrantで弾かれるため報酬なし
         $this->assertEmpty($rewards);
@@ -325,7 +325,7 @@ class ComeBackLoginBonusServiceTest extends TestCase
         $lastLoginAt = now()->subDays(30)->toDateTimeString();
 
         $service = app(ComeBackLoginBonusService::class);
-        $service->process($player->id, $lastLoginAt, 'trx1');
+        $service->process($player->id, $lastLoginAt, 'shard1');
 
         // プッシュ通知が送信されたことを確認
         \Notification::assertSentTo($player, ComebackBonusNotification::class);

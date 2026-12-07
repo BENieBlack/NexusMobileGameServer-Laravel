@@ -179,8 +179,8 @@ class LoginBonusCalendarApiTest extends TestCase
     #[Test]
     public function マスターが無い段のキーは_nullで常に返る(): void
     {
-        DB::connection('mst')->table('mst_login_bonus')->update(['is_active' => false]);
-        DB::connection('mst')->table('mst_vip_login_bonus')->update(['is_active' => false]);
+        DB::connection('master')->table('mst_login_bonus')->update(['is_active' => false]);
+        DB::connection('master')->table('mst_vip_login_bonus')->update(['is_active' => false]);
         $this->refreshMstCache();
 
         $response = $this->login();
@@ -195,14 +195,14 @@ class LoginBonusCalendarApiTest extends TestCase
     #[Test]
     public function 通常だけ無効でも_vi_pの段は残る_vi_pだけ無効でも通常の段は残る(): void
     {
-        DB::connection('mst')->table('mst_login_bonus')->update(['is_active' => false]);
+        DB::connection('master')->table('mst_login_bonus')->update(['is_active' => false]);
         $this->refreshMstCache();
         $onlyVip = $this->login();
         $this->assertNull($onlyVip->json('login_bonus_calendar'));
         $this->assertNotNull($onlyVip->json('vip_login_bonus_calendar'));
 
-        DB::connection('mst')->table('mst_login_bonus')->update(['is_active' => true]);
-        DB::connection('mst')->table('mst_vip_login_bonus')->update(['is_active' => false]);
+        DB::connection('master')->table('mst_login_bonus')->update(['is_active' => true]);
+        DB::connection('master')->table('mst_vip_login_bonus')->update(['is_active' => false]);
         $this->refreshMstCache();
         $onlyNormal = $this->listCalendar();
         $this->assertNotNull($onlyNormal->json('login_bonus_calendar'));
@@ -251,12 +251,12 @@ class LoginBonusCalendarApiTest extends TestCase
     {
         $this->login()->assertOk();
         $this->startFreshRequest();
-        DB::connection('mst')->enableQueryLog();
+        DB::connection('master')->enableQueryLog();
 
         $this->postJson('/api/login_bonus/list', [], $this->authHeaders($this->accessToken))->assertOk();
 
-        $queries = array_column(DB::connection('mst')->getQueryLog(), 'query');
-        DB::connection('mst')->disableQueryLog();
+        $queries = array_column(DB::connection('master')->getQueryLog(), 'query');
+        DB::connection('master')->disableQueryLog();
         // 段の ID・レベル・can_re_receive は同じ judge() の結果から取るので、今のレベルの VIP ボーナスは 1 回だけ引く
         $vipBonusReads = array_filter($queries, fn (string $q) => str_contains($q, 'from `mst_vip_login_bonus`'));
         $this->assertCount(1, $vipBonusReads, implode("\n", $queries));
@@ -276,8 +276,8 @@ class LoginBonusCalendarApiTest extends TestCase
         $this->assertNotNull($list['vip_login_bonus_calendar']);
 
         // マスターが無い段も、どちらも null
-        DB::connection('mst')->table('mst_login_bonus')->update(['is_active' => false]);
-        DB::connection('mst')->table('mst_vip_login_bonus')->update(['is_active' => false]);
+        DB::connection('master')->table('mst_login_bonus')->update(['is_active' => false]);
+        DB::connection('master')->table('mst_vip_login_bonus')->update(['is_active' => false]);
         $this->refreshMstCache();
         $loginNull = $this->login()->json();
         $listNull = $this->listCalendar()->json();
@@ -292,8 +292,8 @@ class LoginBonusCalendarApiTest extends TestCase
     #[Test]
     public function listはマスターが無ければ両方null(): void
     {
-        DB::connection('mst')->table('mst_login_bonus')->update(['is_active' => false]);
-        DB::connection('mst')->table('mst_vip_login_bonus')->update(['is_active' => false]);
+        DB::connection('master')->table('mst_login_bonus')->update(['is_active' => false]);
+        DB::connection('master')->table('mst_vip_login_bonus')->update(['is_active' => false]);
         $this->refreshMstCache();
 
         $response = $this->listCalendar();
@@ -464,7 +464,7 @@ class LoginBonusCalendarApiTest extends TestCase
         $this->raiseVipLevel();
         $this->login()->assertOk();
         // 受取時のレベル（高い）より今のレベルを下げる
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->update(['vip_point' => 0]);
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->update(['vip_point' => 0]);
         $level = $this->currentVipLevel();
 
         $this->assertBusinessError($this->receive(self::VIP_ID_PREFIX.$level), GameErrorCode::LOGIN_BONUS_RE_RECEIVE_NOT_AVAILABLE);
@@ -490,7 +490,7 @@ class LoginBonusCalendarApiTest extends TestCase
         $this->login()->assertOk();
         $this->raiseVipLevel();
         $level = $this->currentVipLevel();
-        DB::connection('mst')->table('mst_vip_login_bonus')->where('vip_level', $level)->update(['is_active' => false]);
+        DB::connection('master')->table('mst_vip_login_bonus')->where('vip_level', $level)->update(['is_active' => false]);
         $this->refreshMstCache();
 
         $this->assertBusinessError($this->receive(self::VIP_ID_PREFIX.$level), GameErrorCode::LOGIN_BONUS_MASTER_NOT_FOUND);
@@ -518,7 +518,7 @@ class LoginBonusCalendarApiTest extends TestCase
         $this->raiseVipLevel();
         $level = $this->currentVipLevel();
         // 新レベルの 1 日目の報酬行を消す
-        DB::connection('mst')->table('mst_vip_login_bonus_content')
+        DB::connection('master')->table('mst_vip_login_bonus_content')
             ->where('mst_vip_login_bonus_id', self::VIP_ID_PREFIX.$level)->where('day', 1)->delete();
         $this->refreshMstCache();
 
@@ -627,7 +627,7 @@ class LoginBonusCalendarApiTest extends TestCase
 
     private function currentVipLevel(): int
     {
-        $vipPoint = (int) DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->value('vip_point');
+        $vipPoint = (int) DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->value('vip_point');
 
         return app(VipLevelService::class)->calculateLevel($vipPoint);
     }
@@ -637,7 +637,7 @@ class LoginBonusCalendarApiTest extends TestCase
      */
     private function raiseVipLevel(): void
     {
-        DB::connection('sys')->table('sys_player')->where('id', $this->sysPlayerId)->update(['vip_point' => 1000000]);
+        DB::connection('system')->table('sys_player')->where('id', $this->sysPlayerId)->update(['vip_point' => 1000000]);
     }
 
     /**
@@ -660,7 +660,7 @@ class LoginBonusCalendarApiTest extends TestCase
     private function cleanUpMaster(): void
     {
         foreach (['mst_login_bonus_content', 'mst_login_bonus', 'mst_vip_login_bonus_content', 'mst_vip_login_bonus'] as $table) {
-            DB::connection('mst')->table($table)->delete();
+            DB::connection('master')->table($table)->delete();
         }
     }
 
@@ -670,7 +670,7 @@ class LoginBonusCalendarApiTest extends TestCase
      */
     private function createMaster(): void
     {
-        DB::connection('mst')->table('mst_login_bonus')->insert([
+        DB::connection('master')->table('mst_login_bonus')->insert([
             'id' => self::NORMAL_ID, 'type' => 'daily', 'loop_days' => 3, 'is_active' => true,
         ]);
         $rows = [
@@ -678,16 +678,16 @@ class LoginBonusCalendarApiTest extends TestCase
             ['day' => 2, 'content_type' => 'item', 'content_mst_id' => 'free_diamond', 'content_quantity' => 3, 'amount' => 2, 'is_paid' => true, 'sort_desc' => 0],
         ];
         foreach ($rows as $row) {
-            DB::connection('mst')->table('mst_login_bonus_content')->insert([...['id' => MstLoginBonusContent::makeId(self::NORMAL_ID, $row['day'], $row['content_type'], $row['content_mst_id']), 'mst_login_bonus_id' => self::NORMAL_ID, 'is_paid' => false], ...$row]);
+            DB::connection('master')->table('mst_login_bonus_content')->insert([...['id' => MstLoginBonusContent::makeId(self::NORMAL_ID, $row['day'], $row['content_type'], $row['content_mst_id']), 'mst_login_bonus_id' => self::NORMAL_ID, 'is_paid' => false], ...$row]);
         }
 
         for ($level = 0; $level <= 20; $level++) {
             $id = self::VIP_ID_PREFIX.$level;
-            DB::connection('mst')->table('mst_vip_login_bonus')->insert([
+            DB::connection('master')->table('mst_vip_login_bonus')->insert([
                 'id' => $id, 'vip_level' => $level, 'loop_days' => 3, 'is_active' => true,
             ]);
             for ($day = 1; $day <= 3; $day++) {
-                DB::connection('mst')->table('mst_vip_login_bonus_content')->insert([
+                DB::connection('master')->table('mst_vip_login_bonus_content')->insert([
                     'id' => MstVipLoginBonusContent::makeId($id, $day, 'item', 'vip_item'),
                     'mst_vip_login_bonus_id' => $id, 'day' => $day,
                     'content_type' => 'item', 'content_mst_id' => 'vip_item',

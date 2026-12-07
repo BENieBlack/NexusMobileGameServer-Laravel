@@ -46,9 +46,9 @@ class ChatEndpointTest extends TestCase
 
     protected function tearDown(): void
     {
-        DB::connection('sys')->table('sys_chat_message')->delete();
-        DB::connection('sys')->table('sys_chat_room_member')->delete();
-        DB::connection('sys')->table('sys_chat_room')->delete();
+        DB::connection('system')->table('sys_chat_message')->delete();
+        DB::connection('system')->table('sys_chat_room_member')->delete();
+        DB::connection('system')->table('sys_chat_room')->delete();
 
         parent::tearDown();
     }
@@ -439,7 +439,7 @@ class ChatEndpointTest extends TestCase
 
     private function findRoom(int $roomId): object
     {
-        $row = DB::connection('sys')->table('sys_chat_room')->where('id', $roomId)->first();
+        $row = DB::connection('system')->table('sys_chat_room')->where('id', $roomId)->first();
 
         $this->assertNotNull($row);
 

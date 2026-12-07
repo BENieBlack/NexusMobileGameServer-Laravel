@@ -31,22 +31,22 @@ class MasterDataExporterTest extends TestCase
     {
         parent::setUp();
 
-        $database = DB::connection('mst')->getDatabaseName();
+        $database = DB::connection('master')->getDatabaseName();
         $this->assertSame('nexus-testing-tool-master', $database, 'tool 専用以外の mst データベースにはテーブルを作らない');
 
         // 他のテストが残した mst_* があると出力に混ざるので、tool 専用 DB の mst_* を一旦すべて落とす
-        foreach (DB::connection('mst')->select("SHOW TABLES LIKE 'mst_%'") as $row) {
-            DB::connection('mst')->statement('DROP TABLE `'.array_values((array) $row)[0].'`');
+        foreach (DB::connection('master')->select("SHOW TABLES LIKE 'mst_%'") as $row) {
+            DB::connection('master')->statement('DROP TABLE `'.array_values((array) $row)[0].'`');
         }
         foreach (self::TABLES as $table => $columns) {
-            DB::connection('mst')->statement("CREATE TABLE `{$table}` ({$columns})");
+            DB::connection('master')->statement("CREATE TABLE `{$table}` ({$columns})");
         }
     }
 
     protected function tearDown(): void
     {
         foreach (array_keys(self::TABLES) as $table) {
-            DB::connection('mst')->statement("DROP TABLE IF EXISTS `{$table}`");
+            DB::connection('master')->statement("DROP TABLE IF EXISTS `{$table}`");
         }
         foreach ($this->createdDirs as $dir) {
             File::deleteDirectory($dir);
@@ -80,7 +80,7 @@ class MasterDataExporterTest extends TestCase
     #[Test]
     public function 行は主キーの昇順で書き出される_文字列は大小どおり_複合キーは列の順(): void
     {
-        $mst = DB::connection('mst');
+        $mst = DB::connection('master');
         // 挿入順をわざと崩す。大文字小文字・長さの違う文字列 id を含める
         foreach (['b', 'a_10', 'C', 'a_2', 'a', 'ab', 'A0'] as $id) {
             $mst->table('mst_export_str')->insert(['id' => $id]);
@@ -111,7 +111,7 @@ class MasterDataExporterTest extends TestCase
     #[Test]
     public function 同じmstを2回書き出すとバイト列とハッシュが一致する(): void
     {
-        $mst = DB::connection('mst');
+        $mst = DB::connection('master');
         foreach (['c', 'a', 'b'] as $id) {
             $mst->table('mst_export_str')->insert(['id' => $id, 'created_at' => '2026-01-01 00:00:00', 'updated_at' => '2026-01-02 00:00:00']);
         }
@@ -136,7 +136,7 @@ class MasterDataExporterTest extends TestCase
     #[Test]
     public function bigintの値はintegerのまま保存される(): void
     {
-        DB::connection('mst')->table('mst_export_big')->insert(['id' => 'x', 'deploy_key' => 9999999999]);
+        DB::connection('master')->table('mst_export_big')->insert(['id' => 'x', 'deploy_key' => 9999999999]);
 
         $result = $this->export();
 
@@ -148,9 +148,9 @@ class MasterDataExporterTest extends TestCase
     #[Test]
     public function 渡した接続で読む(): void
     {
-        DB::connection('mst')->table('mst_export_str')->insert(['id' => 'only']);
+        DB::connection('master')->table('mst_export_str')->insert(['id' => 'only']);
 
-        $result = $this->export((new MasterDataExporter)->withConnection(DB::connection('mst')));
+        $result = $this->export((new MasterDataExporter)->withConnection(DB::connection('master')));
 
         $ids = array_column($this->readSqlite($this->sqlitePath($result, 'mst_export_str'), 'SELECT id FROM mst_export_str'), 'id');
         $this->assertSame(['only'], $ids);
@@ -159,8 +159,8 @@ class MasterDataExporterTest extends TestCase
     #[Test]
     public function sho_w_table_sの順が変わってもマニフェストハッシュは同じ(): void
     {
-        DB::connection('mst')->table('mst_export_str')->insert(['id' => 'a']);
-        DB::connection('mst')->table('mst_export_num')->insert(['id' => 1]);
+        DB::connection('master')->table('mst_export_str')->insert(['id' => 'a']);
+        DB::connection('master')->table('mst_export_num')->insert(['id' => 1]);
 
         $normal = $this->export();
         $reversed = $this->export(new class extends MasterDataExporter
@@ -183,7 +183,7 @@ class MasterDataExporterTest extends TestCase
     #[Test]
     public function コンテナから解決したexporterは既定でmstを読む(): void
     {
-        DB::connection('mst')->table('mst_export_str')->insert(['id' => 'from_mst']);
+        DB::connection('master')->table('mst_export_str')->insert(['id' => 'from_mst']);
         // 既定接続(sqlite)側にだけ別の mst_* を置く。取り違えるとこちらが出る
         DB::statement('CREATE TABLE mst_export_default_only (id VARCHAR(255) NOT NULL PRIMARY KEY)');
 

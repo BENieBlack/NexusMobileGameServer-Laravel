@@ -21,10 +21,10 @@
 | ログインボーナス | `trx_login_bonus` | trx | 通常・カムバックの最新受取状態 |
 | ログインボーナス（VIP） | `trx_vip_login_bonus` | trx | VIP の最新受取状態 |
 | 所持データ | `trx_unit` `trx_item` `trx_wallet` `trx_diamond` `trx_equipment` `trx_stamina` | trx | login で全量を返す |
-| ログ | `log_action_login_bonus_receive` / `log_action_vip_login_bonus_receive` | trx と同じ DB（接続は trxN） | 受取履歴 |
+| ログ | `log_action_login_bonus_receive` / `log_action_vip_login_bonus_receive` | trx と同じ DB（接続は shardN） | 受取履歴 |
 | 配信管理（version が読む） | `sys_deploy` / `sys_deploy_master` / `sys_deploy_master_table` / `sys_deploy_asset` / `sys_maintenance` | sys | マスター配信・メンテナンス情報 |
 
-接続の考え方は `.claude/database.md` の 1 節のとおり。`trx_*` と `log_*` は同じシャード DB（`trx1`..`trxN`）に入り、log 専用の DB は無い。trx / log の Model は `$connection` を持たず、`ApiSession` が解決したシャードに振り分ける。
+接続の考え方は `.claude/database.md` の 1 節のとおり。`trx_*` と `log_*` は同じシャード DB（`shard1`..`shardN`）に入り、log 専用の DB は無い。trx / log の Model は `$connection` を持たず、`ApiSession` が解決したシャードに振り分ける。
 
 ### 規約との差（実装の事実）
 
@@ -122,7 +122,7 @@
 | テーブル | 主キー | 主なカラム | 索引 |
 | --- | --- | --- | --- |
 | `sys_sharding` | id | name（unique。例 `trx_sharding`）、target、strategy（enum `hash` `range` `consistent`、既定 hash）、sharding_key、node_count、is_active、description | target、is_active |
-| `sys_sharding_node` | id | sys_sharding_id、node_name（≤50）、node_no（tinyint unsigned。接続名 `trx{node_no}`）、weight、status（enum `active` `inactive` `maintenance`）、is_writable、is_readable、max_connections、current_player_count | sys_sharding_id、status、unique(sys_sharding_id, node_name)、unique(sys_sharding_id, node_no) |
+| `sys_sharding_node` | id | sys_sharding_id、node_name（≤50）、node_no（tinyint unsigned。接続名 `shard{node_no}`）、weight、status（enum `active` `inactive` `maintenance`）、is_writable、is_readable、max_connections、current_player_count | sys_sharding_id、status、unique(sys_sharding_id, node_name)、unique(sys_sharding_id, node_no) |
 | `sys_sharding_node_player` | sys_player_id | sys_sharding_node_id、assigned_at（既定 現在時刻） | sys_sharding_node_id、assigned_at |
 
 null 可のカラムは `sys_sharding.description` だけ。それ以外はすべて not null（既定値のあるものを除き必須）。
@@ -276,10 +276,10 @@ VIP のログインボーナスは通常・カムバックとは別テーブル�
 
 ## 7. シャード割当の方針
 
-- 割当はプレイヤー作成時（sign_up）に `ShardAssignmentService::assign()` で**一度だけ**行う（`sys_sharding_node_player` に INSERT、`sys_sharding_node.current_player_count` を +1。どちらも `DB::connection('sys')` で直接書く）。割当済みなら既存のノードを返す。
-- 対象ノードは `sys_sharding.name = 'trx_sharding'` かつ `is_active`、ノードは `status = active` かつ `is_writable` かつ接続設定がある（`config('database.pitr.active_trx_connections')` に `trx{node_no}` がある）もの。
+- 割当はプレイヤー作成時（sign_up）に `ShardAssignmentService::assign()` で**一度だけ**行う（`sys_sharding_node_player` に INSERT、`sys_sharding_node.current_player_count` を +1。どちらも `DB::connection('system')` で直接書く）。割当済みなら既存のノードを返す。
+- 対象ノードは `sys_sharding.name = 'trx_sharding'` かつ `is_active`、ノードは `status = active` かつ `is_writable` かつ接続設定がある（`config('database.pitr.active_shard_connections')` に `shard{node_no}` がある）もの。
 - `strategy = hash` なら `sys_player_id % 対象ノード数`、それ以外は人数が少ないノード（`current_player_count`、同数なら `node_no` 昇順）。定義が無い／対象ノードが空なら `RuntimeException`（`InfraErrorCode::SHARDING_NOT_CONFIGURED`）。
-- TiDB モード（`DB_IS_TIDB=true`）では割当を作らず常に `trx1`。
+- TiDB モード（`DB_IS_TIDB=true`）では割当を作らず常に `shard1`。
 - リクエスト中のシャード解決は `ApiSession::resolveConnectionNameForPlayer()`。Redis `shard:player:{sys_player_id}` に 1 時間キャッシュし、無ければ `sys_sharding_node_player` → `sys_sharding_node` で引く。割当が無ければ `RuntimeException`。
 - 開発用の定義は `api/database/seeders/SysShardingSeeder.php`（`trx_sharding`、hash、node1 / node2）。シャード数は `DB_SHARD_COUNT`（`api/config/database.php`、既定 2）。
 - sys 側のトランザクションに割当 INSERT が含まれるので、sign_up がロールバックされれば割当も戻る。ただし Redis のキャッシュは sign_up では作らない（初回の解決時に作る）。

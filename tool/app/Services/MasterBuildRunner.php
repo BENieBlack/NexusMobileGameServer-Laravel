@@ -431,7 +431,7 @@ class MasterBuildRunner extends MasterDeployOperation
     protected function loadMstSchema(): array
     {
         $columns = [];
-        $rows = DB::connection('mst')->select(
+        $rows = DB::connection('master')->select(
             "SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'mst\\_%' ORDER BY TABLE_NAME, ORDINAL_POSITION"
         );
         foreach ($rows as $row) {
@@ -549,7 +549,7 @@ class MasterBuildRunner extends MasterDeployOperation
     private function ensureVersionDatabase(int $deployKey, array $built, string $work): array
     {
         $baseFingerprint = $this->databases->schemaFingerprint($this->databases->baseDatabase());
-        $existing = DB::connection('sys')->table('sys_deploy_master')->where('deploy_key', $deployKey)->where('hash', $built['hash'])->first();
+        $existing = DB::connection('system')->table('sys_deploy_master')->where('deploy_key', $deployKey)->where('hash', $built['hash'])->first();
 
         if ($existing !== null) {
             $usable = $existing->mst_dropped_at === null
@@ -564,7 +564,7 @@ class MasterBuildRunner extends MasterDeployOperation
 
         $name = $this->databases->versionName($deployKey, $built['hash']);
         if ($this->databases->databaseExists($name)) {
-            $row = DB::connection('sys')->table('sys_deploy_master')->where('mst_database', $name)->first();
+            $row = DB::connection('system')->table('sys_deploy_master')->where('mst_database', $name)->first();
             $adoptable = $row === null
                 && $this->databases->schemaFingerprint($name) === $built['schema_fingerprint']
                 && $this->databases->roundTripMatches($name, $built['data_table_list']);

@@ -129,18 +129,18 @@ trait UseCaseTrait
     /**
      * アクティブな接続を取得
      *
-     * sys + (trx1, trx2, ...) + (trx1, trx2, ...)
+     * system + (shard1, shard2, ...) + (shard1, shard2, ...)
      *
      * @return array<string>
      */
     private function resolveActiveConnections(): array
     {
-        $connections = ['sys'];
+        $connections = ['system'];
 
         // TrxDB接続を追加（環境変数で制御可能）
-        $trxConnections = config('database.pitr.active_trx_connections', ['trx']);
+        $shardConnections = config('database.pitr.active_shard_connections', ['shard1']);
 
-        foreach ($trxConnections as $trxConn) {
+        foreach ($shardConnections as $trxConn) {
             $connections[] = $trxConn;
 
             // 対応するLogDB接続を追加

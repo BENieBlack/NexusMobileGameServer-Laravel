@@ -10,9 +10,9 @@ use Nexus\Core\Pitr\Support\ShardMigrationPaths;
 /**
  * TrxRollbackCommand
  *
- * すべてのシャード（trx1, trx2, ...）に対してマイグレーションをロールバック
+ * すべてのシャード（shard1, shard2, ...）に対してマイグレーションをロールバック
  * trx と log は同じシャードDBに同居しているので、両方のテーブルがこの1回で戻る
- * 動的シャーディング対応（DB_SHARD_COUNTに応じてtrx1, trx2, ...に実行）
+ * 動的シャーディング対応（DB_SHARD_COUNTに応じてshard1, shard2, ...に実行）
  */
 class TrxRollbackCommand extends Command
 {

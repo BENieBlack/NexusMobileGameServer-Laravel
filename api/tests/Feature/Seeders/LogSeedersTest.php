@@ -29,7 +29,7 @@ class LogSeedersTest extends TestCase
 {
     use RefreshMultipleDatabases;
 
-    /** シーダーが truncate / 挿入するシャード側のテーブル（trx 接続） */
+    /** シーダーが truncate / 挿入するシャード側のテーブル（shard 接続） */
     private const LOG_TABLES = [
         'log_action_api_access',
         'log_action_in_app_purchase',
@@ -77,14 +77,14 @@ class LogSeedersTest extends TestCase
         // 期待: 行が入り、truncate されている（auto increment が 1 から振り直される）
         $this->assertGreaterThan(0, $first);
         $this->assertGreaterThan(0, $this->rowCount('log_action_api_access'));
-        $this->assertSame(1, (int) DB::connection('trx')->table('log_action_api_access')->min('id'));
+        $this->assertSame(1, (int) DB::connection('shard1')->table('log_action_api_access')->min('id'));
     }
 
     #[Test]
     public function 課金ログはアクセスログと同じ数だけ入り_2回流しても同じ数になる(): void
     {
         $this->seed(LogAccessSeeder::class);
-        $expected = DB::connection('trx')->table('log_action_api_access')
+        $expected = DB::connection('shard1')->table('log_action_api_access')
             ->where('endpoint', '/api/shop/purchase')->count();
 
         $this->seed(LogInAppPurchaseSeeder::class);
@@ -116,13 +116,13 @@ class LogSeedersTest extends TestCase
 
     private function rowCount(string $table): int
     {
-        return DB::connection('trx')->table($table)->count();
+        return DB::connection('shard1')->table($table)->count();
     }
 
     /** LogUnitSeeder が参照する trx_unit を、アクセスログのプレイヤー（1〜1000）分だけ作る */
     private function insertPlayerUnits(): void
     {
-        $mstUnitId = DB::connection('mst')->table('mst_unit')->value('id');
+        $mstUnitId = DB::connection('master')->table('mst_unit')->value('id');
         $now = '2026-01-01 00:00:00';
         $rows = [];
         for ($playerId = 1; $playerId <= 1000; $playerId++) {
@@ -136,18 +136,18 @@ class LogSeedersTest extends TestCase
             ];
         }
         foreach (array_chunk($rows, 500) as $chunk) {
-            DB::connection('trx1')->table('trx_unit')->insert($chunk);
+            DB::connection('shard1')->table('trx_unit')->insert($chunk);
         }
     }
 
     private function cleanUp(): void
     {
         foreach (self::LOG_TABLES as $table) {
-            DB::connection('trx')->table($table)->truncate();
+            DB::connection('shard1')->table($table)->truncate();
         }
-        DB::connection('trx1')->table('trx_unit')->truncate();
-        DB::connection('trx2')->table('trx_unit')->truncate();
-        DB::connection('mst')->table('mst_item')->delete();
-        DB::connection('mst')->table('mst_unit')->delete();
+        DB::connection('shard1')->table('trx_unit')->truncate();
+        DB::connection('shard2')->table('trx_unit')->truncate();
+        DB::connection('master')->table('mst_item')->delete();
+        DB::connection('master')->table('mst_unit')->delete();
     }
 }

@@ -18,7 +18,7 @@ class MstSchemaFingerprint
 {
     private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
 
-    public function __construct(private readonly string $connection = 'mst') {}
+    public function __construct(private readonly string $connection = 'master') {}
 
     /**
      * `mst_%` の全表の構造（列・索引）

@@ -18,7 +18,7 @@ use Tests\TestCase;
  * 割り当てはサインアップ時に sys_sharding_node_player へ作られ、
  * モデルとRepositoryはその割り当てから接続先を決める。
  *
- * ここが繋がっていないと、全プレイヤーのデータが trx1 に集まってしまう。
+ * ここが繋がっていないと、全プレイヤーのデータが shard1 に集まってしまう。
  */
 class ShardRoutingTest extends TestCase
 {
@@ -36,7 +36,7 @@ class ShardRoutingTest extends TestCase
     {
         ['player' => $player] = $this->signUpPlayer();
 
-        $assignment = DB::connection('sys')->table('sys_sharding_node_player')
+        $assignment = DB::connection('system')->table('sys_sharding_node_player')
             ->where('sys_player_id', $player->id)->first();
 
         $this->assertNotNull($assignment, 'サインアップで割り当てが作られていない');
@@ -69,7 +69,7 @@ class ShardRoutingTest extends TestCase
         $this->assertSame($first, $this->playerConnection($player->id));
         $this->assertSame(
             1,
-            DB::connection('sys')->table('sys_sharding_node_player')
+            DB::connection('system')->table('sys_sharding_node_player')
                 ->where('sys_player_id', $player->id)->count(),
             '割り当てが重複して作られている'
         );
@@ -105,12 +105,12 @@ class ShardRoutingTest extends TestCase
     #[Test]
     public function プレイヤーが居なければ既定の接続を使う(): void
     {
-        // コンソールなどプレイヤーの居ない文脈では trx1 / trx1 に落ちる
+        // コンソールなどプレイヤーの居ない文脈では shard1 / shard1 に落ちる
         ApiSession::clearForTest();
         $this->app->forgetScopedInstances();
 
-        $this->assertSame('trx1', (new TrxUnit)->getConnectionName());
-        $this->assertSame('trx1', app(TrxUnitRepository::class)->getConnection());
+        $this->assertSame('shard1', (new TrxUnit)->getConnectionName());
+        $this->assertSame('shard1', app(TrxUnitRepository::class)->getConnection());
     }
 
     #[Test]
@@ -124,12 +124,12 @@ class ShardRoutingTest extends TestCase
 
         // バッチ等が setConnection() / ::on() で指定した場合は自動解決より優先する
         $repository = app(TrxUnitRepository::class);
-        $repository->setConnection('trx3');
-        $this->assertSame('trx3', $repository->getConnection());
+        $repository->setConnection('shard3');
+        $this->assertSame('shard3', $repository->getConnection());
 
         $unit = new TrxUnit;
-        $unit->setConnection('trx3');
-        $this->assertSame('trx3', $unit->getConnectionName());
+        $unit->setConnection('shard3');
+        $this->assertSame('shard3', $unit->getConnectionName());
     }
 
     #[Test]
@@ -141,7 +141,7 @@ class ShardRoutingTest extends TestCase
         // ログインでログインボーナス履歴が書かれる
         $this->withHeaders($this->authHeaders($token))->postJson('/api/auth/login')->assertOk();
 
-        foreach (['trx1', 'trx2'] as $connection) {
+        foreach (['shard1', 'shard2'] as $connection) {
             $count = DB::connection($connection)->table('trx_login_bonus')
                 ->where('sys_player_id', $player->id)->count();
 

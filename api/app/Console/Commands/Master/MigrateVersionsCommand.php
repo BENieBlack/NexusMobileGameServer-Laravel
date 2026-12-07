@@ -59,7 +59,7 @@ class MigrateVersionsCommand extends Command
 
     public function handle(): int
     {
-        $baseDatabase = (string) config('database.connections.mst.database');
+        $baseDatabase = (string) config('database.connections.master.database');
 
         if ($this->option('dry-run')) {
             return $this->dryRun($this->sysDeployMasterRepository->selectKeptList()->all());
@@ -102,7 +102,7 @@ class MigrateVersionsCommand extends Command
         $baseFingerprint = $this->fingerprint->fingerprint($baseDatabase);
         // 基底に migrations 表が無くても全版が異常終了しないよう、読めなければ空（旧版の初期化だけが版ごとに失敗する）
         try {
-            $baseMigrationList = DB::connection('mst')->table('migrations')->orderBy('id')->get(['migration', 'batch'])
+            $baseMigrationList = DB::connection('master')->table('migrations')->orderBy('id')->get(['migration', 'batch'])
                 ->map(fn (object $row): array => ['migration' => (string) $row->migration, 'batch' => (int) $row->batch])
                 ->all();
         } catch (Throwable) {
@@ -145,12 +145,12 @@ class MigrateVersionsCommand extends Command
     }
 
     /**
-     * mst 接続の database を差し替える（接続は繋ぎ直す）
+     * master 接続の database を差し替える（接続は繋ぎ直す）
      */
     private function useDatabase(string $database): void
     {
-        config(['database.connections.mst.database' => $database]);
-        DB::purge('mst');
+        config(['database.connections.master.database' => $database]);
+        DB::purge('master');
     }
 
     /**
@@ -160,10 +160,10 @@ class MigrateVersionsCommand extends Command
      */
     private function prepareMigrationsTable(string $database, string $baseFingerprint, array $baseMigrationList): void
     {
-        $schema = Schema::connection('mst');
+        $schema = Schema::connection('master');
 
         if ($schema->hasTable('migrations')) {
-            if (! DB::connection('mst')->table('migrations')->exists()) {
+            if (! DB::connection('master')->table('migrations')->exists()) {
                 throw new RuntimeException('migrations 表が空です（流すと全マイグレーションが再実行されるため中止）');
             }
 
@@ -189,7 +189,7 @@ class MigrateVersionsCommand extends Command
                 $table->string('migration');
                 $table->integer('batch');
             });
-            DB::connection('mst')->table('migrations')->insert($copy);
+            DB::connection('master')->table('migrations')->insert($copy);
         } catch (Throwable $e) {
             // 作りかけの表を残さない（残ると次回は「表がある版」として信じてしまう）
             try {
@@ -216,7 +216,7 @@ class MigrateVersionsCommand extends Command
 
     private function runMigrate(): void
     {
-        $options = ['--database' => 'mst', '--path' => $this->migrationPathList(), '--force' => true];
+        $options = ['--database' => 'master', '--path' => $this->migrationPathList(), '--force' => true];
         if ($this->option('realpath')) {
             $options['--realpath'] = true;
         }

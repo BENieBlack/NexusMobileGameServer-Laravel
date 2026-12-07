@@ -40,7 +40,7 @@ class RecordingResetSeeder extends RecordingScenarioSeeder
 {
     protected function apply(): void
     {
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
 
         $sys->table('sys_agreement')
             ->where('version', 'like', self::AGREEMENT_VERSION_PREFIX.'%')
@@ -56,7 +56,7 @@ class RecordingResetSeeder extends RecordingScenarioSeeder
 
         // 無効化していなくても害は無い（有効のままにするだけ）。行が無ければ何も起きない
         _BaseMst::allowWrites(function (): void {
-            DB::connection('mst')->table('mst_login_bonus')
+            DB::connection('master')->table('mst_login_bonus')
                 ->where('id', self::DAILY_LOGIN_BONUS_ID)
                 ->update(['is_active' => true, 'updated_at' => ClockUtility::nowToString()]);
         });
@@ -81,7 +81,7 @@ class RecordingResetSeeder extends RecordingScenarioSeeder
      */
     private function deleteRecordingDeploys(): array
     {
-        $sys = DB::connection('sys');
+        $sys = DB::connection('system');
         $key = RecordingDeploySeeder::DEPLOY_KEY;
         $realDeploys = $sys->table('sys_deploy')->where('deploy_key', '!=', $key);
 

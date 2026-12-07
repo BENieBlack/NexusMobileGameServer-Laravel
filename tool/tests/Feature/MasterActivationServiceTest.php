@@ -26,7 +26,7 @@ class MasterActivationServiceTest extends MasterVersionedTestCase
         $this->assertNull($result['code']);
         $this->assertFalse($result['deploy']['is_active']);
         $this->assertSame((int) $a['sys_deploy_id'], $result['current_version_after']['sys_deploy_id']);
-        $this->assertSame(0, (int) DB::connection('sys')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->value('is_active'));
+        $this->assertSame(0, (int) DB::connection('system')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->value('is_active'));
         // 到達しても止めた行は選ばれない
         $this->assertSame((int) $a['sys_deploy_id'], (new MasterDeploySelector)->latest('2026-11-23 13:00:00')?->id);
         $run = $this->lastRun();
@@ -44,7 +44,7 @@ class MasterActivationServiceTest extends MasterVersionedTestCase
 
         $this->expectError(MasterDeployRunException::DEACTIVATE_NO_FALLBACK, 'deactivate', (int) $a['sys_deploy_id']);
 
-        $this->assertSame(1, (int) DB::connection('sys')->table('sys_deploy')->value('is_active'));
+        $this->assertSame(1, (int) DB::connection('system')->table('sys_deploy')->value('is_active'));
     }
 
     #[Test]
@@ -52,7 +52,7 @@ class MasterActivationServiceTest extends MasterVersionedTestCase
     {
         $a = $this->buildVersion(2026112201, 'a', '2026-11-23 10:00:00');
         $b = $this->buildVersion(2026112202, 'b', '2026-11-23 11:00:00');
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:30:00']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:30:00']);
 
         $this->expectError(MasterDeployRunException::DEACTIVATE_NO_FALLBACK, 'deactivate', (int) $b['sys_deploy_id']);
     }
@@ -95,7 +95,7 @@ class MasterActivationServiceTest extends MasterVersionedTestCase
 
         $codes = array_column($result['warning_list'], 'code');
         $this->assertContains('schedule_cache_not_invalidated', $codes);
-        $this->assertSame(0, (int) DB::connection('sys')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->value('is_active'));
+        $this->assertSame(0, (int) DB::connection('system')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->value('is_active'));
     }
 
     #[Test]
@@ -112,14 +112,14 @@ class MasterActivationServiceTest extends MasterVersionedTestCase
         $b = $this->buildVersion(2026112202, 'b', '2026-11-23 11:00:00');
         $this->service()->deactivate((int) $b['sys_deploy_id']);
         $this->dropDatabase($b['mst_database']);
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $b['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:40:00']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $b['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:40:00']);
 
         $result = $this->service()->activate((int) $b['sys_deploy_id']);
 
         $this->assertTrue($result['restored']);
         $this->assertTrue($result['deploy']['is_active']);
         $this->assertTrue($this->databaseExists($b['mst_database']));
-        $this->assertNull(DB::connection('sys')->table('sys_deploy_master')->where('id', $b['sys_deploy_master_id'])->value('mst_dropped_at'));
+        $this->assertNull(DB::connection('system')->table('sys_deploy_master')->where('id', $b['sys_deploy_master_id'])->value('mst_dropped_at'));
         $this->assertSame((int) $b['sys_deploy_id'], $result['current_version_after']['sys_deploy_id']);
         $run = $this->lastRun();
         $this->assertTrue($this->summaryOf($run)['is_active']);
@@ -134,12 +134,12 @@ class MasterActivationServiceTest extends MasterVersionedTestCase
         $b = $this->buildVersion(2026112202, 'b', '2026-11-23 11:00:00');
         $this->service()->deactivate((int) $b['sys_deploy_id']);
         $this->dropDatabase($b['mst_database']);
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $b['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:40:00']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $b['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:40:00']);
         Storage::disk(MasterArtifactStore::DISK)->deleteDirectory($b['artifact_dir']);
 
         $this->expectError(MasterDeployRunException::ACTIVATE_TARGET_DROPPED, 'activate', (int) $b['sys_deploy_id']);
 
-        $this->assertSame(0, (int) DB::connection('sys')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->value('is_active'));
+        $this->assertSame(0, (int) DB::connection('system')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->value('is_active'));
     }
 
     #[Test]
@@ -149,7 +149,7 @@ class MasterActivationServiceTest extends MasterVersionedTestCase
         $this->buildVersion(2026112202, 'b', '2026-11-23 11:00:00');
         $this->service()->deactivate((int) $a['sys_deploy_id']);
         $this->dropDatabase($a['mst_database']);
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:40:00']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $a['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:40:00']);
 
         $result = $this->service()->activate((int) $a['sys_deploy_id']);
 
@@ -165,7 +165,7 @@ class MasterActivationServiceTest extends MasterVersionedTestCase
         $b = $this->buildVersion(2026112202, 'b', '2026-11-23 15:00:00');
         $this->service()->deactivate((int) $b['sys_deploy_id']);
         $this->dropDatabase($b['mst_database']);
-        DB::connection('sys')->table('sys_deploy_master')->where('id', $b['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:40:00']);
+        DB::connection('system')->table('sys_deploy_master')->where('id', $b['sys_deploy_master_id'])->update(['mst_dropped_at' => '2026-11-23 11:40:00']);
         Storage::disk(MasterArtifactStore::DISK)->deleteDirectory($b['artifact_dir']);
 
         $result = $this->service()->activate((int) $b['sys_deploy_id']);

@@ -127,7 +127,7 @@ class AssignPlayersCommand extends Command
         ksort($assignedCountByNode);
 
         foreach ($assignedCountByNode as $nodeNo => $count) {
-            $label = $nodeNo === 0 ? '（データ無し・DRY RUNのため未確定）' : "trx{$nodeNo}";
+            $label = $nodeNo === 0 ? '（データ無し・DRY RUNのため未確定）' : "shard{$nodeNo}";
             $this->line("  {$label}: {$count} 人");
         }
 
@@ -152,7 +152,7 @@ class AssignPlayersCommand extends Command
      */
     private function findUnassignedPlayerIds(?int $playerId, int $limit): array
     {
-        $query = DB::connection('sys')->table('sys_player as p')
+        $query = DB::connection('system')->table('sys_player as p')
             ->leftJoin('sys_sharding_node_player as a', 'a.sys_player_id', '=', 'p.id')
             ->whereNull('a.sys_player_id')
             ->orderBy('p.id')

@@ -43,11 +43,11 @@ class MasterActivationService extends MasterDeployOperation
     private function toggle(int $sysDeployId, bool $active, array $options): array
     {
         $admAccountId = isset($options['adm_account_id']) ? (int) $options['adm_account_id'] : null;
-        $preRow = DB::connection('sys')->table('sys_deploy')->where('id', $sysDeployId)->first();
+        $preRow = DB::connection('system')->table('sys_deploy')->where('id', $sysDeployId)->first();
 
         return $this->runLocked('deactivate', $admAccountId, $preRow === null ? null : (int) $preRow->deploy_key, function () use ($sysDeployId, $active): array {
             $this->phase('check');
-            $sys = DB::connection('sys');
+            $sys = DB::connection('system');
             $row = $sys->table('sys_deploy')->where('id', $sysDeployId)->first();
             if ($row === null) {
                 throw new MasterDeployRunException(MasterDeployRunException::DEPLOY_NOT_FOUND, "切り替え行（sys_deploy.id={$sysDeployId}）がありません。", 404);
@@ -158,7 +158,7 @@ class MasterActivationService extends MasterDeployOperation
         if ($selected === null || (int) $selected->id !== (int) $row->id) {
             return $none;
         }
-        $master = DB::connection('sys')->table('sys_deploy_master')->where('id', $row->sys_deploy_master_id)->first();
+        $master = DB::connection('system')->table('sys_deploy_master')->where('id', $row->sys_deploy_master_id)->first();
         if ($master === null) {
             throw new MasterDeployRunException(MasterDeployRunException::ACTIVATE_TARGET_DROPPED, '再開する行の版（sys_deploy_master）がありません。', 409);
         }

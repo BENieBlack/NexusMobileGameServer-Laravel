@@ -51,7 +51,7 @@ class MasterResolveUnknownService extends MasterDeployOperation
 
             $database = (string) ($run->mst_database ?? '');
             try {
-                $registered = $database !== '' && DB::connection('sys')->table('sys_deploy_master')->where('mst_database', $database)->exists();
+                $registered = $database !== '' && DB::connection('system')->table('sys_deploy_master')->where('mst_database', $database)->exists();
             } catch (Throwable $e) {
                 throw new MasterDeployRunException(MasterDeployRunException::SYS_UNREADABLE, 'sys を読めないため、登録済みかを確認できません。', 503, previous: $e);
             }

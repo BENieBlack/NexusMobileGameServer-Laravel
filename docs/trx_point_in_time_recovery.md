@@ -1,7 +1,7 @@
 # TrxDB Point-In-Time Recovery (PITR) 設計書
 
 > **⚠️ 過去の設計資料です（2026-11-03 注記）**
-> 現在のコードと食い違う箇所があります: ログ専用DB（`log` / `log1`〜）は廃止され、`log_*` は `trxN` に同居する。
+> 現在のコードと食い違う箇所があります: ログ専用DB（`log` / `log1`〜）は廃止され、`log_*` は `shardN` に同居する。
 > 現行の仕組みは [CLAUDE.md](../CLAUDE.md) と `.claude/`（[database.md](../.claude/database.md)・[architecture.md](../.claude/architecture.md)）を参照してください。
 
 
@@ -34,8 +34,8 @@ TrxDB復旧 = MySQLスナップショット（T時点） + LogDB差分（T+1 〜
 └─────────────┘
 
 ┌─────────────┐
-│ TrxDB (trx1)│ トランザクションデータ（シャード1）
-│ TrxDB (trx2)│ トランザクションデータ（シャード2）
+│ TrxDB (shard1)│ トランザクションデータ（シャード1）
+│ TrxDB (shard2)│ トランザクションデータ（シャード2）
 └─────────────┘
       ↓ すべての変更を記録
 ┌─────────────┐
@@ -72,7 +72,7 @@ Schema::connection('log')->create('log_trx_change', function (Blueprint $table) 
     $table->id()->comment('ログID（シーケンシャル、復旧順序保証）');
     $table->string('unique_request_id', 36)->comment('リクエスト一意ID (UUID)');
     $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
-    $table->string('shard_connection', 10)->comment('シャード接続名 (trx1, trx2)');
+    $table->string('shard_connection', 10)->comment('シャード接続名 (shard1, shard2)');
     
     // 変更対象と操作種別
     $table->string('table_name', 50)->comment('変更対象テーブル名');
@@ -108,7 +108,7 @@ Schema::connection('log')->create('log_trx_change', function (Blueprint $table) 
   "id": 123456,
   "unique_request_id": "550e8400-e29b-41d4-a716-446655440000",
   "sys_player_id": 1001,
-  "shard_connection": "trx1",
+  "shard_connection": "shard1",
   "table_name": "trx_item",
   "operation": "UPDATE",
   "before_data": {
@@ -508,7 +508,7 @@ class TrxItemRepository
     private function getConnectionForPlayer(int $sysPlayerId): string
     {
         // シャーディングロジック
-        return 'trx1'; // 簡略化
+        return 'shard1'; // 簡略化
     }
 }
 ```
@@ -525,7 +525,7 @@ use NexusPitr\DataTransferObjects\RecoveryOptions;
 class TrxRecoveryCommand extends Command
 {
     protected $signature = 'trx:recover 
-        {shard : シャード名 (trx1, trx2)}
+        {shard : シャード名 (shard1, shard2)}
         {--snapshot-time= : スナップショット時刻 (Y-m-d H:i:s)}
         {--target-time= : 復旧目標時刻 (デフォルト=現在)}
         {--player-id= : 特定プレイヤーのみ復旧}
@@ -617,8 +617,8 @@ class TrxRecoveryCommand extends Command
 
 ```bash
 # cron設定例（1時間毎）
-0 * * * * /usr/local/bin/mysql-backup.sh trx1 >> /var/log/mysql-backup.log 2>&1
-0 * * * * /usr/local/bin/mysql-backup.sh trx2 >> /var/log/mysql-backup.log 2>&1
+0 * * * * /usr/local/bin/mysql-backup.sh shard1 >> /var/log/mysql-backup.log 2>&1
+0 * * * * /usr/local/bin/mysql-backup.sh shard2 >> /var/log/mysql-backup.log 2>&1
 ```
 
 #### 2. チェックサム定期作成（整合性検証用）
@@ -641,24 +641,24 @@ class TrxRecoveryCommand extends Command
 
 ```bash
 # 最新のスナップショット確認
-ls -lh /backup/mysql/trx1/snapshots/
+ls -lh /backup/mysql/shard1/snapshots/
 
 # LogDBの最終ログ確認
-php artisan trx:verify trx1 --check-latest
+php artisan trx:verify shard1 --check-latest
 ```
 
 #### Step 2: スナップショット復元
 
 ```bash
 # MySQLスナップショットから復元（例: 12:00のスナップショット）
-mysql-restore.sh trx1 /backup/mysql/trx1/snapshots/2026-08-08_12:00:00.sql
+mysql-restore.sh shard1 /backup/mysql/shard1/snapshots/2026-08-08_12:00:00.sql
 ```
 
 #### Step 3: Dry-run確認
 
 ```bash
 # まずDry-runで適用内容を確認
-php artisan trx:recover trx1 \
+php artisan trx:recover shard1 \
     --snapshot-time="2026-08-08 12:00:00" \
     --target-time="2026-08-08 14:35:22" \
     --dry-run
@@ -668,7 +668,7 @@ php artisan trx:recover trx1 \
 
 ```bash
 # 問題なければ本番適用
-php artisan trx:recover trx1 \
+php artisan trx:recover shard1 \
     --snapshot-time="2026-08-08 12:00:00" \
     --target-time="2026-08-08 14:35:22" \
     --verify \
@@ -679,7 +679,7 @@ php artisan trx:recover trx1 \
 
 ```bash
 # チェックサムで整合性確認
-php artisan trx:verify trx1 \
+php artisan trx:verify shard1 \
     --compare-checksum \
     --timestamp="2026-08-08 14:35:22"
 ```
@@ -688,7 +688,7 @@ php artisan trx:verify trx1 \
 
 ```bash
 # プレイヤーID 12345のデータのみ復旧
-php artisan trx:recover trx1 \
+php artisan trx:recover shard1 \
     --snapshot-time="2026-08-08 12:00:00" \
     --player-id=12345 \
     --verify
@@ -698,7 +698,7 @@ php artisan trx:recover trx1 \
 
 ```bash
 # trx_itemテーブルのみ復旧
-php artisan trx:recover trx1 \
+php artisan trx:recover shard1 \
     --snapshot-time="2026-08-08 12:00:00" \
     --table=trx_item \
     --verify
@@ -798,8 +798,8 @@ public function test_get_next_sequence_is_incremental()
 {
     $manager = new SequenceManager();
     
-    $seq1 = $manager->issueNextSequence('trx1');
-    $seq2 = $manager->issueNextSequence('trx1');
+    $seq1 = $manager->issueNextSequence('shard1');
+    $seq2 = $manager->issueNextSequence('shard1');
     
     $this->assertEquals($seq1 + 1, $seq2);
 }
@@ -827,7 +827,7 @@ public function test_recovery_restores_data_correctly()
     
     // 復旧実行
     $result = $this->recoveryService->recover(new RecoveryOptions(
-        shard: 'trx1',
+        shard: 'shard1',
         snapshotTime: $snapshotTime->format('Y-m-d H:i:s'),
         targetTime: $targetTime->format('Y-m-d H:i:s'),
         playerId: $player->id

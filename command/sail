@@ -67,7 +67,7 @@ fi
 # マイグレーションは対象接続とパスの組み合わせが多いため make に集約している
 if [ "${ARGS[0]:-}" = "migrate" ]; then
     echo "Error: マイグレーションは 'make migrate' を使ってください。"
-    echo "  接続（sys / mst / trx1..N / log1..N）ごとにパスを指定する必要があります。"
+    echo "  接続（system / master / shard1..N / log1..N）ごとにパスを指定する必要があります。"
     exit 1
 fi
 

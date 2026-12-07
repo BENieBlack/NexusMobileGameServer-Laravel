@@ -63,8 +63,8 @@ class GuildApplyLockTest extends TestCase
             ['sys_guild_apply', 'sys_guild', 'sys_player', 'sys_guild_member'],
             $locks
         );
-        $this->assertDatabaseMissing('sys_guild_member', ['sys_player_id' => $member->id], 'sys');
-        $this->assertDatabaseMissing('sys_guild_apply', ['sys_player_id' => $member->id], 'sys');
+        $this->assertDatabaseMissing('sys_guild_member', ['sys_player_id' => $member->id], 'system');
+        $this->assertDatabaseMissing('sys_guild_apply', ['sys_player_id' => $member->id], 'system');
     }
 
     #[Test]
@@ -92,17 +92,17 @@ class GuildApplyLockTest extends TestCase
         $this->sendApply($applicantToken, $guildId);
         $apply = SysGuildApply::where('sys_player_id', $applicant->id)->firstOrFail();
 
-        $members = DB::connection('sys')->table('sys_guild_member')->where('sys_player_id', $master->id);
+        $members = DB::connection('system')->table('sys_guild_member')->where('sys_player_id', $master->id);
         $members->update(['role' => 'member']);
         $demoted = $this->acceptApply($masterToken, $apply->id);
         $this->assertSame(GameErrorCode::GUILD_PERMISSION_DENIED, $demoted->json('error_code'));
 
-        DB::connection('sys')->table('sys_guild_member')->where('sys_player_id', $master->id)->delete();
+        DB::connection('system')->table('sys_guild_member')->where('sys_player_id', $master->id)->delete();
         $departed = $this->acceptApply($masterToken, $apply->id);
         $this->assertSame(GameErrorCode::GUILD_MEMBER_NOT_FOUND, $departed->json('error_code'));
 
-        $this->assertDatabaseMissing('sys_guild_member', ['sys_player_id' => $applicant->id], 'sys');
-        $this->assertDatabaseHas('sys_guild_apply', ['id' => $apply->id, 'status' => 'applied'], 'sys');
+        $this->assertDatabaseMissing('sys_guild_member', ['sys_player_id' => $applicant->id], 'system');
+        $this->assertDatabaseHas('sys_guild_apply', ['id' => $apply->id, 'status' => 'applied'], 'system');
     }
 
     #[Test]
@@ -111,14 +111,14 @@ class GuildApplyLockTest extends TestCase
         // 一人一ギルドを DB の unique(sys_player_id) が最後に守る
         ['player' => $master, 'token' => $masterToken] = $this->signUpPlayer();
         $this->createGuild($masterToken);
-        $otherGuildId = (int) DB::connection('sys')->table('sys_guild')->insertGetId([
+        $otherGuildId = (int) DB::connection('system')->table('sys_guild')->insertGetId([
             'name' => 'Other '.uniqid(),
             'description' => 'x',
         ]);
 
         $this->expectException(QueryException::class);
 
-        DB::connection('sys')->table('sys_guild_member')->insert([
+        DB::connection('system')->table('sys_guild_member')->insert([
             'sys_guild_id' => $otherGuildId,
             'sys_player_id' => $master->id,
             'role' => 'member',
@@ -167,7 +167,7 @@ class GuildApplyLockTest extends TestCase
         ['player' => $first, 'token' => $firstToken] = $this->signUpPlayer();
         ['player' => $second, 'token' => $secondToken] = $this->signUpPlayer();
         $guildId = $this->createGuild($masterToken);
-        DB::connection('sys')->table('sys_guild')->where('id', $guildId)->update(['max_members' => 2]);
+        DB::connection('system')->table('sys_guild')->where('id', $guildId)->update(['max_members' => 2]);
 
         $this->sendApply($firstToken, $guildId);
         $this->sendApply($secondToken, $guildId);
@@ -181,11 +181,11 @@ class GuildApplyLockTest extends TestCase
         $this->assertDatabaseMissing('sys_guild_member', [
             'sys_guild_id' => $guildId,
             'sys_player_id' => $second->id,
-        ], 'sys');
+        ], 'system');
         $this->assertDatabaseHas('sys_guild_apply', [
             'id' => $secondApply->id,
             'status' => 'applied',
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -201,11 +201,11 @@ class GuildApplyLockTest extends TestCase
         $response = $this->rejectApply($masterToken, $apply->id);
 
         $this->assertSame(GameErrorCode::GUILD_INVALID_STATUS, $response->json('error_code'));
-        $this->assertDatabaseHas('sys_guild_apply', ['id' => $apply->id, 'status' => 'accepted'], 'sys');
+        $this->assertDatabaseHas('sys_guild_apply', ['id' => $apply->id, 'status' => 'accepted'], 'system');
         $this->assertDatabaseHas('sys_guild_member', [
             'sys_guild_id' => $guildId,
             'sys_player_id' => $applicant->id,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -221,11 +221,11 @@ class GuildApplyLockTest extends TestCase
         $response = $this->acceptApply($masterToken, $apply->id);
 
         $this->assertSame(GameErrorCode::GUILD_INVALID_STATUS, $response->json('error_code'));
-        $this->assertDatabaseHas('sys_guild_apply', ['id' => $apply->id, 'status' => 'rejected'], 'sys');
+        $this->assertDatabaseHas('sys_guild_apply', ['id' => $apply->id, 'status' => 'rejected'], 'system');
         $this->assertDatabaseMissing('sys_guild_member', [
             'sys_guild_id' => $guildId,
             'sys_player_id' => $applicant->id,
-        ], 'sys');
+        ], 'system');
     }
 
     #[Test]
@@ -255,7 +255,7 @@ class GuildApplyLockTest extends TestCase
         $this->assertDatabaseMissing('sys_guild_member', [
             'sys_guild_id' => $guildIdB,
             'sys_player_id' => $applicant->id,
-        ], 'sys');
+        ], 'system');
     }
 
     /**

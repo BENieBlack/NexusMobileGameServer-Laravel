@@ -26,7 +26,7 @@ class SingleKeyStub extends Model
 
     public $timestamps = false;
 
-    protected $connection = 'mst';
+    protected $connection = 'master';
 
     protected $table = 'mst_item';
 

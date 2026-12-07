@@ -18,7 +18,7 @@ final class SysDeployFixture
     public static function clear(): void
     {
         foreach (['sys_deploy', 'sys_deploy_master_table', 'sys_deploy_master', 'sys_deploy_asset'] as $table) {
-            DB::connection('sys')->table($table)->delete();
+            DB::connection('system')->table($table)->delete();
         }
     }
 
@@ -38,7 +38,7 @@ final class SysDeployFixture
         $name = 'fx'.(++self::$seq);
         $now = now();
 
-        $masterId = DB::connection('sys')->table('sys_deploy_master')->insertGetId([
+        $masterId = DB::connection('system')->table('sys_deploy_master')->insertGetId([
             'deploy_key' => $deployKey,
             'hash' => hash('sha256', "master-{$name}-{$deployKey}"),
             ...SysDeployMasterColumns::for($deployKey, "master-{$name}-{$deployKey}"),
@@ -50,7 +50,7 @@ final class SysDeployFixture
             'created_at' => $now,
             'updated_at' => $now,
         ]);
-        $assetId = DB::connection('sys')->table('sys_deploy_asset')->insertGetId([
+        $assetId = DB::connection('system')->table('sys_deploy_asset')->insertGetId([
             'deploy_key' => $deployKey,
             'hash' => hash('sha256', "asset-{$name}-{$deployKey}"),
             'deploy_date' => '2026-01-01',
@@ -60,7 +60,7 @@ final class SysDeployFixture
             'updated_at' => $now,
         ]);
 
-        return DB::connection('sys')->table('sys_deploy')->insertGetId([
+        return DB::connection('system')->table('sys_deploy')->insertGetId([
             'deploy_key' => $deployKey,
             'start_at' => $startAt ?? $now->copy()->subMinute()->format('Y-m-d H:i:s'),
             'sys_deploy_master_id' => $masterId,

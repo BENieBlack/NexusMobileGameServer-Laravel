@@ -133,7 +133,7 @@ class AuthFlowTest extends TestCase
         $this->testDeviceUuid = 'test-device-'.Str::random(20);
 
         // 全てのメンテナンス情報を削除してクリーンな状態にする
-        DB::connection('sys')
+        DB::connection('system')
             ->table('sys_maintenance')
             ->delete(); // DELETE文を直接実行
 

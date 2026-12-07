@@ -93,18 +93,18 @@ class BuyPackUseCaseTest extends TestCase
         $this->queryManager->execAllQuery();
 
         // 無償ダイヤは trx_item の free_diamond に入る（trx_diamond には free_amount の列が無い）
-        $freeDiamond = DB::connection('trx1')->table('trx_item')
+        $freeDiamond = DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'free_diamond')->first();
         $this->assertSame(300, $freeDiamond->free_amount);
         $this->assertSame(0, $freeDiamond->paid_amount);
 
         // パックは有償ダイヤを含まないので trx_diamond・trx_diamond_balance の行は作らない
-        $this->assertSame(0, DB::connection('trx1')->table('trx_diamond')
+        $this->assertSame(0, DB::connection('shard1')->table('trx_diamond')
             ->where('sys_player_id', $this->sysPlayerId)->count());
-        $this->assertSame(0, DB::connection('trx1')->table('trx_diamond_balance')
+        $this->assertSame(0, DB::connection('shard1')->table('trx_diamond_balance')
             ->where('sys_player_id', $this->sysPlayerId)->count());
 
-        $item = DB::connection('trx1')->table('trx_item')
+        $item = DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'item_potion_001')->first();
         $this->assertSame(5, $item->free_amount);
 
@@ -141,7 +141,7 @@ class BuyPackUseCaseTest extends TestCase
 
         $this->queryManager->execAllQuery();
 
-        $units = DB::connection('trx1')->table('trx_unit')
+        $units = DB::connection('shard1')->table('trx_unit')
             ->where('sys_player_id', $this->sysPlayerId)->get();
 
         $this->assertCount(2, $units, '個数ぶんのユニットが作られる');
@@ -177,11 +177,11 @@ class BuyPackUseCaseTest extends TestCase
 
         $this->assertCount(3, $result->toArray()['rewards']);
 
-        $this->assertSame(300, DB::connection('trx1')->table('trx_item')
+        $this->assertSame(300, DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'free_diamond')->value('free_amount'));
-        $this->assertSame(5, DB::connection('trx1')->table('trx_item')
+        $this->assertSame(5, DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'item_potion_001')->value('free_amount'));
-        $this->assertSame(1, DB::connection('trx1')->table('trx_unit')
+        $this->assertSame(1, DB::connection('shard1')->table('trx_unit')
             ->where('sys_player_id', $this->sysPlayerId)->count());
     }
 
@@ -208,7 +208,7 @@ class BuyPackUseCaseTest extends TestCase
         $this->assertDatabaseHas('trx_in_app_purchase', [
             'sys_player_id' => $this->sysPlayerId,
             'mst_in_app_purchase_id' => $mstInAppPurchase->getId(),
-        ], 'trx1');
+        ], 'shard1');
     }
 
     #[Test]
@@ -231,11 +231,11 @@ class BuyPackUseCaseTest extends TestCase
             $this->queryManager->clear();
         }
 
-        $history = DB::connection('trx1')->table('trx_in_app_purchase')
+        $history = DB::connection('shard1')->table('trx_in_app_purchase')
             ->where('sys_player_id', $this->sysPlayerId)->first();
 
         $this->assertSame(2, $history->purchase_count);
-        $this->assertSame(600, DB::connection('trx1')->table('trx_item')
+        $this->assertSame(600, DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'free_diamond')->value('free_amount'));
     }
 
@@ -255,9 +255,9 @@ class BuyPackUseCaseTest extends TestCase
         }
 
         // 2回目は何も付与されない
-        $this->assertSame(300, DB::connection('trx1')->table('trx_item')
+        $this->assertSame(300, DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'free_diamond')->value('free_amount'));
-        $this->assertSame(1, DB::connection('trx1')->table('trx_in_app_purchase')
+        $this->assertSame(1, DB::connection('shard1')->table('trx_in_app_purchase')
             ->where('sys_player_id', $this->sysPlayerId)->value('purchase_count'));
     }
 
@@ -273,7 +273,7 @@ class BuyPackUseCaseTest extends TestCase
         ClockUtility::setNow('2026-03-16 12:00:00');
         $this->buy($mstInAppPurchase, 'GPA.PACK-2102');
 
-        $this->assertSame(600, DB::connection('trx1')->table('trx_item')
+        $this->assertSame(600, DB::connection('shard1')->table('trx_item')
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'free_diamond')->value('free_amount'));
 
         ClockUtility::reset();
@@ -303,7 +303,7 @@ class BuyPackUseCaseTest extends TestCase
      */
     private function createUnitContent(string $mstInAppPurchaseId, int $amount = 1): void
     {
-        DB::connection('mst')->table('mst_in_app_purchase_content')->insert([
+        DB::connection('master')->table('mst_in_app_purchase_content')->insert([
             'deploy_key' => self::DEPLOY_KEY,
             'id' => MstInAppPurchaseContent::makeId($mstInAppPurchaseId, 'unit', 'unit_001'),
             'mst_in_app_purchase_id' => $mstInAppPurchaseId,

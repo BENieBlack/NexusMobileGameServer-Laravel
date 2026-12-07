@@ -24,11 +24,11 @@ class MasterCancelScheduleServiceTest extends MasterVersionedTestCase
         $this->assertSame('success', $result['status']);
         $this->assertSame((int) $b['sys_deploy_id'], $result['cancelled']['sys_deploy_id']);
         $this->assertSame([(int) $c['sys_deploy_id']], array_column($result['remaining_scheduled_list'], 'sys_deploy_id'));
-        $this->assertNull(DB::connection('sys')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->first());
-        $this->assertSame(3, DB::connection('sys')->table('sys_deploy_master')->count());
+        $this->assertNull(DB::connection('system')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->first());
+        $this->assertSame(3, DB::connection('system')->table('sys_deploy_master')->count());
         $this->assertTrue($this->databaseExists($b['mst_database']));
         $this->assertTrue($result['cache']['invalidated']);
-        $this->assertSame((int) $a['sys_deploy_id'], (int) DB::connection('sys')->table('sys_deploy')->orderBy('id')->value('id'));
+        $this->assertSame((int) $a['sys_deploy_id'], (int) DB::connection('system')->table('sys_deploy')->orderBy('id')->value('id'));
 
         $run = $this->lastRun();
         $this->assertSame('cancel_schedule', $run->kind);
@@ -43,11 +43,11 @@ class MasterCancelScheduleServiceTest extends MasterVersionedTestCase
     {
         $this->buildVersion(2026112201, 'a', '2026-11-23 10:00:00');
         $b = $this->buildVersion(2026112202, 'b', '2026-11-23 13:00:00');
-        $beforeActive = DB::connection('sys')->table('sys_deploy')->where('id', '!=', $b['sys_deploy_id'])->pluck('is_active', 'id')->all();
+        $beforeActive = DB::connection('system')->table('sys_deploy')->where('id', '!=', $b['sys_deploy_id'])->pluck('is_active', 'id')->all();
 
         $this->service()->run((int) $b['sys_deploy_id']);
 
-        $this->assertSame($beforeActive, DB::connection('sys')->table('sys_deploy')->pluck('is_active', 'id')->all());
+        $this->assertSame($beforeActive, DB::connection('system')->table('sys_deploy')->pluck('is_active', 'id')->all());
     }
 
     #[Test]
@@ -63,7 +63,7 @@ class MasterCancelScheduleServiceTest extends MasterVersionedTestCase
 
         $this->expectError(MasterDeployRunException::SCHEDULE_ALREADY_STARTED, (int) $a['sys_deploy_id']);
 
-        $this->assertSame(1, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(1, DB::connection('system')->table('sys_deploy')->count());
     }
 
     #[Test]
@@ -74,7 +74,7 @@ class MasterCancelScheduleServiceTest extends MasterVersionedTestCase
 
         $this->expectError(MasterDeployRunException::SCHEDULE_CANCEL_TOO_SOON, (int) $b['sys_deploy_id']);
 
-        $this->assertSame(2, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(2, DB::connection('system')->table('sys_deploy')->count());
         $this->assertSame('schedule_cancel_too_soon', $this->lastRun()->error_code);
     }
 
@@ -103,7 +103,7 @@ class MasterCancelScheduleServiceTest extends MasterVersionedTestCase
         $run = $this->lastRun();
         $this->assertSame('succeeded', $run->status);
         $this->assertFalse($this->summaryOf($run)['cache_invalidated']);
-        $this->assertNull(DB::connection('sys')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->first());
+        $this->assertNull(DB::connection('system')->table('sys_deploy')->where('id', $b['sys_deploy_id'])->first());
     }
 
     #[Test]
@@ -115,7 +115,7 @@ class MasterCancelScheduleServiceTest extends MasterVersionedTestCase
 
         $this->expectError(MasterDeployRunException::DEPLOY_LOCKED, (int) $b['sys_deploy_id']);
 
-        $this->assertSame(2, DB::connection('sys')->table('sys_deploy')->count());
+        $this->assertSame(2, DB::connection('system')->table('sys_deploy')->count());
     }
 
     private function service(): MasterCancelScheduleService

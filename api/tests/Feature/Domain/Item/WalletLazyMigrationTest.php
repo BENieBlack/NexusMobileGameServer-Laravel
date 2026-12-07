@@ -343,7 +343,7 @@ class WalletLazyMigrationTest extends TestCase
 
     private function makeMstItems(): void
     {
-        DB::connection('mst')->table('mst_item')->insert([
+        DB::connection('master')->table('mst_item')->insert([
             [
                 'id' => self::WALLET_ITEM,
                 'type' => 'Currency',
@@ -370,7 +370,7 @@ class WalletLazyMigrationTest extends TestCase
                 ->where('sys_player_id', $this->sysPlayerId)->delete();
         }
 
-        DB::connection('mst')->table('mst_item')
+        DB::connection('master')->table('mst_item')
             ->whereIn('id', [self::WALLET_ITEM, self::NORMAL_ITEM])->delete();
 
         $this->refreshMstCache();

@@ -225,7 +225,7 @@ fi
 # ============================================================================
 # Step 7: マイグレーション
 # ============================================================================
-# sys/mst のマイグレーションは Schema::connection() で対象を固定しているが、
+# system・master のマイグレーションは Schema::connection() で対象を固定しているが、
 # trx/log は既定接続を使う。そのため接続とパスを必ず明示して実行する。
 # 引数なしの `php artisan migrate` は既定接続（sqlite）に流れてしまうので使わない。
 #
@@ -249,9 +249,9 @@ function migrate_group() {
 }
 
 echo "Running API migrations (sys)..."
-migrate_group sys sys
+migrate_group system sys
 echo "Running API migrations (mst)..."
-migrate_group mst mst
+migrate_group master mst
 
 echo "Running shard (trx and log tables) migrations for all shards..."
 "${COMPOSE[@]}" exec -T api-php php artisan trx:migrate --force

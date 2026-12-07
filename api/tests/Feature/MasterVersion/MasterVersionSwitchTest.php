@@ -19,7 +19,7 @@ use Tests\TestCase;
  * 設計: docs/design/master-distribution/db.md 8.1・8.4・8.6
  *
  * 版 A = 基底 DB（nexus-testing-master）、版 B = 2 つ目の mst DB（altMstDatabaseName）。
- * 2 つ目の DB は別接続（mst_alt）でしか書けず、リクエストは mst 接続の database を差し替えて読むので、
+ * 2 つ目の DB は別接続（master_alt）でしか書けず、リクエストは master 接続の database を差し替えて読むので、
  * 差し替え（config + purge）の経路を実際に通る。2 つ目の DB の行はトランザクションで包めないので、
  * テストの終わりに消す。
  */
@@ -41,13 +41,13 @@ class MasterVersionSwitchTest extends TestCase
     {
         parent::setUp();
 
-        $this->baseDatabase = (string) config('database.connections.mst.database');
+        $this->baseDatabase = (string) config('database.connections.master.database');
         $this->altDatabase = $this->ensureAltMstMigrated();
 
         // 2 つ目の DB にだけ別の値を置く（基底 DB の行はこのテストのトランザクションで巻き戻る）
         $this->deleteAltRows();
-        $this->insertConfig(DB::connection('mst_alt'), 'alt');
-        $this->insertConfig(DB::connection('mst'), 'base');
+        $this->insertConfig(DB::connection('master_alt'), 'alt');
+        $this->insertConfig(DB::connection('master'), 'base');
 
         ClockUtility::setNow(self::NOW);
         SysDeployFixture::clear();
@@ -56,7 +56,7 @@ class MasterVersionSwitchTest extends TestCase
         Route::middleware(['master.version'])->get(self::PROBE, function () {
             return response()->json([
                 'value' => app(MstConfigRepository::class)->selectById(self::CONFIG_ID)?->getValue(),
-                'database' => DB::connection('mst')->getDatabaseName(),
+                'database' => DB::connection('master')->getDatabaseName(),
             ]);
         });
         Route::middleware([CheckMasterHash::class, 'master.version'])->get(self::PROBE.'-hash', fn () => response()->json(['ok' => true]));
@@ -65,7 +65,7 @@ class MasterVersionSwitchTest extends TestCase
     protected function tearDown(): void
     {
         $this->deleteAltRows();
-        DB::purge('mst_alt');
+        DB::purge('master_alt');
 
         parent::tearDown();
     }
@@ -152,8 +152,8 @@ class MasterVersionSwitchTest extends TestCase
         SysDeployFixture::insert(2026010101, '2026-05-01 00:00:00', true, $this->baseDatabase);
         SysDeployFixture::insert(2026010201, '2026-06-01 12:30:00', true, $this->altDatabase);
 
-        $aHash = (string) DB::connection('sys')->table('sys_deploy_master')->where('mst_database', $this->baseDatabase)->value('hash');
-        $bHash = (string) DB::connection('sys')->table('sys_deploy_master')->where('mst_database', $this->altDatabase)->value('hash');
+        $aHash = (string) DB::connection('system')->table('sys_deploy_master')->where('mst_database', $this->baseDatabase)->value('hash');
+        $bHash = (string) DB::connection('system')->table('sys_deploy_master')->where('mst_database', $this->altDatabase)->value('hash');
 
         // リクエストの途中で時計が start_at を過ぎる（$next の中で時刻を進める）。比較対象は固定した版 A のまま
         Route::middleware([CheckMasterHash::class, 'master.version'])->get(self::PROBE.'-late', function () {
@@ -187,7 +187,7 @@ class MasterVersionSwitchTest extends TestCase
 
     private function deleteAltRows(): void
     {
-        DB::connection('mst_alt')->table('mst_config')->where('id', self::CONFIG_ID)->delete();
+        DB::connection('master_alt')->table('mst_config')->where('id', self::CONFIG_ID)->delete();
     }
 
     /**

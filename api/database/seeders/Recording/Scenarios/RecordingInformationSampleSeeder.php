@@ -33,7 +33,7 @@ class RecordingInformationSampleSeeder extends RecordingScenarioSeeder
         $now = ClockUtility::nowToString();
 
         foreach (self::rows() as $row) {
-            DB::connection('sys')->table('sys_information')->updateOrInsert(
+            DB::connection('system')->table('sys_information')->updateOrInsert(
                 ['title' => $row['title']],
                 $row + ['updated_at' => $now],
             );

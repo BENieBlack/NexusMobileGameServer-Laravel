@@ -10,10 +10,10 @@ return [
     |
     */
     'connections' => [
-        'trx' => env('DB_CONNECTION_TRX', 'trx'),
+        'shard' => env('DB_CONNECTION_TRX', 'shard1'),
         'log' => env('DB_CONNECTION_LOG', 'log'),
-        'sys' => env('DB_CONNECTION_SYS', 'sys'),
-        'mst' => env('DB_CONNECTION_MST', 'mst'),
+        'system' => env('DB_CONNECTION_SYS', 'system'),
+        'master' => env('DB_CONNECTION_MST', 'master'),
     ],
 
     /*

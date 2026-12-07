@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  * このコマンドで現在残高を Wallet へ移し、移し終えた trx_item の行を消す。
  *
  * trx はプレイヤーごとにシャードへ分かれているため、
- * config('database.pitr.active_trx_connections') の全シャードを走査する。
+ * config('database.pitr.active_shard_connections') の全シャードを走査する。
  *
  * trx_item に有効期限は無いので、移した残高は無期限として入れる。
  *
@@ -217,7 +217,7 @@ class MigrateItemsCommand extends Command
     private function resolveTargetItemIds(?string $targetItemId): ?array
     {
         if ($targetItemId !== null) {
-            $isWallet = DB::connection('mst')->table('mst_item')
+            $isWallet = DB::connection('master')->table('mst_item')
                 ->where('id', $targetItemId)
                 ->value('is_wallet');
 
@@ -237,7 +237,7 @@ class MigrateItemsCommand extends Command
         }
 
         /** @var list<string> $ids */
-        $ids = DB::connection('mst')->table('mst_item')
+        $ids = DB::connection('master')->table('mst_item')
             ->where('is_wallet', true)
             ->orderBy('id')
             ->pluck('id')
@@ -277,7 +277,7 @@ class MigrateItemsCommand extends Command
     private function trxConnections(): array
     {
         /** @var list<string> $connections */
-        $connections = config('database.pitr.active_trx_connections', ['trx1']);
+        $connections = config('database.pitr.active_shard_connections', ['shard1']);
 
         return $connections;
     }
