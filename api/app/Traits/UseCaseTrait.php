@@ -58,6 +58,9 @@ trait UseCaseTrait
      * 使ってはいけないとき: 書き込み（setModel・softDeleteModel・hardDeleteModel・Service 経由の書き込み・
      * log_* の記録）や行ロック（selectXxxForUpdate）があるとき。これらは executeWithTransaction() を使う。
      * 行ロックはトランザクションが無いと assertInTransactionForLock() が例外にする（そのまま伝わる）。
+     * 検知できるのは QueryManager に積む書き込みだけ。DB::table() の直接書き込み・Eloquent の直接保存・
+     * Redis/Cache への書き込み・ジョブ/イベントの発行は検知しない。読み取り専用の中でこれらを呼ばないこと。
+     * callback が例外を投げたときも、積まれた書き込みがあれば捨てて Log::warning を 1 回出し、元の例外を再送出する。
      * 複数の SELECT のスナップショットは揃わない（表示用の読み取りで許容できるときだけ使う）。
      *
      * @param  callable  $callback  実行する読み取りのビジネスロジック
@@ -74,9 +77,13 @@ trait UseCaseTrait
         try {
             $result = $callback();
         } catch (Throwable $e) {
-            // 例外の前に積まれた書き込みがあっても、後のリクエスト処理に残さない
+            // 例外の前に積まれた書き込みがあっても、後のリクエスト処理に残さない。
+            // 誤用の手がかりとして警告だけ残し、元の例外を優先して再送出する
             if ($queryManager->hasPendingWrites()) {
                 $queryManager->clear();
+                \Log::warning(static::class.' は executeReadOnly() の中で書き込みを積んだまま例外になりました。書き込みは捨てました。', [
+                    'error' => $e->getMessage(),
+                ]);
             }
 
             throw $e;

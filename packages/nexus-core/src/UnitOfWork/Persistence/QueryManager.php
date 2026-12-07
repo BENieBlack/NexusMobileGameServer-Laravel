@@ -288,6 +288,9 @@ class QueryManager implements QueryManagerInterface
      * 変更の無い既存モデル（exists かつ dirty なし）がキューにあるだけでは書き込みとみなさない
      * （OperationCollector が UPDATE を作らないものと同じ基準）。
      * 登録済みのままキューが空のRepository（flush後のログRepositoryなど）も数えない。
+     *
+     * 検知できるのは QueryManager に積む書き込みだけ。DB::table() の直接書き込み・Eloquent の直接保存・
+     * Redis/Cache への書き込み・ジョブ/イベントの発行は検知しない。
      */
     public function hasPendingWrites(): bool
     {

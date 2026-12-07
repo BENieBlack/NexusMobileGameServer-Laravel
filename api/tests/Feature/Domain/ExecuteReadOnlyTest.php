@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Domain;
 
+use App\Models\Shard\LogLoginBonusReceive;
 use App\Models\Shard\TrxItem;
+use App\Repositories\Shard\LogLoginBonusReceiveRepository;
 use App\Repositories\Shard\TrxItemRepository;
 use App\Repositories\Shard\TrxMailboxRepository;
 use App\Traits\UseCaseTrait;
@@ -110,11 +112,94 @@ class ExecuteReadOnlyTest extends TestCase
         $this->assertSame('done', $result);
     }
 
+    /**
+     * callback が書き込みを積んだとき、非本番で LogicException になり、キューが空に戻ることを確かめる
+     */
+    private function assertWriteIsDetected(callable $queueWrite): void
+    {
+        try {
+            $this->useCase()->executeReadOnly(function () use ($queueWrite) {
+                $queueWrite();
+
+                return 'done';
+            });
+            $this->fail('LogicException が投げられるはず');
+        } catch (LogicException $e) {
+            $this->assertStringContainsString('executeReadOnly', $e->getMessage());
+        }
+
+        $this->assertFalse(app(QueryManagerInterface::class)->hasPendingWrites());
+    }
+
+    private function existingItem(): TrxItem
+    {
+        $item = new TrxItem(['sys_player_id' => 1, 'mst_item_id' => 'read_only_test_item', 'free_amount' => 1, 'paid_amount' => 0]);
+        $item->exists = true;
+        $item->syncOriginal();
+
+        return $item;
+    }
+
+    #[Test]
+    public function test_dirty_existing_model_is_detected(): void
+    {
+        $this->assertWriteIsDetected(function () {
+            $item = $this->existingItem();
+            $item->setAttribute('free_amount', 99);
+            app(TrxItemRepository::class)->setModel($item);
+        });
+    }
+
+    #[Test]
+    public function test_hard_delete_is_detected(): void
+    {
+        $this->assertWriteIsDetected(fn () => app(TrxItemRepository::class)->hardDeleteModel($this->existingItem()));
+    }
+
+    #[Test]
+    public function test_soft_delete_is_detected(): void
+    {
+        // softDeleteModel は is_delete を立てるので、dirty な UPDATE として検知される
+        $this->assertWriteIsDetected(fn () => app(TrxItemRepository::class)->softDeleteModel($this->existingItem()));
+    }
+
+    #[Test]
+    public function test_log_repository_write_is_detected(): void
+    {
+        // ログは追記のみなので、積まれていれば（新規でなくても）書き込みとみなす
+        $this->assertWriteIsDetected(function () {
+            $log = new LogLoginBonusReceive(['sys_player_id' => 1]);
+            app(LogLoginBonusReceiveRepository::class)->setModel($log);
+        });
+    }
+
+    #[Test]
+    public function test_callback_exception_with_queued_write_logs_warning_and_keeps_original_exception(): void
+    {
+        $this->app['env'] = 'production';
+        Log::spy();
+
+        try {
+            $this->useCase()->executeReadOnly(function () {
+                $this->queueWrite();
+
+                throw new RuntimeException('boom');
+            });
+            $this->fail('RuntimeException が伝わるはず');
+        } catch (RuntimeException $e) {
+            $this->assertSame('boom', $e->getMessage());
+        }
+
+        Log::shouldHaveReceived('warning')->once()->with(\Mockery::pattern('/executeReadOnly/'), \Mockery::type('array'));
+        $this->assertFalse(app(QueryManagerInterface::class)->hasPendingWrites());
+    }
+
     #[Test]
     public function test_queued_write_in_production_logs_error_and_returns_result(): void
     {
         $this->app['env'] = 'production';
-        Log::shouldReceive('error')->once()->with(\Mockery::pattern('/executeReadOnly/'));
+        // 他のログ呼び出しが増えても落ちないよう、spy にして error の回数と内容だけ見る
+        Log::spy();
 
         $result = $this->useCase()->executeReadOnly(function () {
             $this->queueWrite();
@@ -124,6 +209,7 @@ class ExecuteReadOnlyTest extends TestCase
 
         $this->assertSame('done', $result);
         $this->assertFalse(app(QueryManagerInterface::class)->hasPendingWrites());
+        Log::shouldHaveReceived('error')->once()->with(\Mockery::pattern('/executeReadOnly/'));
     }
 
     #[Test]
