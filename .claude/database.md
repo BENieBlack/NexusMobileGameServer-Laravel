@@ -19,6 +19,7 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 - ホスト名は `DB_SHARD_HOST`（既定 `db-shard`）にシャード番号を付けたもの。シャード個別に変えるときだけ `DB_SHARD{N}_HOST` などで上書きする。
 - **log 専用のDB・接続は無い**。`log_*` は対応する `shardN` と同じDBに入る（`packages/nexus-core/src/Pitr/Logger/ShardMapper.php::resolveLogConnection()` が `shardN` → `shardN` を返す）。
 - 既定接続（`DB_CONNECTION`）は sqlite のまま。どのDBへのクエリも接続名を明示する。
+- 「trx/log」はテーブル種別（`trx_*`・`log_*`）の呼び方で、接続名ではない。
 - TiDB モード（`DB_IS_TIDB=true`）ではシャード割り当てをせず常に `shard1` を使い、trx/log の単一主キー `id` を UUID に変換する（`packages/nexus-tidb`）。主キーの型と書き込みの偏りは11節。
 
 ### system と trx の使い分け

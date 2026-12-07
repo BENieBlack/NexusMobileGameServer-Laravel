@@ -13,7 +13,7 @@ use App\Traits\UseCaseTrait;
  *
  * ### トランザクション管理（UseCaseTraitより）
  * - executeWithTransaction(): トランザクション内でビジネスロジックを実行
- * - 自動的にsys/trx/log接続でトランザクション管理
+ * - 自動的にsystem接続とプレイヤーのシャード（shardN。log_* も同じシャード）でトランザクション管理
  * - QueryManagerによるバッチクエリ実行
  *
  * ## 使用方法

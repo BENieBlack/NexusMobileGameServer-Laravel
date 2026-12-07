@@ -7,7 +7,7 @@ use NexusTidb\Support\TidbMode;
 use NexusTidb\Support\UuidColumnConverter;
 
 /**
- * LogDBの単一主キー id と、シャード DB のidを指す列を UUID が入る型へ変える
+ * log_* の単一主キー id と、シャード DB のidを指す列を UUID が入る型へ変える
  *
  * DB_IS_TIDB=true のときだけ実行される。MySQLで動かす場合は何もしない。
  *

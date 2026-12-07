@@ -5,13 +5,13 @@ namespace Nexus\Core\Pitr\Logger;
 /**
  * ShardMapper
  *
- * シャード DB 接続とLogDB接続のマッピングを管理
+ * シャード DB 接続と log_* の接続（同名の shardN）のマッピングを管理
  * 動的シャーディング対応（DB_SHARD_COUNT環境変数でシャード数を制御）
  */
 class ShardMapper
 {
     /**
-     * シャード DB 接続名から対応するLogDB接続名を取得
+     * シャード DB 接続名から対応するlog_* の接続名（shardN）を取得
      *
      * @param  string  $shardConnection
      * @return string
@@ -34,7 +34,7 @@ class ShardMapper
     }
 
     /**
-     * LogDB接続名から対応するシャード DB 接続名を取得
+     * log_* の接続名（shardN）から対応するシャード DB 接続名を取得
      *
      * @param  string  $logConnection
      * @return string
@@ -57,7 +57,7 @@ class ShardMapper
     }
 
     /**
-     * すべてのLogDB接続名を取得
+     * すべてのlog_* の接続名（shardN）を取得
      *
      * @return array<string>
      */
@@ -110,7 +110,7 @@ class ShardMapper
     }
 
     /**
-     * 指定されたLogDB接続が有効かチェック
+     * 指定された log_* の接続（shardN）が有効かチェック
      *
      * @param  string  $logConnection
      * @return bool

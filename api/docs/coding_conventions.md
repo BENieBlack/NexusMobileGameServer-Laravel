@@ -677,7 +677,7 @@ class MstUnit extends _BaseMst
 
 #### Log Model の特別なルール
 - `App\Models\Shard\` 配下のLogモデルは、insert onlyのログテーブルを扱う
-- **基底クラス**: `_BaseLog` を継承（`$connection = 'log'`, `UPDATED_AT = null` が設定済み）
+- **基底クラス**: `_BaseLog` を継承（接続は固定せず、ログイン中プレイヤーの割り当てシャード `shardN` に書く。`UPDATED_AT = null` が設定済み）
 - **$casts**: ビジネスカラムと `system_at` のみ含める（`created_at`, `updated_at` は含めない）
 - **$fillable**: ビジネスカラムと `system_at` のみ含める（`created_at` は含めない）
 - **日時カラム**:

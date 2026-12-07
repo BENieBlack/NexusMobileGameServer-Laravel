@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * LogDB用VIPログテーブル作成マイグレーション
+ * シャード DB 用のVIPログテーブル作成マイグレーション
  *
  * 注意: このマイグレーションは`php artisan shard:migrate`で実行してください。
  */

@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * LogDB用ゲームログテーブル作成マイグレーション
+ * シャード DB 用のゲームログテーブル作成マイグレーション
  *
  * 注意: このマイグレーションは`php artisan shard:migrate`で実行してください。
  * ShardMigrateCommandが全シャード（shard1, shard2, ...）に対して自動的に実行します。

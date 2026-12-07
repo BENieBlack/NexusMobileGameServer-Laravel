@@ -196,7 +196,7 @@ trait RefreshMultipleDatabases
     /**
      * Run every migration group against the connections it belongs to.
      *
-     * sys/mst migrations pin their target with Schema::connection(), but shard (trx/log)
+     * sys/mst migrations pin their target with Schema::connection(), but shard (incl. log_*)
      * migrations use the default connection. They must therefore be run once per
      * shard with --database, and with --path limited to their own directory —
      * otherwise every shard table lands in whichever database happens to be

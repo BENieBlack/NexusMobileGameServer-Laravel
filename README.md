@@ -174,7 +174,7 @@ make clean
 ### マイグレーション
 
 ```bash
-# API - sys・mst（基底 DB）・shard1..N・log1..N
+# API - sys・mst（基底 DB）・shard1..N
 make migrate
 
 # API - リセットして再実行（sys / mst の基底 DB / trx / log をすべて作り直す）
