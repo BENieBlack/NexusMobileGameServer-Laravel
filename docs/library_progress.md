@@ -224,7 +224,6 @@ return [
         'master' => env('DB_CONNECTION_MASTER', 'master'),
         'system' => env('DB_CONNECTION_SYSTEM', 'system'),
         'shard' => env('DB_CONNECTION_SHARD', 'shard1'),  // デフォルト接続名
-        'log' => env('DB_CONNECTION_LOG', 'log'),
     ],
     
     // シャーディング設定

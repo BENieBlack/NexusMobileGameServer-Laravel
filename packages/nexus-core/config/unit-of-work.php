@@ -11,7 +11,6 @@ return [
     */
     'connections' => [
         'shard' => env('DB_CONNECTION_SHARD', 'shard1'),
-        'log' => env('DB_CONNECTION_LOG', 'log'),
         'system' => env('DB_CONNECTION_SYSTEM', 'system'),
         'master' => env('DB_CONNECTION_MASTER', 'master'),
     ],
