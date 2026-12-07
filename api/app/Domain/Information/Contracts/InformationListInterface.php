@@ -2,7 +2,7 @@
 
 namespace App\Domain\Information\Contracts;
 
-use App\Models\Sys\SysInformation;
+use App\Models\System\SysInformation;
 
 /**
  * InformationListInterface

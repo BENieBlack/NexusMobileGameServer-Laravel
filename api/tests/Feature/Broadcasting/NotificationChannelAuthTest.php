@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Broadcasting;
 
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysPlayer;
 use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\RefreshMultipleDatabases;

@@ -19,7 +19,7 @@ use Nexus\Core\UnitOfWork\UpdatedResources;
  * Unit of Work パターンの実装
  *
  * - Trx: バッチINSERT、INSERT/UPDATE/DELETE対応
- * - Sys: sys_playerのみ個別INSERT（IDを取得）、その他はバッチINSERT、INSERT/UPDATE/DELETE対応
+ * - System: sys_playerのみ個別INSERT（IDを取得）、その他はバッチINSERT、INSERT/UPDATE/DELETE対応
  * - Log: バッチINSERT、INSERTのみ、課金ログと通常ログを分離
  */
 class QueryManager implements QueryManagerInterface

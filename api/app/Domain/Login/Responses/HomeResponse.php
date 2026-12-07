@@ -9,8 +9,8 @@ use App\Models\Shard\TrxItem;
 use App\Models\Shard\TrxStamina;
 use App\Models\Shard\TrxUnit;
 use App\Models\Shard\TrxWallet;
-use App\Models\Sys\SysInformation;
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysInformation;
+use App\Models\System\SysPlayer;
 use Nexus\Core\Resource\DataTransferObjects\Resource;
 
 /**

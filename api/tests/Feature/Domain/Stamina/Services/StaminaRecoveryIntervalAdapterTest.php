@@ -4,7 +4,7 @@ namespace Tests\Feature\Domain\Stamina\Services;
 
 use App\Domain\MstConfig\Constants\MstConfigKey;
 use App\Domain\Stamina\Services\StaminaRecoveryIntervalAdapter;
-use App\Repositories\Mst\MstConfigRepository;
+use App\Repositories\Master\MstConfigRepository;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use NexusStamina\Services\StaminaRecoveryIntervalProviderInterface;

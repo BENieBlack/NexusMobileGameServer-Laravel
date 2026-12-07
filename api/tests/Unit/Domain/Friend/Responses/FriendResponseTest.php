@@ -5,7 +5,7 @@ namespace Tests\Unit\Domain\Friend\Responses;
 use App\Domain\Friend\Responses\ApplyAcceptResponse;
 use App\Domain\Friend\Responses\ApplyRejectResponse;
 use App\Domain\Friend\Responses\ApplySendResponse;
-use App\Models\Sys\SysFriendApply;
+use App\Models\System\SysFriendApply;
 use NexusFriend\DataTransferObjects\FriendApply;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;

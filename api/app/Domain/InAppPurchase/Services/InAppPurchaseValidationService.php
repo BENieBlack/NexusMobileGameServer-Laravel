@@ -4,8 +4,8 @@ namespace App\Domain\InAppPurchase\Services;
 
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Models\Mst\MstBillingPlatformProduct;
-use App\Models\Mst\MstInAppPurchase;
+use App\Models\Master\MstBillingPlatformProduct;
+use App\Models\Master\MstInAppPurchase;
 use App\Models\Shard\TrxInAppPurchase;
 use Illuminate\Support\Facades\Log;
 use NexusBilling\Constants\PurchaseLimitResetType;

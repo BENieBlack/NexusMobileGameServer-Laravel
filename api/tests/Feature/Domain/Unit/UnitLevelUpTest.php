@@ -9,7 +9,7 @@ use App\Exceptions\BusinessLogicException;
 use App\Exceptions\GameException;
 use App\Exceptions\MasterDataException;
 use App\Exceptions\TransactionDataException;
-use App\Models\Mst\MstUnitLevel;
+use App\Models\Master\MstUnitLevel;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;

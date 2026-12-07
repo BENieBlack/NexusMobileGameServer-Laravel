@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Recording;
 
-use App\Repositories\Sys\SysDeployRepository;
+use App\Repositories\System\SysDeployRepository;
 use Database\Seeders\Recording\Scenarios\RecordingDeploySeeder;
 use Database\Seeders\Recording\Scenarios\RecordingResetSeeder;
 use Illuminate\Support\Facades\Cache;

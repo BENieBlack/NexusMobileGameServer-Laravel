@@ -8,7 +8,7 @@ use App\Domain\InAppPurchase\UseCases\BuyPassUseCase;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
 use App\Http\Requests\InAppPurchase\BuyRequest;
-use App\Repositories\Mst\MstInAppPurchaseRepository;
+use App\Repositories\Master\MstInAppPurchaseRepository;
 use Illuminate\Http\JsonResponse;
 
 class InAppPurchaseController extends _BaseController

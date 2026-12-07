@@ -3,9 +3,9 @@
 namespace Tests\Feature\Mission;
 
 use App\Exceptions\GameErrorCode;
-use App\Models\Mst\MstMissionContent;
-use App\Models\Mst\MstTagContent;
-use App\Models\Mst\MstUnitLevel;
+use App\Models\Master\MstMissionContent;
+use App\Models\Master\MstTagContent;
+use App\Models\Master\MstUnitLevel;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;

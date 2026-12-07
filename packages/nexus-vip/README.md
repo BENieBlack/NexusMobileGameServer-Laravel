@@ -91,7 +91,7 @@ php artisan vendor:publish --tag=vip-config
 
 ```php
 use NexusVip\Services\VipPointService;
-use App\Models\Mst\MstInAppPurchase;
+use App\Models\Master\MstInAppPurchase;
 
 class DiamondService
 {
@@ -119,7 +119,7 @@ class DiamondService
 ### VIP特典適用
 
 ```php
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysPlayer;
 use NexusVip\Services\VipBenefitService;
 use NexusVip\Services\VipLevelService;
 

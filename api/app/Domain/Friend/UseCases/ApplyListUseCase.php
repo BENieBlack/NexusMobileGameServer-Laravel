@@ -4,7 +4,7 @@ namespace App\Domain\Friend\UseCases;
 
 use App\Domain\_BaseUseCase;
 use App\Domain\Friend\Responses\ApplyListResponse;
-use App\Repositories\Sys\SysFriendApplyRepository;
+use App\Repositories\System\SysFriendApplyRepository;
 
 /**
  * ApplyListUseCase

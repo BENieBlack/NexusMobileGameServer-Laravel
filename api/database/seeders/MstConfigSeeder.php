@@ -5,7 +5,7 @@ namespace Database\Seeders;
 use App\Domain\MstConfig\Constants\MstConfigKey;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 
 /**
  * 設定マスター（mst_config）のシーダー

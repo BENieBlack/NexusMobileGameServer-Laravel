@@ -4,10 +4,10 @@ namespace App\Domain\Gacha\Services;
 
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Models\Mst\MstGacha;
-use App\Models\Mst\MstGachaCost;
-use App\Repositories\Mst\MstGachaCostRepository;
-use App\Repositories\Mst\MstGachaRepository;
+use App\Models\Master\MstGacha;
+use App\Models\Master\MstGachaCost;
+use App\Repositories\Master\MstGachaCostRepository;
+use App\Repositories\Master\MstGachaRepository;
 use Nexus\Core\Utilities\ClockUtility;
 use NexusEvent\Constants\EventContentType;
 use NexusEvent\Services\EventPeriodResolver;

@@ -3,7 +3,7 @@
 namespace Tests\Feature\Trade;
 
 use App\Exceptions\GameErrorCode;
-use App\Models\Mst\MstTradeProductContent;
+use App\Models\Master\MstTradeProductContent;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;

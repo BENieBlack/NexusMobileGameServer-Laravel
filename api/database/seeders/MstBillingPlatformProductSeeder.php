@@ -2,10 +2,10 @@
 
 namespace Database\Seeders;
 
-use App\Models\Mst\MstBillingPlatformProduct;
+use App\Models\Master\MstBillingPlatformProduct;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 
 class MstBillingPlatformProductSeeder extends Seeder
 {

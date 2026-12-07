@@ -3,7 +3,7 @@
 namespace App\Domain\Information\Responses;
 
 use App\Domain\_BaseResponse;
-use App\Models\Sys\SysInformation;
+use App\Models\System\SysInformation;
 
 /**
  * ListResponse

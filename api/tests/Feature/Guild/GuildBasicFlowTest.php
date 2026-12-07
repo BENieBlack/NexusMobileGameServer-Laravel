@@ -2,9 +2,9 @@
 
 namespace Tests\Feature\Guild;
 
-use App\Models\Sys\SysGuild;
-use App\Models\Sys\SysGuildMember;
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysGuild;
+use App\Models\System\SysGuildMember;
+use App\Models\System\SysPlayer;
 use Tests\RefreshMultipleDatabases;
 use Tests\TestCase;
 

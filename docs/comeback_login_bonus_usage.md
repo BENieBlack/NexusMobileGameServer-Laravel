@@ -41,8 +41,8 @@ php artisan migrate
 ```php
 // database/seeders/LoginBonusSeeder.php
 
-use App\Models\Mst\MstLoginBonus;
-use App\Models\Mst\MstLoginBonusContent;
+use App\Models\Master\MstLoginBonus;
+use App\Models\Master\MstLoginBonusContent;
 
 // 7日間ループの通常ログインボーナス（1日目）
 MstLoginBonus::create([

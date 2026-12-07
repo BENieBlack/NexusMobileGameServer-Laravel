@@ -3,7 +3,7 @@
 namespace App\Domain\Friend\Responses;
 
 use App\Domain\_BaseResponse;
-use App\Models\Sys\SysFriendApply;
+use App\Models\System\SysFriendApply;
 use Nexus\Core\Support\CustomCollection;
 
 /**

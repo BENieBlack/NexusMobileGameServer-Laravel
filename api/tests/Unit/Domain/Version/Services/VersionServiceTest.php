@@ -4,10 +4,10 @@ namespace Tests\Unit\Domain\Version\Services;
 
 use App\Domain\Version\Services\VersionService;
 use App\Exceptions\SystemDataException;
-use App\Models\Sys\SysDeploy;
-use App\Models\Sys\SysDeployAsset;
-use App\Models\Sys\SysDeployMaster;
-use App\Models\Sys\SysMaintenance;
+use App\Models\System\SysDeploy;
+use App\Models\System\SysDeployAsset;
+use App\Models\System\SysDeployMaster;
+use App\Models\System\SysMaintenance;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Redis;

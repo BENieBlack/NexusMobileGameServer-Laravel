@@ -7,7 +7,7 @@ use App\Domain\_BaseUseCase;
 use App\Domain\Guild\Responses\DetailResponse;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Repositories\Sys\SysGuildRepository;
+use App\Repositories\System\SysGuildRepository;
 
 /**
  * DetailUseCase

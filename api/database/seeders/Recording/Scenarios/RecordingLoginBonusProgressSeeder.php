@@ -4,7 +4,7 @@ namespace Database\Seeders\Recording\Scenarios;
 
 use Database\Seeders\Recording\RecordingScenarioSeeder;
 use Illuminate\Support\Facades\DB;
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 use Nexus\Core\Utilities\ClockUtility;
 use NexusVip\Services\VipLevelService;
 

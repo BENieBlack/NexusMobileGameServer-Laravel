@@ -2,9 +2,9 @@
 
 namespace Tests\Feature\Domain\Player\Services;
 
-use App\Models\Mst\MstEquipmentLevel;
-use App\Models\Mst\MstPlayerLevel;
-use App\Models\Mst\MstUnitLevel;
+use App\Models\Master\MstEquipmentLevel;
+use App\Models\Master\MstPlayerLevel;
+use App\Models\Master\MstUnitLevel;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;
 use Nexus\Core\ResourceDelivery\Contracts\ExperienceGranterInterface;

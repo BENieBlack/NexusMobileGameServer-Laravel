@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\Adm\AdmAccount;
+use App\Models\Admin\AdmAccount;
 use App\Services\MasterActivationService;
 use App\Services\MasterArtifactStore;
 use App\Services\MasterBuildRunner;

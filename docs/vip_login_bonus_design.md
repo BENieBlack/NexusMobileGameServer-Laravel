@@ -184,7 +184,7 @@ class VipLoginBonusService extends _BaseLoginBonusService
 #### MstVipLoginBonusRepository
 
 ```php
-namespace App\Repositories\Mst;
+namespace App\Repositories\Master;
 
 interface VipLoginBonusRepositoryInterface
 {

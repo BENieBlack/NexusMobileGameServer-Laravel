@@ -3,8 +3,8 @@
 namespace App\Domain\Version\Responses;
 
 use App\Domain\_BaseResponse;
-use App\Models\Sys\SysDeploy;
-use App\Models\Sys\SysMaintenance;
+use App\Models\System\SysDeploy;
+use App\Models\System\SysMaintenance;
 
 class CheckResponse extends _BaseResponse
 {

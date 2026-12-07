@@ -36,7 +36,7 @@
 
 ## 3. Repository の変更（スキーマではなく読み方）
 
-どれも DB へ書かない。`api/app/Repositories/Mst/` と、パッケージ契約 `packages/nexus-login` の `LoginBonusRepositoryInterface`。
+どれも DB へ書かない。`api/app/Repositories/Master/` と、パッケージ契約 `packages/nexus-login` の `LoginBonusRepositoryInterface`。
 
 | 変更 | 場所 | 内容・理由 |
 | --- | --- | --- |

@@ -2,9 +2,9 @@
 
 namespace Tests\Feature\Recording;
 
-use App\Models\Mst\MstVipLoginBonusContent;
+use App\Models\Master\MstVipLoginBonusContent;
 use App\Persistence\ApiSession;
-use App\Repositories\Sys\SysPlayerRepository;
+use App\Repositories\System\SysPlayerRepository;
 use Database\Seeders\Recording\Scenarios\RecordingLoginBonusProgressSeeder;
 use Database\Seeders\Recording\Scenarios\RecordingLoginBonusSeeder;
 use Illuminate\Support\Facades\DB;

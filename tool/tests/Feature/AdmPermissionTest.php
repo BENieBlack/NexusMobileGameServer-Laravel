@@ -2,9 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Models\Adm\AdmAccount;
-use App\Models\Adm\AdmPage;
-use App\Models\Adm\AdmRole;
+use App\Models\Admin\AdmAccount;
+use App\Models\Admin\AdmPage;
+use App\Models\Admin\AdmRole;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Artisan;
 use PHPUnit\Framework\Attributes\Test;

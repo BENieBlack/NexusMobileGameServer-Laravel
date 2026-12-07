@@ -5,7 +5,7 @@ namespace Tests\Unit\Domain\Mailbox;
 use App\Domain\Mailbox\Services\MailboxDeliveryService;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Models\Mst\MstMailboxContent;
+use App\Models\Master\MstMailboxContent;
 use Nexus\Core\Resource\DataTransferObjects\Resource;
 use Nexus\Core\Resource\Enums\ResourceType;
 use Nexus\Core\ResourceDelivery\DataTransferObjects\ResourceDeliveryContent;

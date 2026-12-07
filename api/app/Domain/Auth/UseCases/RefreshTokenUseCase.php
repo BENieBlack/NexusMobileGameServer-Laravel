@@ -8,9 +8,9 @@ use App\Domain\Auth\Traits\BuildsSysPlayerToken;
 use App\Domain\DoesNotReturnUpdatedResources;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Models\Sys\SysPlayerDevice;
-use App\Models\Sys\SysPlayerToken;
-use App\Repositories\Sys\SysPlayerRepository;
+use App\Models\System\SysPlayerDevice;
+use App\Models\System\SysPlayerToken;
+use App\Repositories\System\SysPlayerRepository;
 use NexusAuth\Services\PlayerAuthService;
 use NexusAuth\Services\TokenService;
 

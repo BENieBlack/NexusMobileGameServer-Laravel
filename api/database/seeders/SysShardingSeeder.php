@@ -2,8 +2,8 @@
 
 namespace Database\Seeders;
 
-use App\Models\Sys\SysSharding;
-use App\Models\Sys\SysShardingNode;
+use App\Models\System\SysSharding;
+use App\Models\System\SysShardingNode;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Nexus\Core\Models\_BaseModel;

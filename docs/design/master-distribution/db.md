@@ -99,8 +99,8 @@ LIMIT 1;
 - **本番の予約帯の除外**（決定。Q7）は変えない: 本番（`APP_ENV=production`）は `deploy_key >= 7000000000`（予約帯）の行を最新に選ばない。予約帯の値は定数 `Nexus\Version\Constants\DeployKeyConst::RESERVED_FLOOR`（`packages/nexus-version`）。tool 側にも同じ値（`config/master_deploy.php` の `reserved_floor`）を持ち、相互にコメントで参照する（今のまま）。
 
 直す場所は**2 か所**（旧設計のとおり。読んだ）:
-1. `api/app/Repositories/Sys/SysDeployRepository.php` の `selectLatestDownloadable()`・`buildLatestDownloadableQuery()`（`SysDeploy::latestOrder()` スコープを `start_at` 降順 → `deploy_key` 降順 → `id` 降順に）。キャッシュの持ち方も変わる（8.3）
-2. `api/app/Models/Sys/SysDeploy.php` の static `selectLatestDownloadable()`（キャッシュ無し。api のアプリコードに呼び出し元は無い。削除せず、並びとガードだけそろえてテストで固定する。規約）
+1. `api/app/Repositories/System/SysDeployRepository.php` の `selectLatestDownloadable()`・`buildLatestDownloadableQuery()`（`SysDeploy::latestOrder()` スコープを `start_at` 降順 → `deploy_key` 降順 → `id` 降順に）。キャッシュの持ち方も変わる（8.3）
+2. `api/app/Models/System/SysDeploy.php` の static `selectLatestDownloadable()`（キャッシュ無し。api のアプリコードに呼び出し元は無い。削除せず、並びとガードだけそろえてテストで固定する。規約）
 
 **済み（S3-1, #31。読んだ）。テストで固定する**: `selectByDeployKey()` の `orderByDesc('id')`（`SysDeployRepository.php:70`）、`SysDeploy::parseDeployKey()` の `count` の 2 桁（`SysDeploy.php:161`）。
 
@@ -667,7 +667,7 @@ sys の変更は新しいファイルで `ALTER TABLE`（列の追加は NULL �
 | `MasterDeployTargetService`（S3-13, #46。台帳に記載なし） | **作り直し** | 版の一覧（`start_at`・いまの版・予約済み）・環境の role・ストレージ・孤児の警告を返す |
 | `MasterImportController`（`target`・`deploy`・`clear-cache`。#46） | **作り直し（一部）** | `deploy` を build に、`import`・`rollback`・版の一覧を足す。`clear-cache` は schedule キーだけに縮める。`execute`・`export` は削除 |
 | `SysDeployRepository`・`SysDeploy`（S3-1, #31） | **作り直し** | 3.3・8.3。旧キー `sys:sys_deploy:latest_downloadable`（`SysDeployRepository.php:44`）を廃止し、新キー `sys:sys_deploy:schedule` に（切り替えの初回に旧キーを消す） |
-| `DeployRepositoryAdapter`（`api/app/Repositories/Sys/`）と `VersionService`（`packages/nexus-version`。台帳に記載なし） | **作り直し（小）** | `/auth/version` は `VersionService` が `DeployRepositoryInterface::selectLatestDownloadable()` で引き、実装が `DeployRepositoryAdapter`（`CheckMasterHash` とは**別の呼び出し元**）。`packages/` は `App\` を参照できない規約なので、**`CurrentMasterVersion`（App 側）を `DeployRepositoryAdapter` が仲介する**設計にする（`VersionService`・インターフェースは変えない）。`start_at` 基準の最新・schedule キャッシュ（3.3・8.3）をここで使う |
+| `DeployRepositoryAdapter`（`api/app/Repositories/System/`）と `VersionService`（`packages/nexus-version`。台帳に記載なし） | **作り直し（小）** | `/auth/version` は `VersionService` が `DeployRepositoryInterface::selectLatestDownloadable()` で引き、実装が `DeployRepositoryAdapter`（`CheckMasterHash` とは**別の呼び出し元**）。`packages/` は `App\` を参照できない規約なので、**`CurrentMasterVersion`（App 側）を `DeployRepositoryAdapter` が仲介する**設計にする（`VersionService`・インターフェースは変えない）。`start_at` 基準の最新・schedule キャッシュ（3.3・8.3）をここで使う |
 | `CheckMasterHash`（api のミドルウェア。台帳に記載なし） | **作り直し（小）** | 今は `$next` の**後**に `selectLatestDownloadable()` を呼んで最新の hash と比べる（読んだ）。8.1 の **`CurrentMasterVersion`（リクエスト冒頭で固定した版）を使う**ように直す。呼び直すと、リクエストの途中で `start_at` を過ぎたときに、応答の版と比較対象の版がずれる |
 | `_BaseMstRepository`（キャッシュキー） | **作り直し** | 8.4。`mst:{DB名}:{表}:all` に変える。`MasterCacheKeyContractTest` と `clearCache()`（キーを組み直す）も追従 |
 | `RecordingDeploySeeder`（S3-4, #33） | **作り直し**（実装は別 PR） | 作り方は決定（R19。人。2026-11-24）: 録画用の版は build で作り、シーダーは「版の DB が実在しなければ中止」を正式な挙動にする（11.2） |

@@ -2,16 +2,16 @@
 
 namespace Tests;
 
-use App\Models\Mst\MstPlayerLevel;
-use App\Models\Sys\SysPlayer;
+use App\Models\Master\MstPlayerLevel;
+use App\Models\System\SysPlayer;
 use App\Persistence\ApiSession;
-use App\Repositories\Mst\_BaseMstRepository;
+use App\Repositories\Master\_BaseMstRepository;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Mockery\MockInterface;
 use Nexus\Core\Models\_BaseModel;
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 use Nexus\Core\Pitr\Logger\ShardMapper;
 use Nexus\Core\UnitOfWork\Contracts\QueryManagerInterface;
 use Nexus\Core\Utilities\ClockUtility;
@@ -57,7 +57,7 @@ abstract class TestCase extends BaseTestCase
         // Clockをリセット（各テストで独立した時刻を使用）
         ClockUtility::reset();
 
-        // Sys Repository のキャッシュ（メンテナンス情報など）は CACHE_STORE に関わらず redis に入る。
+        // System Repository のキャッシュ（メンテナンス情報など）は CACHE_STORE に関わらず redis に入る。
         // 前のテストが載せた値を読まないよう、テスト専用のDB番号（phpunit.xml の REDIS_CACHE_DB）を空にする
         Cache::store('redis')->flush();
 
@@ -260,7 +260,7 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * Mstリポジトリのキャッシュをクリアする
+     * Masterリポジトリのキャッシュをクリアする
      * テストでマスターデータを作成した後に呼び出すことで、
      * リポジトリが新しいデータを読み込むようにする
      */

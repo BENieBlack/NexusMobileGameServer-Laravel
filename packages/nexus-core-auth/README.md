@@ -89,7 +89,7 @@ class PlayerRepositoryAdapter implements PlayerRepositoryInterface
 ```php
 // AppServiceProvider
 use Nexus\Core\Repositories\PlayerRepositoryInterface;
-use App\Repositories\Sys\PlayerRepositoryAdapter;
+use App\Repositories\System\PlayerRepositoryAdapter;
 
 $this->app->bind(PlayerRepositoryInterface::class, PlayerRepositoryAdapter::class);
 $this->app->bind(PlayerDeviceRepositoryInterface::class, SysPlayerDeviceRepository::class);

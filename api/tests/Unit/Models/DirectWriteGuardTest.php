@@ -2,7 +2,7 @@
 
 namespace Tests\Unit\Models;
 
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysPlayer;
 use Nexus\Core\Exceptions\DirectWriteNotAllowedException;
 use Nexus\Core\Models\_BaseModel;
 use PHPUnit\Framework\Attributes\Test;
@@ -12,7 +12,7 @@ use Tests\TestCase;
 /**
  * Eloquentの即時書き込みガードの検証
  *
- * Sys/Trx/LogのデータはUnitOfWork経由で永続化する規約であり、
+ * System/Trx/LogのデータはUnitOfWork経由で永続化する規約であり、
  * $model->save() による即時書き込みは実行時に拒否される。
  */
 class DirectWriteGuardTest extends TestCase

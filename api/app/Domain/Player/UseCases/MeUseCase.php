@@ -5,8 +5,8 @@ namespace App\Domain\Player\UseCases;
 use App\Domain\_BaseUseCase;
 use App\Domain\Player\Responses\MeResponse;
 use App\Exceptions\SystemDataException;
-use App\Models\Sys\SysPlayer;
-use App\Repositories\Sys\SysPlayerRepository;
+use App\Models\System\SysPlayer;
+use App\Repositories\System\SysPlayerRepository;
 
 /**
  * MeUseCase

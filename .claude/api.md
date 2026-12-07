@@ -90,7 +90,7 @@
 ### クライアントから見た流れ
 
 1. 起動時に `GET /api/auth/version`（認証不要・メンテ中も通る）か、ログイン後に `POST /api/auth/version` を呼ぶ。手元の `sys_deploy.id` を `deploy_version`（ボディ）か `Deploy-Version` ヘッダーで送る
-2. サーバーは `is_active = true` かつ `start_at` を過ぎた `sys_deploy` のうち、`start_at` が最も新しいもの（同じなら `deploy_key`・`id` の大きい方）を最新（いまの版）とする。本番（`APP_ENV=production`）は予約帯のキーを除く（`App\Repositories\Sys\SysDeployRepository::selectLatestDownloadableAt()`。切り替え予定の一覧をキャッシュし、リクエスト時刻で毎回選ぶ）
+2. サーバーは `is_active = true` かつ `start_at` を過ぎた `sys_deploy` のうち、`start_at` が最も新しいもの（同じなら `deploy_key`・`id` の大きい方）を最新（いまの版）とする。本番（`APP_ENV=production`）は予約帯のキーを除く（`App\Repositories\System\SysDeployRepository::selectLatestDownloadableAt()`。切り替え予定の一覧をキャッシュし、リクエスト時刻で毎回選ぶ）
 3. 送られた ID が最新と同じなら `needs_update: false`。違えば最新のデプロイ情報を返す
 4. クライアントは `master.tables` の各ファイルのうちハッシュが変わったものを取り直す
 5. 通常のAPIには `X-Master-Hash` に `master.hash` を付けて送る。古ければ `X-Master-Update-Required: true` が返るので、再度 `/auth/version` を呼ぶ

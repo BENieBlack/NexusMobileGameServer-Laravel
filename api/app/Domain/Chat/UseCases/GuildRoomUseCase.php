@@ -7,7 +7,7 @@ use App\Domain\Chat\Responses\GuildRoomResponse;
 use App\Domain\Chat\Support\ChatExceptionTranslator;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Repositories\Sys\SysGuildMemberRepository;
+use App\Repositories\System\SysGuildMemberRepository;
 use NexusChat\Services\ChatService;
 
 /**

@@ -2,7 +2,7 @@
 
 namespace App\Models\Shard;
 
-use App\Models\Mst\MstMailbox;
+use App\Models\Master\MstMailbox;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Nexus\Core\Utilities\ClockUtility;
 

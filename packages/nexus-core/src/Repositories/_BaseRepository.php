@@ -12,7 +12,7 @@ use Nexus\Core\Support\CustomCollection;
  * 全てのRepositoryの基底クラス
  * モデルのメモリキャッシュとQueryManager登録の共通処理を提供
  *
- * キャッシュのキーはサブクラスごとに体系が違う（Mstはid、Trxはユニークキーの
+ * キャッシュのキーはサブクラスごとに体系が違う（Masterはid、Trxはユニークキーの
  * 連結文字列、Logは連番）ため、キーの型もテンプレートで受け取る。
  *
  * @template TKey of array-key
@@ -143,7 +143,7 @@ abstract class _BaseRepository implements _BaseRepositoryInterface
      *
      * トランザクションの外で呼ぶとロックが即座に外れて何も守れないため、
      * 外で呼ばれたら例外にして気づけるようにする。
-     * Builder の作り（接続・テーブルの扱い）は Sys / Trx で違うので各基底に残し、
+     * Builder の作り（接続・テーブルの扱い）は System / Trx で違うので各基底に残し、
      * 検査と例外メッセージだけをここに寄せる。
      *
      * @throws \LogicException トランザクション内でない場合

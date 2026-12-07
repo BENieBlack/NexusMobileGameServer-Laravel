@@ -315,7 +315,7 @@ VIPポイントの計算と付与を担当。
 ```php
 namespace NexusVip\Services;
 
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysPlayer;
 
 class VipPointService
 {

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\InAppPurchase;
 
-use App\Models\Mst\MstBillingPlatformProduct;
+use App\Models\Master\MstBillingPlatformProduct;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;

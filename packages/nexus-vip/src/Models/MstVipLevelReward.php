@@ -2,7 +2,7 @@
 
 namespace NexusVip\Models;
 
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 
 /**
  * VIPレベルアップ報酬マスターモデル

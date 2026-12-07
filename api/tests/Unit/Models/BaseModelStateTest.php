@@ -3,7 +3,7 @@
 namespace Tests\Unit\Models;
 
 use App\Models\Shard\TrxUnit;
-use App\Models\Sys\SysMaintenance;
+use App\Models\System\SysMaintenance;
 use Carbon\CarbonImmutable;
 use Nexus\Core\Exceptions\DirectWriteNotAllowedException;
 use Nexus\Core\Models\_BaseModel;

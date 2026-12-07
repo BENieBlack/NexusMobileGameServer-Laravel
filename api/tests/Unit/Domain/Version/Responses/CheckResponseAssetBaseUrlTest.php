@@ -3,9 +3,9 @@
 namespace Tests\Unit\Domain\Version\Responses;
 
 use App\Domain\Version\Responses\CheckResponse;
-use App\Models\Sys\SysDeploy;
-use App\Models\Sys\SysDeployAsset;
-use App\Models\Sys\SysDeployMaster;
+use App\Models\System\SysDeploy;
+use App\Models\System\SysDeployAsset;
+use App\Models\System\SysDeployMaster;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 

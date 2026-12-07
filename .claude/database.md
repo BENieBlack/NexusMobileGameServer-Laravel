@@ -24,13 +24,13 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 ### sys と trx の使い分け
 
 - **trx**: プレイヤー本人だけが読み書きするデータ（所持品・通貨・進行状況）。プレイヤー単位でシャードに分かれる。
-- **sys**: 他プレイヤーからも参照される・シャードを跨いで検索するデータ（`sys_player` の名前・レベル等、ギルド・フレンド・チャット）と、シャード管理・デプロイ管理・メンテナンス。全プレイヤーが1テーブルに入るので全件取得は禁止（`api/tests/Architecture/NoFullTableSelectOnSysTest.php`）。
+- **sys**: 他プレイヤーからも参照される・シャードを跨いで検索するデータ（`sys_player` の名前・レベル等、ギルド・フレンド・チャット）と、シャード管理・デプロイ管理・メンテナンス。全プレイヤーが1テーブルに入るので全件取得は禁止（`api/tests/Architecture/NoFullTableSelectOnSystemTest.php`）。
 - プレイヤーIDは `sys_player.id` で一元採番する。trx 側はそれを `sys_player_id` として持つ（`trx_player` は `sys_player_id` が主キー）。
 
 ### 書き込みとモデル基底クラス
 
-- Shard の中は、Trx 系（更新する状態。接頭辞 `Trx`、基底 `_BaseTrx`）と Log 系（追記のみの記録。接頭辞 `Log`、基底 `_BaseLog`）を、クラス名の接頭辞と基底で区別する。ディレクトリは DB 単位（Sys / Mst / Shard）で分け、trx と log は同じシャード DB なので同居させる。
-- 基底モデルは `packages/nexus-core/src/Models/{Sys,Mst,Shard}/_Base*.php`、API側の拡張は `api/app/Models/{Sys,Mst,Shard}/_Base*.php`。
+- Shard の中は、Trx 系（更新する状態。接頭辞 `Trx`、基底 `_BaseTrx`）と Log 系（追記のみの記録。接頭辞 `Log`、基底 `_BaseLog`）を、クラス名の接頭辞と基底で区別する。ディレクトリは DB 単位（System / Master / Shard）で分け、trx と log は同じシャード DB なので同居させる。
+- 基底モデルは `packages/nexus-core/src/Models/{System,Master,Shard}/_Base*.php`、API側の拡張は `api/app/Models/{System,Master,Shard}/_Base*.php`。
 - `_BaseSys` は `system`、`_BaseMst` は `master` に固定。`_BaseTrx` / `_BaseLog` は `$connection = null` で、ログイン中プレイヤーのシャードを自動で解決する（未ログイン時は `shard1`）。
 - 書き込みは Repository 経由で `executeWithTransaction()` の中で行う（Model の直接 save は例外。詳細は architecture.md）。`master` は読み取り専用で、シーダーだけ `_BaseMst::allowWrites()` で書く。
 

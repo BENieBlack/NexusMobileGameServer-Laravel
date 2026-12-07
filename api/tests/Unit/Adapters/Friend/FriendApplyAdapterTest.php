@@ -3,7 +3,7 @@
 namespace Tests\Unit\Adapters\Friend;
 
 use App\Adapters\Friend\FriendApplyAdapter;
-use App\Models\Sys\SysFriendApply;
+use App\Models\System\SysFriendApply;
 use Nexus\Core\Models\_BaseModel;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\RefreshMultipleDatabases;

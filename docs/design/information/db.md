@@ -77,11 +77,11 @@
 
 | 種類 | クラス | 備考 |
 | --- | --- | --- |
-| Model | `App\Models\Sys\SysInformation`（`_BaseSys`） | `sys_agreement` の `SysAgreement` と同じ作り: 読み取り専用（setter なし）。`$selectKeys = ['id']`。`toResponseArray()` で一覧の 1 件を返す（api.md） |
-| Repository | `App\Repositories\Sys\SysInformationRepository`（`_BaseSysRepository`） | `selectPublishedByCategory(string $now, InformationCategory $category, int $limit)` を持つ。`selectWithoutCache()` で読む（6 節） |
+| Model | `App\Models\System\SysInformation`（`_BaseSys`） | `sys_agreement` の `SysAgreement` と同じ作り: 読み取り専用（setter なし）。`$selectKeys = ['id']`。`toResponseArray()` で一覧の 1 件を返す（api.md） |
+| Repository | `App\Repositories\System\SysInformationRepository`（`_BaseSysRepository`） | `selectPublishedByCategory(string $now, InformationCategory $category, int $limit)` を持つ。`selectWithoutCache()` で読む（6 節） |
 | 定数 | `App\Domain\Information\Constants\InformationCategory`（string の enum）・`InformationConst` | `Mailbox\Constants\Category`・`LoginBonus\Constants\LoginBonusConst` と同じ置き方（読んだ） |
 
-`NoFullTableSelectOnSysTest`（`api/tests/Architecture/`）は、sys の Repository に `Model::all()` と、条件なしの `newQuery()->get()` を書くことを禁じる（読んだ）。`selectPublishedByCategory` は条件（category・公開中）と `limit` を必ず付けるので該当しない。**sys テーブルの全件取得を避ける規約**に合っていることが、この設計の前提（5 節で「全件を読んで PHP で絞る」案を採らない理由）。
+`NoFullTableSelectOnSystemTest`（`api/tests/Architecture/`）は、sys の Repository に `Model::all()` と、条件なしの `newQuery()->get()` を書くことを禁じる（読んだ）。`selectPublishedByCategory` は条件（category・公開中）と `limit` を必ず付けるので該当しない。**sys テーブルの全件取得を避ける規約**に合っていることが、この設計の前提（5 節で「全件を読んで PHP で絞る」案を採らない理由）。
 
 ## 3. ER 図
 
@@ -116,7 +116,7 @@ erDiagram
 
 `docker-compose.yml` の DB コンテナは `image: mysql:26.7`（sys は `db-system`。読んだ）。**ウィンドウ関数（`ROW_NUMBER() OVER (PARTITION BY …)`）は MySQL 8.0 以降の機能**だが、実際に使っている MySQL のバージョンは `docker-compose.yml` のタグ以上のことを確かめていない（**未確認**。S3 で `SELECT VERSION()` を確かめる）。TiDB モード（`DB_IS_TIDB=true`。`.claude/database.md` 1 節）では trx/log の主キーだけが変わり、sys は同じ（読んだ）が、本番の TiDB のバージョンは設計に書かれていない。
 
-**ウィンドウ関数は使わない**。理由: 4 カテゴリ × 10 件と件数が少なく、不要なため（Eloquent の `limit` で書けて、`NoFullTableSelectOnSysTest` にも触れない）。バージョンの未確認は理由にしない。
+**ウィンドウ関数は使わない**。理由: 4 カテゴリ × 10 件と件数が少なく、不要なため（Eloquent の `limit` で書けて、`NoFullTableSelectOnSystemTest` にも触れない）。バージョンの未確認は理由にしない。
 
 ### 5.2 方式: カテゴリごとのクエリ（採用）
 
@@ -237,10 +237,10 @@ SELECT * FROM sys_information
 | 事実 | 場所 |
 | --- | --- |
 | `sys_agreement` の列・索引・マイグレーションの置き場 | `packages/nexus-agreement/database/migrations/sys/2026_01_01_000001_create_agreement_tables.php` |
-| `SysAgreement` が `api/app/Models/Sys/` にあり読み取り専用、Repository が `selectWithoutCache()` で読む | `api/app/Models/Sys/SysAgreement.php`、`api/app/Repositories/Sys/SysAgreementRepository.php` |
-| `selectWithoutCache()` の実装（キャッシュなし）、全件取得の禁止 | `packages/nexus-core/src/Repositories/Sys/_BaseSysRepository.php` |
-| sys の全件取得の静的検査 | `api/tests/Architecture/NoFullTableSelectOnSysTest.php` |
-| `sys_maintenance` の公開判定（`start_at <= now`・`end_at` NULL または `> now`） | `api/app/Repositories/Sys/SysMaintenanceRepository.php` |
+| `SysAgreement` が `api/app/Models/System/` にあり読み取り専用、Repository が `selectWithoutCache()` で読む | `api/app/Models/System/SysAgreement.php`、`api/app/Repositories/System/SysAgreementRepository.php` |
+| `selectWithoutCache()` の実装（キャッシュなし）、全件取得の禁止 | `packages/nexus-core/src/Repositories/System/_BaseSysRepository.php` |
+| sys の全件取得の静的検査 | `api/tests/Architecture/NoFullTableSelectOnSystemTest.php` |
+| `sys_maintenance` の公開判定（`start_at <= now`・`end_at` NULL または `> now`） | `api/app/Repositories/System/SysMaintenanceRepository.php` |
 | `api/database/migrations/sys` の読み込み | `api/app/Providers/AppServiceProvider.php`（`loadMigrationsFrom`） |
 | `api/database/migrations/sys/` には Laravel 標準テーブルだけ | `api/database/migrations/sys/0001_01_01_000001_create_laravel_tables.php`（ディレクトリの一覧） |
 | DB 規約（置き場所・ENUM・BigInt・日時・コメント・値のケース） | `.claude/database.md` |

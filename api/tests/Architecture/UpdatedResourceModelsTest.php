@@ -23,7 +23,7 @@ class UpdatedResourceModelsTest extends TestCase
         'App\Models\Shard\TrxStamina',
         'App\Models\Shard\TrxUnit',
         'App\Models\Shard\TrxWallet',
-        'App\Models\Sys\SysPlayer',
+        'App\Models\System\SysPlayer',
     ];
 
     #[Test]
@@ -31,7 +31,7 @@ class UpdatedResourceModelsTest extends TestCase
     {
         $actual = [];
 
-        foreach (['Sys', 'Mst', 'Shard'] as $group) {
+        foreach (['System', 'Master', 'Shard'] as $group) {
             foreach (glob(dirname(__DIR__, 2)."/app/Models/{$group}/*.php") ?: [] as $file) {
                 $class = "App\\Models\\{$group}\\".basename($file, '.php');
 

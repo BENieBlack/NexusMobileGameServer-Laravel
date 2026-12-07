@@ -3,10 +3,10 @@
 namespace Tests\Feature\LoginBonus;
 
 use App\Exceptions\GameErrorCode;
-use App\Models\Mst\MstBillingPlatformProduct;
-use App\Models\Mst\MstVipLoginBonusContent;
+use App\Models\Master\MstBillingPlatformProduct;
+use App\Models\Master\MstVipLoginBonusContent;
 use App\Persistence\ApiSession;
-use App\Repositories\Sys\SysPlayerRepository;
+use App\Repositories\System\SysPlayerRepository;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;

@@ -6,9 +6,9 @@ use App\Domain\Auth\DataTransferObjects\SignInResult;
 use App\Domain\Auth\Traits\BuildsSysPlayerToken;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
-use App\Repositories\Sys\SysPlayerDeviceRepository;
-use App\Repositories\Sys\SysPlayerRepository;
-use App\Repositories\Sys\SysPlayerTokenRepository;
+use App\Repositories\System\SysPlayerDeviceRepository;
+use App\Repositories\System\SysPlayerRepository;
+use App\Repositories\System\SysPlayerTokenRepository;
 use NexusAuth\Services\TokenService;
 
 /**

@@ -4,7 +4,7 @@ namespace Tests\Feature\Item;
 
 use App\Domain\Stamina\Constants\StaminaConst;
 use App\Exceptions\GameErrorCode;
-use App\Models\Mst\MstPlayerLevel;
+use App\Models\Master\MstPlayerLevel;
 use App\Persistence\ApiSession;
 use Database\Seeders\MstItemSeeder;
 use Illuminate\Support\Facades\DB;

@@ -3,18 +3,18 @@
 namespace Tests\Feature\Gacha;
 
 use App\Exceptions\GameErrorCode;
-use App\Models\Mst\MstGacha;
-use App\Models\Mst\MstGachaCost;
-use App\Models\Mst\MstGachaPrize;
-use App\Models\Mst\MstGachaRarityRate;
-use App\Models\Mst\MstGachaStep;
-use App\Models\Mst\MstItem;
+use App\Models\Master\MstGacha;
+use App\Models\Master\MstGachaCost;
+use App\Models\Master\MstGachaPrize;
+use App\Models\Master\MstGachaRarityRate;
+use App\Models\Master\MstGachaStep;
+use App\Models\Master\MstItem;
 use App\Models\Shard\TrxEquipment;
 use App\Models\Shard\TrxItem;
 use App\Models\Shard\TrxUnit;
-use App\Models\Sys\SysPlayer;
-use App\Models\Sys\SysPlayerDevice;
-use App\Models\Sys\SysPlayerToken;
+use App\Models\System\SysPlayer;
+use App\Models\System\SysPlayerDevice;
+use App\Models\System\SysPlayerToken;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Nexus\Core\Utilities\ClockUtility;
@@ -50,7 +50,7 @@ class GachaDrawTest extends TestCase
         // ガチャマスターデータを作成
         $this->createGachaMasterData();
 
-        // Mstリポジトリのキャッシュをクリアして、新しく作成したデータを読み込ませる
+        // Masterリポジトリのキャッシュをクリアして、新しく作成したデータを読み込ませる
         $this->refreshMstCache();
     }
 

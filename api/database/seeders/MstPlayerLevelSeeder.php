@@ -2,10 +2,10 @@
 
 namespace Database\Seeders;
 
-use App\Models\Mst\MstPlayerLevel;
+use App\Models\Master\MstPlayerLevel;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 
 /**
  * MstPlayerLevelSeeder

@@ -327,9 +327,9 @@
 
 | 項目 | 現状 |
 | --- | --- |
-| l10n のモデル | 上の 6 つ（`api/app/Models/Mst/`）。`MstItemL10n` は無い。親側の `l10n(): HasMany` は `MstMessage`・`MstTag`・`MstMission`・`MstTrade`・`MstTradeProduct`・`MstEvent` の 6 つ |
+| l10n のモデル | 上の 6 つ（`api/app/Models/Master/`）。`MstItemL10n` は無い。親側の `l10n(): HasMany` は `MstMessage`・`MstTag`・`MstMission`・`MstTrade`・`MstTradeProduct`・`MstEvent` の 6 つ |
 | 規約の食い違い | `.claude/coding-standards.md` 99 行目と `.claude/naming-conventions.md` 58 行目は「`<親>__l10n` にモデルを作り `l10n(): HasMany` で引く」。一方 `api/docs/coding_conventions.md` 689 行目は「**`*_l10n` にはモデルクラスを作成しない**」で、`leftJoin` の例（710〜714 行）を載せている（`mst_unit_l10n` など旧名のまま）。今回の人の決定は後者の方向 |
-| mst のキャッシュ | `_BaseMstRepository::queryOrMemory()`（`packages/nexus-core/src/Repositories/Mst/`）は、**親テーブル 1 つ**の全行を `Model::all()` で読み、Redis に `mst:{table}:all` の間キーで `cacheTtl` の間置く。**l10n はキャッシュに入らない**。l10n 専用の Repository・キャッシュは無い |
+| mst のキャッシュ | `_BaseMstRepository::queryOrMemory()`（`packages/nexus-core/src/Repositories/Master/`）は、**親テーブル 1 つ**の全行を `Model::all()` で読み、Redis に `mst:{table}:all` の間キーで `cacheTtl` の間置く。**l10n はキャッシュに入らない**。l10n 専用の Repository・キャッシュは無い |
 | 実際の l10n の読み方 | サーバーが l10n を読むのは**メール一覧だけ**。`TrxMailboxRepository.php:40` の `with(['mstMailbox.message.l10n', ...])` で、一覧の取得時に `mst_message__l10n` を DB から SELECT する（キャッシュは通らない）。`MailboxItemAssemblyService` が `MstMessageL10n` を型に使い、`ApiSession::getLanguage()` の言語を選ぶ（無ければ既定 `ja`）。ミッション・交換・タグ・イベントの l10n モデルを使うコードは無い（定義と親の `l10n()` だけ） |
 | テスト・シーダー | l10n の行はすべて `DB::connection('master')->table('..__l10n')` で入れている（`WalkthroughTest`・`UnitLevelUpTest`・`EquipmentLevelUp*Test`・`EventPeriodResolverTest`）。L10n モデルを使うテストは無い |
 | `MstItemRepository` | `MstItem::class` を指定するだけ。`selectById`・`selectListByIds`・`selectWalletManaged` が `queryOrMemory()` のキャッシュを使う。`mst_item` は付与・消費のたびに読まれる |

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature\Seeders;
 
-use App\Repositories\Sys\SysDeployRepository;
+use App\Repositories\System\SysDeployRepository;
 use Database\Seeders\SysDeploySeeder;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;

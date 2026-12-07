@@ -2,7 +2,7 @@
 
 namespace App\Adapters\Event;
 
-use App\Models\Mst\MstEventContent;
+use App\Models\Master\MstEventContent;
 use NexusEvent\DataTransferObjects\EventContent;
 
 /**

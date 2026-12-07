@@ -3,9 +3,9 @@
 namespace Tests\Feature\MasterVersion;
 
 use App\Exceptions\SystemDataException;
-use App\Models\Sys\SysDeploy;
+use App\Models\System\SysDeploy;
 use App\Persistence\CurrentMasterVersion;
-use App\Repositories\Sys\SysDeployRepository;
+use App\Repositories\System\SysDeployRepository;
 use Illuminate\Support\Facades\Cache;
 use Nexus\Core\Utilities\ClockUtility;
 use PHPUnit\Framework\Attributes\Test;

@@ -2,7 +2,7 @@
 
 namespace App\Domain\Chat\Support;
 
-use App\Repositories\Sys\SysPlayerRepository;
+use App\Repositories\System\SysPlayerRepository;
 
 /**
  * ChatPlayerNameResolver

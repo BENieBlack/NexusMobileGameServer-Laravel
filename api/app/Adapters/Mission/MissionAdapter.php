@@ -2,7 +2,7 @@
 
 namespace App\Adapters\Mission;
 
-use App\Models\Mst\MstMission;
+use App\Models\Master\MstMission;
 use NexusMission\DataTransferObjects\Mission;
 
 /**

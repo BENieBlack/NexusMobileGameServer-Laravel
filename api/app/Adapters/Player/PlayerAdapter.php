@@ -2,7 +2,7 @@
 
 namespace App\Adapters\Player;
 
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysPlayer;
 use Nexus\Core\DataTransferObjects\Player;
 
 /**

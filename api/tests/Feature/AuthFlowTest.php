@@ -2,10 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Models\Sys\SysMaintenance;
-use App\Models\Sys\SysPlayer;
-use App\Models\Sys\SysPlayerDevice;
-use App\Models\Sys\SysPlayerToken;
+use App\Models\System\SysMaintenance;
+use App\Models\System\SysPlayer;
+use App\Models\System\SysPlayerDevice;
+use App\Models\System\SysPlayerToken;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\RefreshMultipleDatabases;

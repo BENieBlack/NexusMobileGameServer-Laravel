@@ -3,7 +3,7 @@
 namespace Tests\Feature\Providers;
 
 use App\Repositories\Shard\TrxWalletRepository;
-use App\Repositories\Sys\SysPlayerTokenRepository;
+use App\Repositories\System\SysPlayerTokenRepository;
 use NexusAuth\Services\TokenService;
 use NexusVip\Services\VipLevelService;
 use NexusVip\Services\VipPointService;
@@ -84,7 +84,7 @@ class ServiceLifetimeTest extends TestCase
     #[Test]
     public function マスターだけを見るサービスはsingletonでよい(): void
     {
-        // Mstのリポジトリは静的にキャッシュする作りなので持ち越して困らない
+        // Masterのリポジトリは静的にキャッシュする作りなので持ち越して困らない
         $before = $this->app->make(VipLevelService::class);
         $this->app->forgetScopedInstances();
 

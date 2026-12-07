@@ -2,7 +2,7 @@
 
 namespace App\Adapters\Friend;
 
-use App\Models\Sys\SysFriendApply;
+use App\Models\System\SysFriendApply;
 use NexusFriend\DataTransferObjects\FriendApply;
 
 /**

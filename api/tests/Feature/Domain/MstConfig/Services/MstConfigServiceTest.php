@@ -4,7 +4,7 @@ namespace Tests\Feature\Domain\MstConfig\Services;
 
 use App\Domain\MstConfig\Constants\MstConfigKey;
 use App\Domain\MstConfig\Services\MstConfigService;
-use App\Repositories\Mst\MstConfigRepository;
+use App\Repositories\Master\MstConfigRepository;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use PHPUnit\Framework\Attributes\DataProvider;

@@ -258,7 +258,7 @@ app/Domain/Gacha/
 
 ```
 app/Repositories/
-├── Mst/
+├── Master/
 │   ├── MstGachaRepository.php
 │   ├── MstGachaCostRepository.php
 │   ├── MstGachaRarityRateRepository.php

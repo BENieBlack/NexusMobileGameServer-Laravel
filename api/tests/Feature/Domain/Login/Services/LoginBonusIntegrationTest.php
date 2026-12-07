@@ -2,8 +2,8 @@
 
 namespace Tests\Feature\Domain\Login\Services;
 
-use App\Models\Mst\MstLoginBonusContent;
-use App\Models\Mst\MstVipLoginBonusContent;
+use App\Models\Master\MstLoginBonusContent;
+use App\Models\Master\MstVipLoginBonusContent;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;
 use NexusLogin\Services\LoginBonusOrchestrator;

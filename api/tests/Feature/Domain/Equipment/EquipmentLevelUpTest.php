@@ -3,7 +3,7 @@
 namespace Tests\Feature\Domain\Equipment;
 
 use App\Domain\Equipment\UseCases\LevelUpUseCase;
-use App\Models\Mst\MstEquipmentLevel;
+use App\Models\Master\MstEquipmentLevel;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
