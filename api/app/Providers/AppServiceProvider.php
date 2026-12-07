@@ -521,7 +521,6 @@ class AppServiceProvider extends ServiceProvider
         $this->loadMigrationsFrom([
             database_path('migrations/master'),
             database_path('migrations/system'),
-            database_path('migrations/admin'),
         ]);
 
         // ==========================================
