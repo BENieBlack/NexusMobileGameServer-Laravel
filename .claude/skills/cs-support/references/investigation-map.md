@@ -140,7 +140,7 @@ DB名は `nexus-{APP_ENV}-{接尾辞}`（ローカルは sys が `nexus-local-sy
 | 実装 | `packages/nexus-guild/`、`api/app/Domain/Guild/` |
 | 設計書 | `docs/guild_implementation.md` |
 
-**必ず確認する点** — ギルドは **sys DB（シャーディングされていない）**。シャードを跨ぐメンバーが同一ギルドに入るため、trx側の感覚で調べないこと。定員・申請の重複・既加入を順に見る。
+**必ず確認する点** — ギルドは **system DB（シャーディングされていない）**。シャードを跨ぐメンバーが同一ギルドに入るため、trx側の感覚で調べないこと。定員・申請の重複・既加入を順に見る。
 
 ---
 
@@ -151,7 +151,7 @@ DB名は `nexus-{APP_ENV}-{接尾辞}`（ローカルは sys が `nexus-local-sy
 | テーブル | `sys.sys_friend_apply` |
 | 実装 | `packages/nexus-friend/`、`api/app/Domain/Friend/` |
 
-ギルドと同じく sys DB。過去に全エンドポイントが500になる不具合があった（コミット `f31e690`）ため、同種の申告は再発を疑う。
+ギルドと同じく system DB。過去に全エンドポイントが500になる不具合があった（コミット `f31e690`）ため、同種の申告は再発を疑う。
 
 ---
 

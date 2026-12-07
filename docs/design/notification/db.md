@@ -177,7 +177,7 @@ erDiagram
     }
 ```
 
-- `sys_player`（sys DB）と `trx_notification`（シャード）は別の DB で、外部キーも JOIN も無い。`sys_player.my_id` は、ブロードキャストのチャンネル名（`private-notification.<my_id>`）を決めるときにだけ引く（`NotificationService::notify`）。
+- `sys_player`（system DB）と `trx_notification`（シャード）は別の DB で、外部キーも JOIN も無い。`sys_player.my_id` は、ブロードキャストのチャンネル名（`private-notification.<my_id>`）を決めるときにだけ引く（`NotificationService::notify`）。
 - ギルド全員宛の通知（`guild_member_joined` / `guild_member_left` / `guild_level_up`）は DB に保存しないので、図に無い。
 
 ## 10. マイグレーション方針

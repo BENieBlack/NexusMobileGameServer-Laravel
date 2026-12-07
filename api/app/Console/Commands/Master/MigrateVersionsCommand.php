@@ -241,8 +241,8 @@ class MigrateVersionsCommand extends Command
         }
 
         $absoluteList = array_merge(
-            glob(base_path('database/migrations/mst'), GLOB_ONLYDIR) ?: [],
-            glob(base_path('../packages/*/database/migrations/mst'), GLOB_ONLYDIR) ?: [],
+            glob(base_path('database/migrations/master'), GLOB_ONLYDIR) ?: [],
+            glob(base_path('../packages/*/database/migrations/master'), GLOB_ONLYDIR) ?: [],
         );
 
         return array_map(

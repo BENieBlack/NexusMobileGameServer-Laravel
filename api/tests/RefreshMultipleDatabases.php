@@ -233,8 +233,8 @@ trait RefreshMultipleDatabases
     protected function migrationTargets(): array
     {
         $targets = [
-            ['system', $this->migrationPaths('sys')],
-            ['master', $this->migrationPaths('mst')],
+            ['system', $this->migrationPaths('system')],
+            ['master', $this->migrationPaths('master')],
         ];
 
         $shardPaths = $this->migrationPaths('shard');
@@ -327,7 +327,7 @@ trait RefreshMultipleDatabases
         if (! $upToDate) {
             $this->artisan('migrate:fresh', [
                 '--database' => 'master_alt',
-                '--path' => $this->migrationPaths('mst'),
+                '--path' => $this->migrationPaths('master'),
                 '--force' => true,
             ]);
             $this->app[Kernel::class]->setArtisan(null);
@@ -344,7 +344,7 @@ trait RefreshMultipleDatabases
     {
         $entries = [];
 
-        foreach (['sys', 'mst', 'shard'] as $group) {
+        foreach (['system', 'master', 'shard'] as $group) {
             foreach ($this->migrationPaths($group) as $path) {
                 foreach (glob(base_path($path).'/*.php') ?: [] as $file) {
                     $entries[] = $file.':'.filemtime($file).':'.filesize($file);

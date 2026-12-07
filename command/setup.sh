@@ -248,17 +248,17 @@ function migrate_group() {
   "
 }
 
-echo "Running API migrations (sys)..."
-migrate_group system sys
-echo "Running API migrations (mst)..."
-migrate_group master mst
+echo "Running API migrations (system)..."
+migrate_group system system
+echo "Running API migrations (master)..."
+migrate_group master master
 
 echo "Running shard (trx and log tables) migrations for all shards..."
 "${COMPOSE[@]}" exec -T api-php php artisan shard:migrate --force
 
 echo "Running Tool migrations..."
-"${COMPOSE[@]}" exec -T tool-php php artisan migrate --path=database/migrations/adm --database=admin --force
-"${COMPOSE[@]}" exec -T tool-php php artisan migrate --path=database/migrations/tol --database=tool --force
+"${COMPOSE[@]}" exec -T tool-php php artisan migrate --path=database/migrations/admin --database=admin --force
+"${COMPOSE[@]}" exec -T tool-php php artisan migrate --path=database/migrations/tool --database=tool --force
 success_message "Migrations completed."
 
 # ============================================================================

@@ -14,7 +14,7 @@ class PlayerHistoryTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--database' => 'admin', '--path' => 'database/migrations/adm', '--force' => true]);
+        Artisan::call('migrate:fresh', ['--database' => 'admin', '--path' => 'database/migrations/admin', '--force' => true]);
         $this->ensureSysPlayerTable();
         DB::connection('system')->table('sys_player')->updateOrInsert(
             ['my_id' => 'PLAYER01'],

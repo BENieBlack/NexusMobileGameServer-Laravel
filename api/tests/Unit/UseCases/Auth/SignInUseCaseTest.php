@@ -40,7 +40,7 @@ class SignInUseCaseTest extends TestCase
     protected function connectionsToMigrate(): array
     {
         return [
-            'system' => 'database/migrations/sys',
+            'system' => 'database/migrations/system',
         ];
     }
 

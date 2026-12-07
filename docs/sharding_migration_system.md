@@ -319,8 +319,8 @@ api/
     │   │   ├── README.md              # マイグレーション作成ガイド
     │   │   ├── 2026_01_01_000001_create_game_tables.php
     │   │   └── ...
-    │   ├── sys/                       # システムDB用マイグレーション
-    │   ├── mst/                       # マスターDB用マイグレーション
+    │   ├── system/                    # システムDB用マイグレーション
+    │   ├── master/                    # マスターDB用マイグレーション
     │   └── log/                       # ログDB用マイグレーション
     └── seeders/
         └── TrxPlayerSeeder.php        # 動的シャード対応シーダー
@@ -332,8 +332,8 @@ api/
 
 1. **適切なディレクトリに配置**
    - シャードDB（trx と log のテーブル）用: `database/migrations/shard/`
-   - システムDB用: `database/migrations/sys/`
-   - マスターDB用: `database/migrations/mst/`
+   - システムDB用: `database/migrations/system/`
+   - マスターDB用: `database/migrations/master/`
 
 2. **通常のLaravel形式で記述**
    - `Schema::create()` を直接使用

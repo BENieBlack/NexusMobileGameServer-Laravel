@@ -24,16 +24,16 @@
 | `shard1` / `shard2` / `shard3` | db-shard1〜3 | プレイヤーのログ参照、ダッシュボードの集計 |
 
 - 既定接続は `TOOL_DB_CONNECTION`（既定 `admin`）。共有の `.env` にある `DB_CONNECTION=sqlite` は読まない
-- Eloquent モデルは `app/Models/Adm/` の4つ（AdmAccount, AdmRole, AdmPage, AdmPermission）だけ。tol と他DBは `DB::connection()` で扱う
+- Eloquent モデルは `app/Models/Adm/` の4つ（AdmAccount, AdmRole, AdmPage, AdmPermission）だけ。tool と他DBは `DB::connection()` で扱う
 
 ## マイグレーション
 
-- `tool/database/migrations/adm/` と `tol/`。`Schema::connection('admin')` / `Schema::connection('tool')` で接続を固定する
+- `tool/database/migrations/admin/` と `tool/`。`Schema::connection('admin')` / `Schema::connection('tool')` で接続を固定する
 - `make migrate` には含まれない。次で流す
 
 ```bash
-docker compose exec -T tool-php php artisan migrate --path=database/migrations/adm --database=admin --force
-docker compose exec -T tool-php php artisan migrate --path=database/migrations/tol --database=tool --force
+docker compose exec -T tool-php php artisan migrate --path=database/migrations/admin --database=admin --force
+docker compose exec -T tool-php php artisan migrate --path=database/migrations/tool --database=tool --force
 ```
 
 | DB | テーブル |
@@ -47,22 +47,22 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 
 ### マスターデータの build・import・切り替え（`/master-import`）
 
-版ごとの mst DB 設計（ADR 0007）。設計の正本は `docs/design/master-distribution/`（`api.md` が HTTP・CLI・エラー表、`db.md` が DB・成果物・登録）。`MasterImportController` は薄い層で、操作は次のクラスが行う（`app/Services/`）。
+版ごとの master DB 設計（ADR 0007）。設計の正本は `docs/design/master-distribution/`（`api.md` が HTTP・CLI・エラー表、`db.md` が DB・成果物・登録）。`MasterImportController` は薄い層で、操作は次のクラスが行う（`app/Services/`）。
 
 | 操作 | クラス | 環境（`MASTER_DEPLOY_ROLE`） |
 | --- | --- | --- |
-| build（シート → 成果物と版の DB → sys に登録） | `MasterBuildRunner` | build（develop・LD・QA） |
-| import（上流の成果物 → 版の DB → sys に登録） | `MasterImportRunner` | import（review・production・staging） |
+| build（シート → 成果物と版の DB → system に登録） | `MasterBuildRunner` | build（develop・LD・QA） |
+| import（上流の成果物 → 版の DB → system に登録） | `MasterImportRunner` | import（review・production・staging） |
 | finalize（追従検出 → `final.json`） | `MasterFinalizeRunner` | build |
 | rollback・cancel-schedule・cleanup・deactivate / activate・resolve-unknown | `MasterRollbackService`・`MasterCancelScheduleService`・`MasterCleanupService`・`MasterActivationService`・`MasterResolveUnknownService`（共通部分は `MasterDeployOperation`） | どちらも可 |
 | target・artifact-list（読み取りだけ） | `MasterDeployTargetService` | どちらも可 |
 
-- 順序と排他: 環境設定の検査（role・T・本番ガード）→ `GET_LOCK`（待たない。取れなければ `deploy_locked`）→ 実行記録 `tol_master_deploy_run` → 本処理。登録は sys の 1 トランザクション。失敗したときはその run が新規に作った DB だけ `DROP` する。`dry_run` は実行記録を書かない（import の dry_run だけロックを取る）
+- 順序と排他: 環境設定の検査（role・T・本番ガード）→ `GET_LOCK`（待たない。取れなければ `deploy_locked`）→ 実行記録 `tol_master_deploy_run` → 本処理。登録は system の 1 トランザクション。失敗したときはその run が新規に作った DB だけ `DROP` する。`dry_run` は実行記録を書かない（import の dry_run だけロックを取る）
 - T（畳みの上限）はリクエストにも CLI にも渡さない。`MASTER_DEPLOY_FIXED_KEY`（予約キー）か `MASTER_DEPLOY_KEY`（本物の形）のどちらか 1 つで決める
 - 切り替えは `sys_deploy.start_at`（UTC）。ゲーム API は `start_at` 基準で版の DB に切り替わる。`is_active` を落とすのは `deactivate`（緊急停止）だけ
 - 成果物は `master_artifact` disk（ローカルは `tool/public/masterdata/{deploy_key}_{hash16}/`、git に入れない）。import の上流は `master_artifact_upstream` disk（`MASTER_ARTIFACT_UPSTREAM_ROOT`）。本番は `MASTER_ARTIFACT_DRIVER=s3`（上流は `MASTER_ARTIFACT_UPSTREAM_DRIVER=s3`）と専用の `MASTER_ARTIFACT_S3_*`（`MASTER_ARTIFACT_UPSTREAM_S3_*`）で S3 に切り替える（`.env.example` 参照。書き込みには長期の `Cache-Control` が付く。s3 のキーは `masterdata/{deploy_key}_{hash16}/{file}`（両ディスクに `root = masterdata`）。CDN のドメインは api の `MASTER_PUBLIC_BASE_URL`（version 応答の `master.base_url`）で返し、`public_url` は相対パスのまま。IAM は決定: IAM ロール・環境ごとの最小権限・ACL 無効のバケット。`master_artifact` の s3 は ACL を送らない独自の driver `s3_without_acl`〔`App\Support\S3WithoutAclDisk`〕。api.md 15.2）
 - 時間のかかる HTTP（build・import など）は nginx の既定 60 秒を超えると 504 になるが、処理は `ignore_user_abort` で最後まで続く。結果は `target` の `last_run`（と実行記録）で見る
-- キャッシュ: 操作の後に `sys:sys_deploy:schedule` だけを `forget` する（`MasterCacheInvalidator`）。mst のキャッシュは版つきキーなので破棄しない。失敗しても操作は成功のまま警告 `schedule_cache_not_invalidated`（`clear-cache` で再試行）
+- キャッシュ: 操作の後に `sys:sys_deploy:schedule` だけを `forget` する（`MasterCacheInvalidator`）。master のキャッシュは版つきキーなので破棄しない。失敗しても操作は成功のまま警告 `schedule_cache_not_invalidated`（`clear-cache` で再試行）
 - `MasterCacheInvalidator` と各 Runner はコンテナに明示的に登録してある（`AppServiceProvider`）。自動解決に任せると、キャッシュストアが既定のものになる
 
 #### HTTP
@@ -90,7 +90,7 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 
 #### テスト
 
-mst を使うテストは実 MySQL（db-master）に、テストごとの使い捨て `APP_NAME`（`nxt` + 乱数）の基底 DB・版の DB を作り、終了時に接頭辞で全部消す（`tests/Feature/MasterVersionedTestCase.php`）。sys・tool は SQLite のメモリ、ロックと schedule キャッシュはモック。
+master を使うテストは実 MySQL（db-master）に、テストごとの使い捨て `APP_NAME`（`nxt` + 乱数）の基底 DB・版の DB を作り、終了時に接頭辞で全部消す（`tests/Feature/MasterVersionedTestCase.php`）。system・tool は SQLite のメモリ、ロックと schedule キャッシュはモック。
 
 ### ダッシュボード（`/dashboard`）
 

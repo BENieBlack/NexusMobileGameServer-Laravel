@@ -189,7 +189,7 @@ Orchestrates the complete draw flow:
 
 ```bash
 cd api
-php artisan migrate --path=database/migrations/mst/2026_04_02_000001_create_gacha_tables.php
+php artisan migrate --path=database/migrations/master/2026_04_02_000001_create_gacha_tables.php
 php artisan migrate --path=database/migrations/shard/2026_04_02_000001_create_gacha_tables.php
 ```
 
@@ -265,7 +265,7 @@ curl -X POST http://localhost/api/gacha/draw \
 - `api/app/Http/Responses/Gacha/DrawResponse.php`
 
 ### Migrations (2 files)
-- `api/database/migrations/mst/2026_04_02_000001_create_gacha_tables.php`
+- `api/database/migrations/master/2026_04_02_000001_create_gacha_tables.php`
 - `api/database/migrations/shard/2026_04_02_000001_create_gacha_tables.php`
 
 ### Seeders (1 file)

@@ -21,10 +21,10 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 - 既定接続（`DB_CONNECTION`）は sqlite のまま。どのDBへのクエリも接続名を明示する。
 - TiDB モード（`DB_IS_TIDB=true`）ではシャード割り当てをせず常に `shard1` を使い、trx/log の単一主キー `id` を UUID に変換する（`packages/nexus-tidb`）。主キーの型と書き込みの偏りは11節。
 
-### sys と trx の使い分け
+### system と trx の使い分け
 
 - **trx**: プレイヤー本人だけが読み書きするデータ（所持品・通貨・進行状況）。プレイヤー単位でシャードに分かれる。
-- **sys**: 他プレイヤーからも参照される・シャードを跨いで検索するデータ（`sys_player` の名前・レベル等、ギルド・フレンド・チャット）と、シャード管理・デプロイ管理・メンテナンス。全プレイヤーが1テーブルに入るので全件取得は禁止（`api/tests/Architecture/NoFullTableSelectOnSysTest.php`）。
+- **system**: 他プレイヤーからも参照される・シャードを跨いで検索するデータ（`sys_player` の名前・レベル等、ギルド・フレンド・チャット）と、シャード管理・デプロイ管理・メンテナンス。全プレイヤーが1テーブルに入るので全件取得は禁止（`api/tests/Architecture/NoFullTableSelectOnSysTest.php`）。
 - プレイヤーIDは `sys_player.id` で一元採番する。trx 側はそれを `sys_player_id` として持つ（`trx_player` は `sys_player_id` が主キー）。
 
 ### 書き込みとモデル基底クラス
@@ -36,7 +36,7 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 
 ## 2. シャーディングの仕組み
 
-テーブル定義: `packages/nexus-core/database/migrations/sys/2026_01_01_000001_create_core_tables.php`
+テーブル定義: `packages/nexus-core/database/migrations/system/2026_01_01_000001_create_core_tables.php`
 
 1. `sys_sharding`（name = `trx_sharding`, strategy）→ `sys_sharding_node`（`node_no` が接続名 `shard{node_no}` の番号）→ `sys_sharding_node_player`（`sys_player_id` が主キー、どのノードか）。
 2. 割り当てはプレイヤー作成時に `api/app/Domain/Sharding/Services/ShardAssignmentService.php::assign()` で一度だけ行う。対象は status=active かつ is_writable で、接続設定がある（`config('database.pitr.active_shard_connections')`）ノードだけ。strategy=hash なら `sys_player_id % ノード数`、それ以外は人数の少ないノード。
@@ -49,30 +49,30 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 
 | グループ | 置き場所 | 流し先 |
 |---|---|---|
-| sys | `packages/*/database/migrations/sys/`、`api/database/migrations/sys/` | `system` |
-| mst | `packages/*/database/migrations/mst/`、`api/database/migrations/mst/` | `master` |
+| system | `packages/*/database/migrations/system/`、`api/database/migrations/system/` | `system` |
+| master | `packages/*/database/migrations/master/`、`api/database/migrations/master/` | `master` |
 | shard（trx と log） | `packages/*/database/migrations/shard/`、`api/database/migrations/shard/` | `shard1`..`shardN` 全部 |
-| adm | `tool/database/migrations/adm/` | `admin` |
-| tol | `tool/database/migrations/tol/` | `tool` |
+| admin | `tool/database/migrations/admin/` | `admin` |
+| tool | `tool/database/migrations/tool/` | `tool` |
 
 - trx と log は同じシャードDBに同居するので、マイグレーションも `shard/` 1 つにまとめる。trx と log の区別は、テーブル接頭辞（`trx_` / `log_`）・モデル・Repository で残る。
 - テーブルは機能を持つパッケージのマイグレーションに書く。`api/database/migrations/` には Laravel 標準テーブルと、パッケージに属さない `log_action_*` だけがある。
-  - **例外: お知らせ（`sys_information`）は `api/database/migrations/sys/` に置く**（人の決定 2026-12-05。お知らせは他の機能・他のタイトルから使わない小さい機能で、パッケージ化の作業〔composer・`PackageLayerTest`・`composer.lock`〕に見合わないため。`docs/design/information/db.md` 9 節）。他のタイトルへ持ち出す・platform の部品にするときはパッケージへ移す。他の機能にこの例外を広げない（新しいテーブルは、まずパッケージに置けるかを考える）。
+  - **例外: お知らせ（`sys_information`）は `api/database/migrations/system/` に置く**（人の決定 2026-12-05。お知らせは他の機能・他のタイトルから使わない小さい機能で、パッケージ化の作業〔composer・`PackageLayerTest`・`composer.lock`〕に見合わないため。`docs/design/information/db.md` 9 節）。他のタイトルへ持ち出す・platform の部品にするときはパッケージへ移す。他の機能にこの例外を広げない（新しいテーブルは、まずパッケージに置けるかを考える）。
 - ファイル名は `2026_01_01_000001_create_{機能}_tables.php`、log は `create_{機能}_log_tables.php`。trx と log は同じDBの同じ `migrations` テーブルに記録されるので、`shard/` の中で同名ファイルがあってはいけない（`api/tests/Architecture/MigrationNameUniquenessTest.php`）。
 - shard のパスは `packages/nexus-core/src/Pitr/Support/ShardMigrationPaths.php` が `packages/` を走査して集める。パッケージを足しても一覧を直す必要はない。`nexus-tidb` の変換マイグレーションは必ず最後に流れる。
 
 ### 書き方
 
-- API側（sys/mst/shard）は `Schema::create('テーブル名', ...)` と書き、**接続名を書かない**。流すときに `--database` で接続を指定するため（shard は同じファイルを全シャードに流す）。
-- Tool側（adm/tol）は `Schema::connection('admin')` / `Schema::connection('tool')` を書く。
-- 1ファイルに1パッケージ・1グループ分のテーブルをまとめる。見本: `packages/nexus-core/database/migrations/{mst,shard}/`（リソース）、`packages/nexus-core/database/migrations/sys/`。
+- API側（system/master/shard）は `Schema::create('テーブル名', ...)` と書き、**接続名を書かない**。流すときに `--database` で接続を指定するため（shard は同じファイルを全シャードに流す）。
+- Tool側（admin/tool）は `Schema::connection('admin')` / `Schema::connection('tool')` を書く。
+- 1ファイルに1パッケージ・1グループ分のテーブルをまとめる。見本: `packages/nexus-core/database/migrations/{master,shard}/`（リソース）、`packages/nexus-core/database/migrations/system/`。
 
 ### 既存ファイルを書き換えてよい期間
 
 今は**共有の検証環境を作るまで**の期間で、既存のマイグレーションファイルを直接書き換えてよい（列の追加・型の変更・テーブルの追加も既存の `create_{機能}_tables.php` に書く）。
 
 - 書き換えた変更は通常の `make migrate` では反映されない。手元では `make migrate-fresh` → `make seed` で作り直す。テストDBは指紋の変化で自動的に作り直される
-- 版ごとの mst DB（7 節）は `make migrate-fresh` で作り直されない（基底 DB だけが対象）。mst のマイグレーションを書き換えたら、基底 DB を作り直したうえで、tool の `master:build` などで版の DB を作り直す。凍結後に既存の版の DB へスキーマ変更を流すのは `mst:migrate-versions`（リリース手順で `make migrate` の後に実行。`--dry-run` で対象の一覧だけ）
+- 版ごとの master DB（7 節）は `make migrate-fresh` で作り直されない（基底 DB だけが対象）。mst のマイグレーションを書き換えたら、基底 DB を作り直したうえで、tool の `master:build` などで版の DB を作り直す。凍結後に既存の版の DB へスキーマ変更を流すのは `mst:migrate-versions`（リリース手順で `make migrate` の後に実行。`--dry-run` で対象の一覧だけ）
 - **共有の検証環境（ステージングなど、作り直せないデータを持つ環境）を作る時点で凍結する**。凍結後は既存のファイルを書き換えず、変更は新しいファイル（`2026_MM_DD_HHMMSS_add_xxx_to_yyy.php` など）で足す。消せないデータがある環境では `migrate-fresh` が使えないため
 - 凍結したら、この節と CLAUDE.md を「既存のマイグレーションは書き換えない」に改め、凍結した日付をここに書く
 
@@ -80,14 +80,14 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 
 | コマンド | 内容 |
 |---|---|
-| `make migrate` | sys と mst（基底 DB だけ。版の DB は対象外）を `--database` 指定で、shard（trx と log のテーブル）を `php artisan shard:migrate`（全シャード） |
-| `make migrate-fresh` | sys/mst（基底 DB だけ）を `migrate:fresh`、shard を `shard:migrate --fresh`（trx と log のテーブルを 1 回で作り直す） |
+| `make migrate` | system と master（基底 DB だけ。版の DB は対象外）を `--database` 指定で、shard（trx と log のテーブル）を `php artisan shard:migrate`（全シャード） |
+| `make migrate-fresh` | system/master（基底 DB だけ）を `migrate:fresh`、shard を `shard:migrate --fresh`（trx と log のテーブルを 1 回で作り直す） |
 | `shard:rollback` | 全シャードでロールバック（`--step`） |
 
 - **引数なしの `php artisan migrate` は使わない**。既定接続が sqlite なので、意図しないDBに流れる。
 - 作り直しは `shard:migrate --fresh`（`make migrate-fresh` に含まれる）。trx と log のテーブルを 1 回で作る。
 - 既存のマイグレーションファイルを書き換えたときは通常の migrate では反映されない。`make migrate-fresh` → `make seed` で作り直す（上の「既存ファイルを書き換えてよい期間」）。
-- Tool の adm/tol は `make migrate` に含まれない。tool-php コンテナで `php artisan migrate --path=database/migrations/adm --database=admin` と `--path=database/migrations/tol --database=tool` を実行する（[tool.md](./tool.md)）。
+- Tool の admin/tool のマイグレーションは `make migrate` に含まれない。tool-php コンテナで `php artisan migrate --path=database/migrations/admin --database=admin` と `--path=database/migrations/tool --database=tool` を実行する（[tool.md](./tool.md)）。
 
 ## 4. テーブル命名
 
@@ -95,29 +95,29 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 - 単数形・スネークケース（`trx_item`、`mst_unit_level`）。単複同形や不可算名詞で間違えやすいので複数形にしない。
 - 多言語テーブルは `<親テーブル名>__l10n`（アンダースコア2つ）。6章。
 - ログテーブルは種類で接頭辞を分ける（8章）: `log_action_*`、`log_change_trx_*`、`log_pitr_*`。
-- Laravel 標準テーブル（cache, cache_locks, jobs, job_batches, failed_jobs）は sys/mst/adm/tol にだけある（`api/database/migrations/{sys,mst}/0001_01_01_000001_create_laravel_tables.php`、`tool/database/migrations/{adm,tol}/0001_01_01_000001_create_laravel_tables.php`）。adm には `sessions` もある。trx/log には作らない。
+- Laravel 標準テーブル（cache, cache_locks, jobs, job_batches, failed_jobs）は system/master/admin/tool にだけある（`api/database/migrations/{system,master}/0001_01_01_000001_create_laravel_tables.php`、`tool/database/migrations/{admin,tool}/0001_01_01_000001_create_laravel_tables.php`）。admin には `sessions` もある。trx/log には作らない。
 
 ## 5. カラム規約
 
 ### ID と主キー
 
-- sys / trx / log / adm / tol: `$table->id()`（BIGINT UNSIGNED AUTO_INCREMENT）。TiDB モードでは trx/log の `id` だけが UUID（VARCHAR）に変わり、sys / adm / tol と `sys_player_id` は連番のまま（11節）。
-- mst: **`__l10n` テーブルと Laravel 標準テーブルを除き、string の `id` カラムを必ず持つ**（`$table->string('id')->primary()`、例 `unit_knight_001`）。参照側の `mst_xxx_id` も string にする。
+- system / trx / log / admin / tool: `$table->id()`（BIGINT UNSIGNED AUTO_INCREMENT）。TiDB モードでは trx/log の `id` だけが UUID（VARCHAR）に変わり、system / admin / tool と `sys_player_id` は連番のまま（11節）。
+- master: **`__l10n` テーブルと Laravel 標準テーブルを除き、string の `id` カラムを必ず持つ**（`$table->string('id')->primary()`、例 `unit_knight_001`）。参照側の `mst_xxx_id` も string にする。
   - `id` は人が決める安定した値にする。AUTO_INCREMENT・連番の代理キーは使わない。
   - 複合の自然キーを持つ表（`*_content`、`mst_unit_level` の `rarity, level` など）も `id` を持ち、自然キーは `unique`（`uk_xxx`）で一意性を守る（ただし索引が 3072 バイトを超える表は unique を置かず `id` の PK に寄せる。`mst_reward_track_content` の 4 列。下の「文字列の長さと索引」）。主キーは `id` を基本にする。理由は、参照の形を揃えるため、運営のシートの行を `id` で識別するため、Repository の `queryOrMemory` が `id` を鍵にするため。複合主キーのまま `id` を足すのは移行中の暫定に限る。
   - 除外は `__l10n`（主キーは親の ID + `language` のまま。6節）と Laravel 標準テーブル（cache・cache_locks・jobs・job_batches・failed_jobs）だけ。ほかに例外が要るときは、理由つきでこの節に追記する。
 - **整数列は `boolean` 以外 BigInt**（ADR 0006。`deploy_key` は BIGINT。10 桁 `YYYYMMDDNN`）。既存列の移行は別作業。
-- **mst の `id` に AUTO_INCREMENT は禁止**（`$table->id()` / `increments` / `bigIncrements` / `->autoIncrement()` など）。採番が環境や投入順でズレ、他のマスタの参照カラム（`mst_xxx_id`）との JOIN が効かなくなるため。
-  - 検査: `api/tests/Architecture/MstNoAutoIncrementIdTest.php`（`packages/*/database/migrations/mst/` と `api/database/migrations/mst/` を走査。Laravel 標準の cache / jobs 系は対象外）。
-- **string の `id` 必須の検査**: `api/tests/Architecture/MstRequiresStringIdTest.php`（走査の範囲は上と同じ。`__l10n` と Laravel 標準は対象外）。両方の検査とも、違反の一覧 `PENDING_VIOLATIONS` は空で、新しい違反を足してはならない（定数と、一覧に解消済みの表が残っていると失敗する検知のテストは、運用を保つために残してある）。新規の mst テーブルは最初から string の `id` を持たせる。
+- **master の `id` に AUTO_INCREMENT は禁止**（`$table->id()` / `increments` / `bigIncrements` / `->autoIncrement()` など）。採番が環境や投入順でズレ、他のマスタの参照カラム（`mst_xxx_id`）との JOIN が効かなくなるため。
+  - 検査: `api/tests/Architecture/MstNoAutoIncrementIdTest.php`（`packages/*/database/migrations/master/` と `api/database/migrations/master/` を走査。Laravel 標準の cache / jobs 系は対象外）。
+- **string の `id` 必須の検査**: `api/tests/Architecture/MstRequiresStringIdTest.php`（走査の範囲は上と同じ。`__l10n` と Laravel 標準は対象外）。両方の検査とも、違反の一覧 `PENDING_VIOLATIONS` は空で、新しい違反を足してはならない（定数と、一覧に解消済みの表が残っていると失敗する検知のテストは、運用を保つために残してある）。新規の master のテーブルは最初から string の `id` を持たせる。
   - 主キーに `id` を足すときの影響: Model（`$primaryKey` の配列と `CompositePrimaryKeyTrait` を外す）、Repository（`queryOrMemory` の鍵）、シーダー、運営のシートの build（シート名 = テーブル名で、全行を版の DB に入れるので、シートへ `id` 列を足す）、マスター配信の SQLite、クライアントの `master_data`（列が増える）を合わせて直す。
   - `mst_reward_track_content` は Model が無く（`RewardTrackMasterRepositoryAdapter` が `DB::table` で読む）、tool の `MasterImportService::ID_RULES` が id 規則の唯一の定義。Model を作るときは他の `*_content` と同じ `makeId` を足し、ID_RULES と相互参照のコメントを付ける。
   - `mst_login_bonus_content`・`mst_vip_login_bonus_content` は `day` を含む 4 列（`{親ID}:{day}:{content_type}:{content_mst_id}`）、`mst_vip_level_reward` は `{vip_level}:{content_type}:{content_mst_id}`。`makeId` は各 Model に置き、tool の `MasterImportService::ID_RULES` と同じ規則。外部キー（`foreign()`）は外した。`mst_vip_login_bonus_content` は `(mst_vip_login_bonus_id, day, sort_desc)` の同値を取り込みで拒否する（同値の並びがサーバー〔MySQL の文字列順〕とクライアント〔SQLite〕で食い違わないようにするため）。
   - billing 系: `mst_billing_platform_product` は `{billing_platform}:{platform_product_id}`（`billing_platform` が先頭固定なので `platform_product_id` の `:` は許す）、`mst_in_app_purchase_content` は `{mst_in_app_purchase_id}:{content_type}:{content_mst_id}`、`mst_in_app_purchase_effect` は `{mst_in_app_purchase_id}:{effect_type}`。`mst_in_app_purchase` は自然キーが無く、人が決める安定した値（`iap_diamond_100`・`iap_starter_pack`・`iap_monthly_pass` など。`iap_` + 種別 + 内容の snake_case。一度付けたら変えない。trx の購入履歴が指す）。これを指す列（`mst_in_app_purchase_content`・`_effect`・`__l10n`・`mst_reward_track_line` と、trx の `trx_in_app_purchase`・`_effect`・`trx_reward_track_line`、`app_store_product_id`・`google_play_product_id`）はすべて string。
-  - billing 系の id の長さ: 購入の冪等キー `{sysPlayerId}_{mst_in_app_purchase_id}_{transaction}` が log の `unique_request_id`（varchar(100)）に入るので、`mst_in_app_purchase` の id は短く保つ（`iap_*` 形式。長い id は log の INSERT が失敗しうる。mst の id は 255 文字まで通るが、`unique_request_id` は varchar(100) のままで冪等キーに使うので、id が長いと入らない。冪等キーに入る値の長さは別に気にする）。`mst_billing_platform_product` の id（`{billing_platform}:{platform_product_id}`）が 255 文字を超えると、tool の取り込みが中止する。
+  - billing 系の id の長さ: 購入の冪等キー `{sysPlayerId}_{mst_in_app_purchase_id}_{transaction}` が log の `unique_request_id`（varchar(100)）に入るので、`mst_in_app_purchase` の id は短く保つ（`iap_*` 形式。長い id は log の INSERT が失敗しうる。master の id は 255 文字まで通るが、`unique_request_id` は varchar(100) のままで冪等キーに使うので、id が長いと入らない。冪等キーに入る値の長さは別に気にする）。`mst_billing_platform_product` の id（`{billing_platform}:{platform_product_id}`）が 255 文字を超えると、tool の取り込みが中止する。
   - 文字列の長さと索引: string（varchar）の既定は **VARCHAR(255)**（`AppServiceProvider` の `Schema::defaultStringLength(255)`。TEXT 列は対象外）。utf8mb4 は 1 文字 4 バイトで、InnoDB の索引キー長の上限は 3072 バイト（= 768 文字）。255 文字の列は **3 列まで**なら 1 つの索引に入れられる（3 列 unique は 3060 バイトで、残り 12 バイト）。**4 列目を足すと超える**（255 文字の列 3 本に別の型の列を足すのも、残り 12 バイトから int 1 列 4 バイトを引いた 8 バイトしか余らず限界に近い。4 列は 4080 バイト。ERROR 1071）ので、4 列以上の unique は置かず `id` の PK に寄せるか、列の長さを絞る。`mst_reward_track_content` は 4 列 unique を外し、4 列を `:` でつないだ `id` が一意性を担う（親 ID・`content_type` に `:` を含めない規則が前提）。
   - `*_content` の `id` の作り方の案: 親の ID・`content_type`・`content_mst_id` を `:` でつないだ文字列（例 `login_bonus_001:item:item_potion`）。同じ親に同じ中身を 2 行置かない前提で、自然キーの `unique` と一致させる。
-- **trx の複合主キー**: 複合主キーで一意になる trx テーブルは `id` を持たなくてよい（`trx_item` = `sys_player_id, mst_item_id`）。Model 側は `$primaryKey` を配列にして `api/app/Traits/CompositePrimaryKeyTrait.php` を使う。mst と違い、trx には「`id` 必須」の規約を課さない。
+- **trx の複合主キー**: 複合主キーで一意になる trx テーブルは `id` を持たなくてよい（`trx_item` = `sys_player_id, mst_item_id`）。Model 側は `$primaryKey` を配列にして `api/app/Traits/CompositePrimaryKeyTrait.php` を使う。master と違い、trx には「`id` 必須」の規約を課さない。
 - 主キー・ユニークキーに名前を付けるときは `pk_xxx` / `uk_xxx`。
 
 ### 参照カラムの名前
@@ -154,7 +154,7 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 
 - DBに入る文字列の値はすべて**スネークケース**（`app_store`、`google_play`、`pay_pal`、`stripe`、`apple`、`google`、`sub_master`）。PHP の定数・Enum の値も同じ（例 `packages/nexus-core-billing/src/Constants/BillingConst.php`）。
 - 例外（外部規格・慣習に合わせる）: `language`（`ja`、`zh-TW`）、`rarity`（`UR` `SSR` `SR` `R` `UC` `C`）、`log_change_trx.operation`（`INSERT` `UPDATE` `DELETE`）。
-- **ENUM型を使ってよいのは mst / adm / tol だけ**。sys / trx / log は常時書き込まれるテーブルで、値を足す `ALTER TABLE ... MODIFY` がテーブルロックを起こしサービス停止が必要になるため、`string()` にして値をコメントに書く。値の検証はアプリ側（定数・バリデーション）で行う。
+- **ENUM型を使ってよいのは master / admin / tool だけ**。system / trx / log は常時書き込まれるテーブルで、値を足す `ALTER TABLE ... MODIFY` がテーブルロックを起こしサービス停止が必要になるため、`string()` にして値をコメントに書く。値の検証はアプリ側（定数・バリデーション）で行う。
 
 ### インデックス
 
@@ -168,19 +168,19 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 - 主キーは名前付き複合主キー `(<親テーブル名>_id, language)`（例 `$table->primary(['mst_unit_id', 'language'], 'pk_unit_language')`）。
 - 親テーブル側には翻訳する列を持たない。
 - 対応言語は `api/config/language.php` の `supported`（既定 `ja`）。リクエストの言語は `ResolveLanguage` ミドルウェアが解決し、`ApiSession::getLanguage()` で取れる。マイグレーションの `language` ENUM は同じ一覧を `$supportedLanguages` に持っているので、言語を足すときは両方直す。
-- 実例: `packages/nexus-core/database/migrations/mst/2026_01_01_000001_create_resource_tables.php` の `mst_unit__l10n` / `mst_item__l10n` / `mst_equipment__l10n`。
+- 実例: `packages/nexus-core/database/migrations/master/2026_01_01_000001_create_resource_tables.php` の `mst_unit__l10n` / `mst_item__l10n` / `mst_equipment__l10n`。
 
 ## 7. deploy_key とマスター
 
-- mst の全テーブル（`__l10n` を含む）に `deploy_key` を持たせる: `$table->bigInteger('deploy_key')->default(2026010101)->comment('デプロイキー')` と `$table->index('deploy_key')`。
+- master の全テーブル（`__l10n` を含む）に `deploy_key` を持たせる: `$table->bigInteger('deploy_key')->default(2026010101)->comment('デプロイキー')` と `$table->index('deploy_key')`。
 - deploy_key の値は `YYYYMMDD * 100 + その日の連番`（10桁、例 `2026090401`）。畳み（行の上書き）の上限 T とラベルで、「最新」の選択には使わない。予約キー（`7777777777` 録画・`8888888888` LD・`9999999999` 開発）は予約帯（7000000000 以上）。採番はしない（T は環境設定で決める。`tool/config/master_deploy.php`）。
-- 配信管理テーブルは sys にある（`packages/nexus-version/database/migrations/sys/2026_01_01_000001_create_version_tables.php`）:
-  - `sys_deploy_master` / `sys_deploy_master_table`: 成果物（`(deploy_key, hash)` が UNIQUE）、その版の mst DB 名（`mst_database`）、成果物のディレクトリ名（`artifact_dir`）、テーブルごとのファイル
+- 配信管理テーブルは system にある（`packages/nexus-version/database/migrations/system/2026_01_01_000001_create_version_tables.php`）:
+  - `sys_deploy_master` / `sys_deploy_master_table`: 成果物（`(deploy_key, hash)` が UNIQUE）、その版の master DB 名（`mst_database`）、成果物のディレクトリ名（`artifact_dir`）、テーブルごとのファイル
   - `sys_deploy_asset`: アセットのバージョン（実体の無いダミー）
   - `sys_deploy`: 切り替えの行（`deploy_key`、`start_at`（UTC。いまの版になる日時）、`is_active`（緊急停止用））。**最新は `start_at` が最も新しい（現在以前の）行**
-- mst DB は 2 種類ある。**基底 DB**（`{APP_NAME}-{APP_ENV}-master`）はスキーマの雛形と開発用シーダーの行き先、**版の DB**（`{APP_NAME}-{APP_ENV}-master-{deploy_key}-{HASH16}`。HASH16 は成果物の hash の先頭 16 文字）はデプロイごとに tool が作る、作成後に書き換えない中身。API はリクエストの頭で「いまの版」を決め、`master` 接続の database を `mst_database` に切り替える。
+- master DB は 2 種類ある。**基底 DB**（`{APP_NAME}-{APP_ENV}-master`）はスキーマの雛形と開発用シーダーの行き先、**版の DB**（`{APP_NAME}-{APP_ENV}-master-{deploy_key}-{HASH16}`。HASH16 は成果物の hash の先頭 16 文字）はデプロイごとに tool が作る、作成後に書き換えない中身。API はリクエストの頭で「いまの版」を決め、`master` 接続の database を `mst_database` に切り替える。
 - 版の DB は `make migrate` / `make migrate-fresh` の対象外（基底 DB だけ）。凍結後に版の DB へ流すのは `mst:migrate-versions`（`make migrate` の後に実行）。
-- マスターの投入は Tool（スプレッドシート → build → 作業用 DB → 成果物と版の DB → sys に登録。上流の成果物を取り込む import もある。`MasterBuildRunner`・`MasterImportRunner`）。開発環境では `api/database/seeders/Mst*Seeder.php` が基底 DB に投入し、`SysDeploySeeder` が基底 DB を 1 つの版として登録する。設計は `docs/design/master-distribution/db.md`、操作は [tool.md](tool.md)。
+- マスターの投入は Tool（スプレッドシート → build → 作業用 DB → 成果物と版の DB → system に登録。上流の成果物を取り込む import もある。`MasterBuildRunner`・`MasterImportRunner`）。開発環境では `api/database/seeders/Mst*Seeder.php` が基底 DB に投入し、`SysDeploySeeder` が基底 DB を 1 つの版として登録する。設計は `docs/design/master-distribution/db.md`、操作は [tool.md](tool.md)。
 - API 側のバージョンチェックとマスター配信の流れは [api.md](api.md)。
 
 ## 8. ログテーブル
@@ -230,7 +230,7 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 
 マイグレーションはすべて `<場所>/database/migrations/<グループ>/` の下にある。
 
-### sys
+### system
 
 | パッケージ | テーブル |
 |---|---|
@@ -242,7 +242,7 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 | nexus-guild | `sys_guild`, `sys_guild_member`, `sys_guild_apply` |
 | nexus-chat | `sys_chat_room`, `sys_chat_room_member`, `sys_chat_message` |
 
-### mst
+### master
 
 | パッケージ | テーブル |
 |---|---|
@@ -285,11 +285,11 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 - nexus-core（`Pitr`）: `log_change_trx`, `log_pitr_recovery`, `log_pitr_verification`
 - `log_change_trx_<trxテーブル名>`: 元の trx テーブルを持つパッケージ（core: player, player_sns／resource: unit, equipment, item／core-billing: in_app_purchase, in_app_purchase_effect, diamond, diamond_balance／wallet: wallet, wallet_balance／stamina／gacha／mailbox）
 
-### adm（Tool、`tool/database/migrations/adm/2026_01_01_000001_create_game_tables.php`）
+### admin（Tool、`tool/database/migrations/admin/2026_01_01_000001_create_game_tables.php`）
 
 `adm_account`, `adm_role`, `adm_page`, `adm_permission`, `adm_account_role`, `sessions`
 
-### tol（Tool、`tool/database/migrations/tol/2026_01_01_000001_create_game_tables.php`）
+### tool（Tool、`tool/database/migrations/tool/2026_01_01_000001_create_game_tables.php`）
 
 `tol_master_status`, `tol_asset_status`, `tol_banner`, `tol_cache_control`, `tol_maintenance`, `tol_notice`, `tol_dashboard_retention`, `tol_dashboard_access_cache`
 
@@ -301,12 +301,12 @@ TiDB モード（`DB_IS_TIDB=true`）で本番を動かすときに、テーブ�
 
 | テーブル | MySQL | TiDB モード |
 |---|---|---|
-| sys / adm / tol の `id` | BIGINT UNSIGNED AUTO_INCREMENT | 同じ（変換しない） |
+| system / admin / tool の `id` | BIGINT UNSIGNED AUTO_INCREMENT | 同じ（変換しない） |
 | trx / log の `id`（`id` だけが主キー） | BIGINT UNSIGNED AUTO_INCREMENT | VARCHAR の UUID。AUTO_INCREMENT ではなく、値は `NexusTidb\Traits\UuidPrimaryKey` が作る |
 | trx / log の `{trxテーブル名}_id`（例 `trx_unit_id`） | BIGINT UNSIGNED | 参照先に合わせて UUID |
 | `sys_player_id`（どのテーブルでも） | BIGINT UNSIGNED | 同じ。参照先の `sys_player` がシャード DB に無いので変換されない |
 | 複合主キー（`trx_item` など）、`sys_player_id` が主キー（`trx_player` など） | そのまま | 同じ |
-| mst の `id` | 文字列 | 同じ |
+| master の `id` | 文字列 | 同じ |
 
 - 変換は `convert_{trx,log}_ids_to_uuid.php`（どちらも `shard/` にあり、最後に流れる）が行う。参照カラムは列名（`{参照先テーブル名}_id`）から見つけるので、命名規約（5節）から外れると変換が漏れる
 - `sys_player.id` は TiDB モードでも連番。プレイヤーの採番方法は MySQL と同じ
@@ -333,5 +333,5 @@ TiDB はデータを主キーの範囲（リージョン）ごとに分けて置
 
 - 現状はどれも入れていない。TiDB モードを本番で使うと決めたら、まず `sys_player.id` の採番を見直す
 - 新しい trx テーブルは、プレイヤーの全行を読む用途なら `id` を足さず `sys_player_id` を先頭にした複合主キーにするほうが TiDB でも読み取りが速い（5節の「複合主キーで一意になる trx テーブルは `id` を持たなくてよい」）
-- sys の新しいテーブルは書き込み頻度で判断する。プレイヤーごとにたまにしか書かないもの（引き継ぎコードや設定など）は連番の `id` のままでよい
+- system の新しいテーブルは書き込み頻度で判断する。プレイヤーごとにたまにしか書かないもの（引き継ぎコードや設定など）は連番の `id` のままでよい
 

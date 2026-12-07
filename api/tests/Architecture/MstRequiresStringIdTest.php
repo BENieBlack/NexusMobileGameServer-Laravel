@@ -168,8 +168,8 @@ class MstRequiresStringIdTest extends TestCase
     {
         // Dockerでは api/ が html/ にマウントされるため、api と packages は別々に辿る
         $files = array_merge(
-            glob(dirname(__DIR__, 2).'/database/migrations/mst/*.php') ?: [],
-            glob(dirname(__DIR__, 3).'/packages/*/database/migrations/mst/*.php') ?: [],
+            glob(dirname(__DIR__, 2).'/database/migrations/master/*.php') ?: [],
+            glob(dirname(__DIR__, 3).'/packages/*/database/migrations/master/*.php') ?: [],
         );
 
         sort($files);

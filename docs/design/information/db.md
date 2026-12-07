@@ -1,6 +1,6 @@
 # お知らせ（information）DB 設計（S2）
 
-機能 `information` のサーバー側 DB 設計。**新規の機能**で、sys DB に新しいテーブル `sys_information` を 1 つ足す。実装はまだ無い（S3）。この文書の「現行」はコードを読んで確かめた事実で、実行して確かめていないことは「未確認」と書き、確かめる段階（S3 など）を添える。
+機能 `information` のサーバー側 DB 設計。**新規の機能**で、system DB に新しいテーブル `sys_information` を 1 つ足す。実装はまだ無い（S3）。この文書の「現行」はコードを読んで確かめた事実で、実行して確かめていないことは「未確認」と書き、確かめる段階（S3 など）を添える。
 
 - 要件: `Nexus/docs/requirements/information.md`（**仕様の正本**。F / Q の節記号で指す）、全体設計: `Nexus/docs/design/information/overview.md`（マージ済み。N1〜N13・Q2〜Q7 はそこの記号）
 - API: [api.md](api.md)、シーケンス: [sequence.md](sequence.md)
@@ -11,7 +11,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 追加するテーブル | `sys_information`（sys DB・接続 `system`）1 つだけ。mst・trx・log のテーブルは足さない |
+| 追加するテーブル | `sys_information`（system DB・接続 `system`）1 つだけ。mst・trx・log のテーブルは足さない |
 | 名前 | `sys_information`（N1 の仮名のまま確定）。`sys_agreement` は流用しない（列の意味が違う。overview 4.1 節） |
 | カラム | `id`・`title`・`category`・`url`・`display_order`・`start_at`・`end_at`（null = 無期限）・`created_at`・`updated_at`（2 節） |
 | category | 列は `varchar(32)`・NOT NULL。値は PHP の enum `App\Domain\Information\Constants\InformationCategory`（`important` / `event` / `maintenance` / `bug`）。**DB の ENUM 型は使わない**（sys の規約。3 節） |
@@ -21,7 +21,7 @@
 | キャッシュ | 通さない（N8）。`selectWithoutCache()` で読む（6 節） |
 | シャード | 関係しない（sys は 1 つの DB。全員共通の読み取りだけ。7 節） |
 | マスターデータ | 関係しない（mst ではない。マスターの版・配信 SQLite に載らない。8 節） |
-| マイグレーションの置き場 | `api/database/migrations/sys/`（**決定（人 2026-12-05）: `api/` 側のまま**。`.claude/database.md` 3 節の「機能のパッケージに書く」との食い違いは、人が `api/` 側のままと決めた。9 節） |
+| マイグレーションの置き場 | `api/database/migrations/system/`（**決定（人 2026-12-05）: `api/` 側のまま**。`.claude/database.md` 3 節の「機能のパッケージに書く」との食い違いは、人が `api/` 側のままと決めた。9 節） |
 | 録画用シーダー | 10 節（何を入れるか。作るのは S3） |
 | ER 図 | 3 節 |
 
@@ -29,7 +29,7 @@
 
 | 規約（`.claude/database.md`） | この設計 |
 | --- | --- |
-| 「テーブルは機能を持つパッケージのマイグレーションに書く。`api/database/migrations/` には Laravel 標準テーブルと `log_action_*` だけがある」（3 節） | `api/database/migrations/sys/` に置く（**決定（人 2026-12-05）**: 食い違いは承知のうえで `api/` 側のまま）。**事実の記述と指示が混ざった文**で、`api/database/migrations/sys/` 自体は置き場所の表に載っている（読んだ）。サーバーの `.claude/database.md` 3 節の側に例外の注記を足すかは、S3 の PR で扱う（この設計の PR では `.claude` を直さない） |
+| 「テーブルは機能を持つパッケージのマイグレーションに書く。`api/database/migrations/` には Laravel 標準テーブルと `log_action_*` だけがある」（3 節） | `api/database/migrations/system/` に置く（**決定（人 2026-12-05）**: 食い違いは承知のうえで `api/` 側のまま）。**事実の記述と指示が混ざった文**で、`api/database/migrations/system/` 自体は置き場所の表に載っている（読んだ）。サーバーの `.claude/database.md` 3 節の側に例外の注記を足すかは、S3 の PR で扱う（この設計の PR では `.claude` を直さない） |
 | sys / trx / log に ENUM を使わない | 守る。`category` は `varchar(32)`、取りうる値はコメントに列挙し、検証は PHP の enum |
 | 整数列は `boolean` 以外 BigInt | `display_order` は BIGINT。`id` は `$table->id()`（BIGINT UNSIGNED AUTO_INCREMENT） |
 | 外部キー制約を張らない | 他テーブルへの参照が無い |
@@ -158,7 +158,7 @@ SELECT * FROM sys_information
 
 ## 7. シャード方針・排他
 
-- `sys_information` は sys DB（接続 `system`。`_BaseSys` が固定。`.claude/database.md` 1 節）に置く。全員共通で、プレイヤーのシャード（`shardN`）には何も書かない・読まない。`ApiSession` のシャード解決（`sys_player_id`）は要らない。
+- `sys_information` は system DB（接続 `system`。`_BaseSys` が固定。`.claude/database.md` 1 節）に置く。全員共通で、プレイヤーのシャード（`shardN`）には何も書かない・読まない。`ApiSession` のシャード解決（`sys_player_id`）は要らない。
 - シャードをまたぐ処理は無い。
 - **書き込みは API に無い**ので、行ロックも `executeWithTransaction()` による書き込みも要らない。運営が行を足す・直す操作は DB へ直接行う（トランザクション・排他の設計は対象外）。
 - 同じプレイヤーのリクエストの直列化（`player.lock`）は、読み取りの `list`・login にも掛かる（api.md 2 節。N11）。
@@ -183,8 +183,8 @@ SELECT * FROM sys_information
 
 | 項目 | 内容 |
 | --- | --- |
-| 置き場所 | `api/database/migrations/sys/2026_01_01_000001_create_information_tables.php`（新規ファイル。ファイル名は `.claude/database.md` 3 節の `create_{機能}_tables.php` に合わせる。S3 で作る） |
-| 流し方 | 既存の `make migrate`（`sys` グループ。`--database system` で流す）。**接続名はマイグレーションに書かない**（規約。`Schema::create('sys_information', …)`）。`AppServiceProvider` が `database_path('migrations/sys')` を読み込んでいる（`api/app/Providers/AppServiceProvider.php`。読んだ）ので、パスの登録は要らない |
+| 置き場所 | `api/database/migrations/system/2026_01_01_000001_create_information_tables.php`（新規ファイル。ファイル名は `.claude/database.md` 3 節の `create_{機能}_tables.php` に合わせる。S3 で作る） |
+| 流し方 | 既存の `make migrate`（`sys` グループ。`--database system` で流す）。**接続名はマイグレーションに書かない**（規約。`Schema::create('sys_information', …)`）。`AppServiceProvider` が `database_path('migrations/system')` を読み込んでいる（`api/app/Providers/AppServiceProvider.php`。読んだ）ので、パスの登録は要らない |
 | 既存ファイルへの変更 | しない（新規ファイルを足すだけ）。`.claude/database.md` 3 節の「既存ファイルを書き換えてよい期間」は、既存の `create_*_tables.php` を直す話で、**新しいテーブルは新しいファイルで足す**ので、凍結前後どちらでも同じ手順 |
 | `down()` | `Schema::dropIfExists('sys_information')` |
 | データ移行 | なし（新しいテーブル。空で始まる） |
@@ -194,10 +194,10 @@ SELECT * FROM sys_information
 
 全体設計 N2 は「設計で新しく出たもの（仮置き）」で、既定案は「`api/` 側に置く」だった。**人が `api/` 側のままと決めた（2026-12-05。「N2 は api 側のまま」）**。置き場所の細部は S2 の宿題だった。実物を読んで確かめた事実:
 
-- `sys_agreement` のマイグレーションは `packages/nexus-agreement/database/migrations/sys/`、`sys_maintenance` は `packages/nexus-maintenance/database/migrations/sys/` にある（読んだ）。一方、Model（`SysAgreement`・`SysMaintenance`）と Repository は **`api/app/` に置く**（パッケージは契約と DTO だけを持つ）。パッケージにする理由は「他のタイトルへ持ち出せる汎用実装」（`.claude/architecture.md` 1 節）。
+- `sys_agreement` のマイグレーションは `packages/nexus-agreement/database/migrations/system/`、`sys_maintenance` は `packages/nexus-maintenance/database/migrations/system/` にある（読んだ）。一方、Model（`SysAgreement`・`SysMaintenance`）と Repository は **`api/app/` に置く**（パッケージは契約と DTO だけを持つ）。パッケージにする理由は「他のタイトルへ持ち出せる汎用実装」（`.claude/architecture.md` 1 節）。
 - パッケージにするには、`api/composer.json` の `repositories` と `require` への追加、`PackageLayerTest` の `LAYERS` への層の記載、`composer.lock` の更新が要る（`.claude/architecture.md` 6 節。読んだ。作業量と影響は**未確認**）。お知らせは Domain を `api/app/Domain/Information/` に置き、他の機能・他のタイトルから使わない小さい機能。
-- `.claude/database.md` 3 節の置き場所の表は `api/database/migrations/sys/` を有効な置き場所として載せ（読んだ）、`AppServiceProvider` もそこを読み込む。ただし、同じ節の「テーブルは機能を持つパッケージのマイグレーションに書く」の一文は、`api/` に置くことと食い違う。**この食い違いは、人が `api/` 側のままと決めた（決定。人 2026-12-05）**。サーバーの `.claude/database.md` 3 節に例外の注記（「お知らせのように他から使わない小さい機能は `api/database/migrations/` に置いてよい」など）を足すかは、**S3 の PR で扱う**（この設計の PR では `.claude` を直さない）。
-- 将来、お知らせを他のタイトルへ持ち出す、または platform の部品（`nexus-notification`・`nexus-mailbox` と並べる）にするときは、パッケージへ移す（マイグレーションのファイルを `packages/nexus-information/database/migrations/sys/` へ移す。`migrations` テーブルに記録済みのファイル名が変わらなければ再実行されない、ことは**未確認**）。
+- `.claude/database.md` 3 節の置き場所の表は `api/database/migrations/system/` を有効な置き場所として載せ（読んだ）、`AppServiceProvider` もそこを読み込む。ただし、同じ節の「テーブルは機能を持つパッケージのマイグレーションに書く」の一文は、`api/` に置くことと食い違う。**この食い違いは、人が `api/` 側のままと決めた（決定。人 2026-12-05）**。サーバーの `.claude/database.md` 3 節に例外の注記（「お知らせのように他から使わない小さい機能は `api/database/migrations/` に置いてよい」など）を足すかは、**S3 の PR で扱う**（この設計の PR では `.claude` を直さない）。
+- 将来、お知らせを他のタイトルへ持ち出す、または platform の部品（`nexus-notification`・`nexus-mailbox` と並べる）にするときは、パッケージへ移す（マイグレーションのファイルを `packages/nexus-information/database/migrations/system/` へ移す。`migrations` テーブルに記録済みのファイル名が変わらなければ再実行されない、ことは**未確認**）。
 
 ## 10. 録画用シーダーのデータ設計（N6。S3 で作る）
 
@@ -236,13 +236,13 @@ SELECT * FROM sys_information
 
 | 事実 | 場所 |
 | --- | --- |
-| `sys_agreement` の列・索引・マイグレーションの置き場 | `packages/nexus-agreement/database/migrations/sys/2026_01_01_000001_create_agreement_tables.php` |
+| `sys_agreement` の列・索引・マイグレーションの置き場 | `packages/nexus-agreement/database/migrations/system/2026_01_01_000001_create_agreement_tables.php` |
 | `SysAgreement` が `api/app/Models/Sys/` にあり読み取り専用、Repository が `selectWithoutCache()` で読む | `api/app/Models/Sys/SysAgreement.php`、`api/app/Repositories/Sys/SysAgreementRepository.php` |
 | `selectWithoutCache()` の実装（キャッシュなし）、全件取得の禁止 | `packages/nexus-core/src/Repositories/Sys/_BaseSysRepository.php` |
 | sys の全件取得の静的検査 | `api/tests/Architecture/NoFullTableSelectOnSysTest.php` |
 | `sys_maintenance` の公開判定（`start_at <= now`・`end_at` NULL または `> now`） | `api/app/Repositories/Sys/SysMaintenanceRepository.php` |
-| `api/database/migrations/sys` の読み込み | `api/app/Providers/AppServiceProvider.php`（`loadMigrationsFrom`） |
-| `api/database/migrations/sys/` には Laravel 標準テーブルだけ | `api/database/migrations/sys/0001_01_01_000001_create_laravel_tables.php`（ディレクトリの一覧） |
+| `api/database/migrations/system` の読み込み | `api/app/Providers/AppServiceProvider.php`（`loadMigrationsFrom`） |
+| `api/database/migrations/system/` には Laravel 標準テーブルだけ | `api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php`（ディレクトリの一覧） |
 | DB 規約（置き場所・ENUM・BigInt・日時・コメント・値のケース） | `.claude/database.md` |
 | パッケージ化の条件（composer・`PackageLayerTest`） | `.claude/architecture.md` 1・6 節 |
 | タイムゾーン UTC、`ClockUtility::nowToString()`・`setNow()` | `api/config/app.php`、`packages/nexus-core/src/Utilities/ClockUtility.php` |

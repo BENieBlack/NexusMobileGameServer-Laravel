@@ -18,7 +18,7 @@
 | P5（行が無いとき） | **既定値（300 秒）で続け、警告ログを出す**（理由は 4 節） |
 | U5（版ずれ） | サーバーは常に自分の MstConfig（Redis キャッシュ込み）で計算する。クライアントとのずれは次の login で直る（5 節） |
 | 他に変えるもの | `mst_item` に `free_diamond` の行を 1 つ足す（8.5 節。Q17）。`mst_player_level` は既存のまま使う。サインアップ時の初期付与の値は MstConfig に持たず、コードの定数にまとめる（8.2 節。Q15） |
-| マイグレーション | `packages/nexus-core/database/migrations/mst/2026_01_01_000001_create_config_tables.php`（新規ファイル） |
+| マイグレーション | `packages/nexus-core/database/migrations/master/2026_01_01_000001_create_config_tables.php`（新規ファイル） |
 
 ## 2. 回復間隔の置き換え範囲（確定）
 
@@ -37,7 +37,7 @@
 1. **読み出し口を 1 つにする**。`nexus-stamina` パッケージに契約 `NexusStamina\Services\StaminaRecoveryIntervalProviderInterface`（`findRecoveryIntervalSeconds(): int`。常に 1 以上の整数を返す）を足す。パッケージは `nexus/core` にしか依存できない（`PackageIndependenceTest`）ので、既存の `PlayerLevelServiceInterface` と同じく、実装はアプリ側のアダプタ（`App\Domain\Stamina\Services\StaminaRecoveryIntervalAdapter`。仮置き）で `AppServiceProvider` の「NexusStamina Package Bindings」に束縛する。
 2. 3 か所の private 定数と参照をすべて、この契約の値に置き換える。**定数は 3 つとも削除する**（残さない）。
 3. アダプタは `MstConfigService`（アプリ側。3 節）から値を取るだけ。既定値はアダプタにも書かない。
-4. 読み出し回数: 値は**1 回の `findAllStaminas` / `calcTimeUntilNextRecovery` につき 1 回だけ**読み、`applyAutoRecovery` には引数で渡す（スタミナ 4 種の行ごとに読み直さない = N+1 にしない）。アダプタ自身も 1 リクエスト内でメモ化する（`scoped` で束縛）。MstConfig のテーブル全体は `_BaseMstRepository::queryOrMemory()` が Redis に 1 キー（`mst:mst_config:all`、TTL 3600 秒）で持つので、リクエスト内の実読み出しは Redis の GET 1 回以下で、ミス時だけ mst DB に SELECT 1 回。
+4. 読み出し回数: 値は**1 回の `findAllStaminas` / `calcTimeUntilNextRecovery` につき 1 回だけ**読み、`applyAutoRecovery` には引数で渡す（スタミナ 4 種の行ごとに読み直さない = N+1 にしない）。アダプタ自身も 1 リクエスト内でメモ化する（`scoped` で束縛）。MstConfig のテーブル全体は `_BaseMstRepository::queryOrMemory()` が Redis に 1 キー（`mst:mst_config:all`、TTL 3600 秒）で持つので、リクエスト内の実読み出しは Redis の GET 1 回以下で、ミス時だけ master DB に SELECT 1 回。
 5. リスナー内の `applyAutoRecovery`（パッケージ版と同じ計算の写し）は、本機能では**計算を変えず値の出どころだけ**変える。重複の解消はこの設計の対象外（別の整理。未解決点 U-A）。
 
 ## 3. MstConfig（`mst_config`）の設計
@@ -75,7 +75,7 @@ B を選んだ理由と、型の安全性の担保:
 | created_at | dateTime | 不可 | CURRENT_TIMESTAMP | - | 作成日時 |
 | updated_at | dateTime | 不可 | CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP | - | 更新日時 |
 
-- 主キーは `string('id')->primary()`。**AUTO_INCREMENT は使わない**（`$table->id()` / `increments` / `->autoIncrement()` を書かない）。`MstNoAutoIncrementIdTest` が `packages/*/database/migrations/mst/` を走査して検査する。新規ファイルをその下に置くので検査の対象に入る。
+- 主キーは `string('id')->primary()`。**AUTO_INCREMENT は使わない**（`$table->id()` / `increments` / `->autoIncrement()` を書かない）。`MstNoAutoIncrementIdTest` が `packages/*/database/migrations/master/` を走査して検査する。新規ファイルをその下に置くので検査の対象に入る。
 - 外部キーは張らない。他テーブルを指すカラムは無い。
 - 全カラムに `->comment()` を付ける。`value_type` のコメントに取りうる値を書く。
 - 索引は `deploy_key` のみ（`id` は PK）。設定は数十行までの想定で、全行を Redis に載せて読むため他の索引は要らない。
@@ -101,9 +101,9 @@ ID は命名規約（スネークケース、単位は末尾に付ける）に�
 
 ### 3.5 マイグレーションの置き場所と方針
 
-- 置き場所: **`packages/nexus-core/database/migrations/mst/2026_01_01_000001_create_config_tables.php`**（新規ファイル）。
+- 置き場所: **`packages/nexus-core/database/migrations/master/2026_01_01_000001_create_config_tables.php`**（新規ファイル）。
   - 理由: `mst_config` は stamina 専用ではなく、複数の機能（スタミナ、サインアップの初期データ、今後の設定）が読む**汎用の設定表**。`nexus-stamina` に置くと、他の機能が stamina パッケージのマイグレーションに依存する形になる。汎用の mst（`mst_item` など）は `nexus-core` の mst に置かれている前例（`2026_01_01_000001_create_resource_tables.php`）に合わせる。
-  - `make migrate` は `Makefile` の `migrate_group` が `../packages/*/database/migrations/mst` を `--path` に渡すので、`nexus-core/database/migrations/mst/` に置けば読まれる（読んだ）。S3 では `make migrate` の実行だけ確認する（U-F）。
+  - `make migrate` は `Makefile` の `migrate_group` が `../packages/*/database/migrations/master` を `--path` に渡すので、`nexus-core/database/migrations/master/` に置けば読まれる（読んだ）。S3 では `make migrate` の実行だけ確認する（U-F）。
 - 方針: 今は「共有の検証環境を作るまで既存ファイルを書き換えてよい」期間（`.claude/database.md` 3 節。凍結の日付の記載は無い）だが、**既存ファイルは書き換えず、新規ファイルとして足す**。新規ファイルなら、既存環境でも通常の `make migrate` で `mst_config` だけが作られ、`migrate-fresh` は要らない。凍結後に実装することになった場合は、ファイル名を `2026_MM_DD_HHMMSS_create_config_tables.php` に変える。
 - ファイル名は他のパッケージの `create_{機能}_tables.php` と衝突しない（`config`）。`MigrationNameUniquenessTest` は trx と log の同名だけを見るので mst は対象外。
 - `down()` は `Schema::dropIfExists('mst_config')`。
@@ -320,7 +320,7 @@ erDiagram
 | U-C | 初期スタミナの「レベル 1」の出どころ（`sys_player` の既定値か定数か。初期付与の定数クラスに置くかも） | S3 で決める |
 | U-D | sign_up で `ApiSession::setSysPlayerId` を呼んで trx の書き込み先が解決できるか、他の処理（ロック・ログの `sys_player_id`）への影響。`assign` は sys に即時 INSERT するので同じトランザクションの system 接続で読めるはずだが、付与（キュー）と `flushQueue()` の順序での解決は実行で確かめる | S3 で実行して確かめる |
 | U-E | （**閉じた**）`ItemService` は 2 つあり、初期付与はパッケージ版を直接呼ぶ（8.5 節）。パッケージ版は `mst_item` の存在を検査しない（読んだ） | 8.5 節。運営のシートへの `free_diamond` の追加が S3 の前提作業 |
-| U-F | `Makefile` の `migrate_group` は `../packages/*/database/migrations/mst` を `--path` に渡すので、`nexus-core/database/migrations/mst/` に置けば読まれる（読んだ） | S3 では `make migrate` の実行だけ確認 |
+| U-F | `Makefile` の `migrate_group` は `../packages/*/database/migrations/master` を `--path` に渡すので、`nexus-core/database/migrations/master/` に置けば読まれる（読んだ） | S3 では `make migrate` の実行だけ確認 |
 | U-G | **既存のスタミナの不具合の疑い**（本機能の範囲外。読んだだけで未実行）: 最大値のとき `last_recovery_at` は進まず、`consumeStamina` は `current_stamina` だけ更新して `last_recovery_at` をリセットしない。そのため、初期スタミナ（最大値）のプレイヤーが消費しても、`last_recovery_at` は作成時刻のままで、次に回復を計算した時点で**経過が大きく、一気に満タンまで回復する**恐れがある。初期スタミナの付与（8 節）でこの経路に新規プレイヤーが全員入る | 人に報告。別の修正（`fix/`）として扱う。ホームのスタミナ表示の期待値（動画）に影響しうる |
 | U-H | `MstItemSeeder` が `is_wallet` を書かない（開発 DB の `mst_item` 27 行すべてが `is_wallet = 0`。実行・読んだ）。ホームの Coin 表示には影響しないが、`is_wallet` で振り分ける経路（`ItemService` ラッパー・`ItemGranterAdapter`・`TradeCostPayerAdapter`）に影響する | **S3 の必須作業**。シーダーを直し、`coin`・`gold` が `is_wallet = true` であることをテストで確かめる（8.5 節） |
 | U-I | 初期の無償ダイヤ 50 が別機能の完了まで消費できない（8.6 節。D4 の `free_amount` 廃止で解消する）。ホームの合算表示と消費判定が食い違う | Q26 で決定: 暫定を許容し、別機能の優先度を高くする |

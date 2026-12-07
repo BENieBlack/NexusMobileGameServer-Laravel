@@ -56,14 +56,14 @@ make up
 docker compose exec -T api-php composer install
 docker compose exec -T tool-php composer install
 make migrate
-docker compose exec -T tool-php php artisan migrate --path=database/migrations/adm --database=admin --force
-docker compose exec -T tool-php php artisan migrate --path=database/migrations/tol --database=tool --force
+docker compose exec -T tool-php php artisan migrate --path=database/migrations/admin --database=admin --force
+docker compose exec -T tool-php php artisan migrate --path=database/migrations/tool --database=tool --force
 make seed
 docker compose exec -T tool-php php artisan db:seed --class=AdminAccountSeeder --force
 ```
 
 - DB は MySQL コンテナの初回起動時に `docker/mysql/init/` のスクリプトが作ります（`docker-compose.yml` の `DB_NAMES`）
-- `make migrate` は sys・mst（基底 DB）・trx・log を流します。tool の adm / tol は含まれないので、上のとおり別に流します
+- `make migrate` は sys・mst（基底 DB）・trx・log を流します。tool の admin / tool は含まれないので、上のとおり別に流します
 
 ### 2. アプリケーションへのアクセス
 
@@ -118,7 +118,7 @@ trx と log は同じDBに入り、DB名は全シャード共通です。
 
 ## マスターデータの配信
 
-マスターデータは、デプロイのたびに**新しい mst DB（版の DB）を作り**、`sys_deploy.start_at`（UTC）で「いまの版」を切り替えます。1つの mst を書き換えません。
+マスターデータは、デプロイのたびに**新しい master DB（版の DB）を作り**、`sys_deploy.start_at`（UTC）で「いまの版」を切り替えます。1つの mst を書き換えません。
 作業は運営ツール（tool）で行います。
 
 1. **build**（develop・LD・QA 環境）: Google スプレッドシートを読み、検証・畳みをして、成果物と版の DB を作り、sys に登録します
@@ -168,8 +168,8 @@ docker compose stop
 make clean
 ```
 
-テスト用の2つ目の mst DB（`{APP_NAME}-testing-master-2026010101-0000000000000000`）は、MySQL のボリュームの初回作成時にしか作られません。
-既存の環境では `docker compose down -v` で作り直すか、手で作ります（[.claude/development.md](./.claude/development.md) の「テスト用の 2 つ目の mst DB」）。
+テスト用の2つ目の master DB（`{APP_NAME}-testing-master-2026010101-0000000000000000`）は、MySQL のボリュームの初回作成時にしか作られません。
+既存の環境では `docker compose down -v` で作り直すか、手で作ります（[.claude/development.md](./.claude/development.md) の「テスト用の 2 つ目の master DB」）。
 
 ### マイグレーション
 
@@ -202,11 +202,11 @@ make seed
 # APIプロジェクト - シャードDB（すべてのシャード: shard1, shard2, ...。trx と log のテーブルを両方作る）
 docker exec api-php php artisan shard:migrate
 
-# Toolプロジェクト - 管理者DB（接続名は admin、マイグレーションのパスは adm）
-docker exec tool-php php artisan migrate --database=admin --path=database/migrations/adm
+# Toolプロジェクト - 管理者DB（接続名は admin、マイグレーションのパスは admin）
+docker exec tool-php php artisan migrate --database=admin --path=database/migrations/admin
 
-# Toolプロジェクト - 運営ツールDB（接続名は tool、マイグレーションのパスは tol）
-docker exec tool-php php artisan migrate --database=tool --path=database/migrations/tol
+# Toolプロジェクト - 運営ツールDB（接続名は tool、マイグレーションのパスは tool）
+docker exec tool-php php artisan migrate --database=tool --path=database/migrations/tool
 ```
 
 **シャーディング対応マイグレーション:**
@@ -391,7 +391,7 @@ docker compose restart api-web
 
 ### Tool固有
 - [Tool仕様](./.claude/tool.md) - 運営ツールの機能、データベース構成、マスター配信（build・import・CLI）
-- [マスター配信の設計](./docs/design/master-distribution/db.md) - 版ごとの mst DB と start_at の切り替え（db.md・api.md・sequence.md）
+- [マスター配信の設計](./docs/design/master-distribution/db.md) - 版ごとの master DB と start_at の切り替え（db.md・api.md・sequence.md）
 
 ## ライセンス
 

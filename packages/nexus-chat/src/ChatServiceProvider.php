@@ -20,7 +20,7 @@ class ChatServiceProvider extends ServiceProvider
     {
         $baseDir = __DIR__.'/../database/migrations';
 
-        foreach (['sys'] as $type) {
+        foreach (['system'] as $type) {
             $path = "{$baseDir}/{$type}";
             if (is_dir($path)) {
                 $this->loadMigrationsFrom($path);

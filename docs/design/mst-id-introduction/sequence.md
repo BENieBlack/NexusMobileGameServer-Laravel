@@ -14,7 +14,7 @@ sequenceDiagram
     participant OP as 運営（シート）
     participant DEV as 開発者
     participant CI as CI / make check
-    participant DB as mst DB（db-master）
+    participant DB as master DB（db-master）
     participant T as tool（取り込み・配信）
 
     OP->>OP: 対象の表に id 列を足す（規則は db.md 3 節）
@@ -44,7 +44,7 @@ sequenceDiagram
     participant C as MasterImportController
     participant G as GoogleSpreadsheetService
     participant I as MasterImportService
-    participant DB as mst DB
+    participant DB as master DB
     participant X as MasterDataExporter
     participant CL as クライアント
 

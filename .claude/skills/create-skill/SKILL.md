@@ -69,7 +69,7 @@ description: <何をするか>。<いつ発動するか（トリガー語を含�
 description: マイグレーションファイルを作成する。
 
 # 良い: トリガーが具体的
-description: マイグレーションファイルを新規作成するときに使う。mst/trx/sys/logのどのグループ・
+description: マイグレーションファイルを新規作成するときに使う。master/trx/system/logのどのグループ・
   どのパッケージに置くか、全シャードへの流し方（shard:migrate）を判断して雛形を作る。「マイグレーションを作って」
   「テーブルを追加」「カラムを足して」などで発動する。
 ```
@@ -94,7 +94,7 @@ description: マイグレーションファイルを新規作成するときに�
 マイグレーションはデータベーススキーマを管理する仕組みです。Laravelでは...
 
 # 良い: このリポジトリでの手順と判断
-1. 対象グループを決める。マスタ→`packages/<機能>/database/migrations/mst/`、トランザクション→`trx/`
+1. 対象グループを決める。マスタ→`packages/<機能>/database/migrations/master/`、トランザクション→`trx/`
 2. trx は `php artisan shard:migrate`（`make migrate`）で流す。全シャードに流れるので接続名は書かない
 3. `--path` は相対パスで渡す。絶対パスは黙って無視される
 ```

@@ -14,7 +14,7 @@ class PlayerSearchTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Artisan::call('migrate:fresh', ['--database' => 'admin', '--path' => 'database/migrations/adm', '--force' => true]);
+        Artisan::call('migrate:fresh', ['--database' => 'admin', '--path' => 'database/migrations/admin', '--force' => true]);
         $this->ensureSysPlayerTable();
         $this->actingAs(AdmAccount::updateOrCreate(
             ['email' => 'player-search@example.com'],

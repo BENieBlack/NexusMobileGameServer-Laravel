@@ -20,7 +20,7 @@ class TagServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        $path = __DIR__.'/../database/migrations/mst';
+        $path = __DIR__.'/../database/migrations/master';
 
         if (is_dir($path)) {
             $this->loadMigrationsFrom($path);

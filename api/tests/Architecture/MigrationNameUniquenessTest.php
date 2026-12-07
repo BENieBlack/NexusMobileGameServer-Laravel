@@ -25,8 +25,8 @@ class MigrationNameUniquenessTest extends TestCase
      * @var array<string, list<string>>
      */
     private const DATABASE_GROUPS = [
-        'sys' => ['sys'],
-        'mst' => ['mst'],
+        'system' => ['system'],
+        'master' => ['master'],
         'shard' => ['shard'],
     ];
 

@@ -18,7 +18,7 @@ class AdmPermissionTest extends TestCase
 
         Artisan::call('migrate:fresh', [
             '--database' => 'admin',
-            '--path' => 'database/migrations/adm',
+            '--path' => 'database/migrations/admin',
             '--force' => true,
         ]);
     }
