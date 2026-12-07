@@ -2,7 +2,7 @@
 
 開発ツールの設計なので 1 ファイル（他の `docs/design/*/` の api.md・db.md・sequence.md の構成は取らない）。
 
-`.claude/skills/api-trace/`（新規）の設計。1 つの API 呼び出しの中で起きたこと（SQL・Redis・マスターのキャッシュ・区間）を記録し、1 枚の画像にして PR に貼る。**設計のみ**（コードは次の PR）。サーバー側の記録（PR 1）は実装済みで、実機で確かめた結果を 13 節に反映した。
+`.claude/skills/api-trace/`（新規）の設計。1 つの API 呼び出しの中で起きたこと（SQL・Redis・マスターのキャッシュ・区間）を記録し、1 枚の画像にして PR に貼る。**設計のみ**（コードは次の PR）。サーバー側の記録（PR 1・#111）・api-latency の拡張（PR 2・#112）・スキル（PR 3・#113）は実装・マージ済みで、実機で確かめた結果を 13 節に反映した。**追記（PHP の処理時間の可視化）**: SQL・Redis・マスター以外の PHP の処理がどこで遅いかを見つけるため、4.4（隙間の帰属。スキル側だけ）と 4.5（区間 span の計測。サーバー側の追加）、6.1（schema 2）、7.1（画像）、10.1（テスト）、11 節の PR 3〜5、Q12〜Q17 を足した。これも設計のみ。
 
 - 既存スキル: `.claude/skills/api-latency/`（API ごとの応答時間の統計と画像。**変えない**）
 - 凡例: 「確認」= このリポジトリのコード・`api/composer.lock`・`api/vendor`（Laravel v13.45.0）を読んで確かめた。「仮置き」= AI の既定案（人が決める。12 節に一覧）。「要確認」= 読んでも確かめられず、実装時に実行で確かめる。
@@ -12,7 +12,7 @@
 | | 内容 |
 | --- | --- |
 | 目的 | 「遅い」の原因（SQL の本数・N+1・マスターのキャッシュ外れ・Redis の回数）を、リクエスト 1 回の時系列で見せる。PR に画像で貼れる |
-| 対象外 | 統計（平均・p95）・判定（api-latency の担当）。本番・QA の計測（local / testing 限定）。EXPLAIN。負荷試験。PHP の関数単位のプロファイル（Xdebug 等は入れない）。SQL の行数（4.1 の理由で出せない） |
+| 対象外 | 統計（平均・p95）・判定（api-latency の担当）。本番・QA の計測（local / testing 限定）。EXPLAIN。負荷試験。PHP の関数単位のプロファイル（Xdebug 等は入れない。ただし処理の隙間・区間ごとの PHP の時間は 4.4・4.5 で扱う）。SQL の行数（4.1 の理由で出せない） |
 
 ## 2. 2 スキルの責務と使い分け
 
@@ -68,7 +68,7 @@ Laravel は v13.45.0（確認: `api/composer.lock`）。Redis クライアント
 - 6 節の例の `master_cache` の `ms: 0.6` は、吸収した `GET` の `CommandExecuted.time`（0.6 ms）。
 | 区間 | 下表 | `LARAVEL_START` は `public/index.php` が `define` するので、PHPUnit・artisan では**未定義**。未定義のときは `$_SERVER['REQUEST_TIME_FLOAT']`、それも無ければ記録の開始時刻にフォールバックする |
 | トランザクション | `TransactionBeginning` / `TransactionCommitted` / `TransactionRolledBack`（確認）を印として出す。ガントに縦線で重ねる | 行ロックの待ちは取れない。`FOR UPDATE` を含む文は SQL の文で分かるので、表に出るだけ（待ち時間の切り出しはしない。仮置き。Q6） |
-| ミドルウェア・UseCase 単位 | **取らない**（仮置き。Q6） | ミドルウェアの入り口・出口にフックが無く（グローバルに足すと全ミドルウェアを触る）、UseCase は `_BaseController::execute()` に記録の呼び出しを足すことになる。まず SQL・Redis の位置から見分けられるかを使ってみて決める。入れるなら次の PR で |
+| ミドルウェア・UseCase 単位 | 初版では**取らない**（Q6）。**追記: 4.5 で opt-in の区間として取る設計を足した**（Q13） | ミドルウェアの入り口・出口にフックが無く（グローバルに足すと全ミドルウェアを触る）、UseCase は `_BaseController::execute()` に記録の呼び出しを足すことになる。まず SQL・Redis の位置から見分けられるかを使ってみて決める。入れるなら次の PR で |
 | メモリ | `memory_get_peak_usage(true)` を `terminating` で記録 | |
 
 **区間の境目**（イメージの 4 色。フックはすべて Laravel の既存イベント・コールバック。確認: `Routing/Events/*`・`Foundation/Http/Events/RequestHandled`・`Application::booted/terminating`）:
@@ -110,6 +110,80 @@ APCu は使っていない。
 | 呼び出し元 | ファイルの相対パスと行だけ。`base_path()` で相対化し、`packages/` は `realpath` で repo ルート相対にする（`packages/nexus-*/src/…`）。絶対パスは保存しない |
 | 接続名のラベル | SQL の表の「接続」列に `QueryExecuted.connectionName` をそのまま出す（`master` / `system` / `shard1`…。TiDB モードでは `shard1`）。値ではなく設定上の名前なので機密ではない |
 | 保証の取り方 | (1) 登録メソッドに `production` を渡して何も登録されないことのテスト（10 節）、(2) `AgentDocsInSyncTest` 流に、`app/Debug` の外から `Debug\LatencyTrace` を参照しないことのアーキテクチャテスト、(3) ルートが local/testing 以外で 404 |
+
+### 4.4 隙間の帰属（A。スキル側だけで出す）
+
+**問い**: SQL・Redis・マスターの呼び出しに入らない時間を、どのロジックが使ったかを見つける。
+
+**使うもの**: schema 1 の `sections`・`calls[].start_ms`/`ms`/`caller`/`stack`（6 節）だけ。**サーバーの変更は無い**（`api/app/Debug/LatencyTrace/` は触らない）。実装は `tracelib/` に隙間の計算を足す新しい PR（11 節の PR 3a。`tracelib/` には隙間の計算がまだ無い。確認: #113 の `model.py`・`render.py`・`svg_trace.py`）。
+
+**この時間の中身**: 隙間は「PHP の処理」だけではなく、**PHP ＋ 未計測**の合計。`BEGIN`/`COMMIT`（`QueryExecuted` が出ない場合）・遅延接続・`flush`・ハイドレート・記録自体のオーバーヘッドが含まれうる。画像・表では「PHP」でなく**「処理（PHP＋未計測）」**と書く。
+
+**計算の規則**（`response` 区間 `[R0, R1]` について）:
+
+1. 対象の呼び出し: 全 `calls` を `start_ms` 昇順（同値は元の順）に並べる。`calls` は `boot`・`routing`・`terminate` にも存在する（`sample-trace.json` の先頭は `boot` 内）。**`response` 区間でクリップ**する: 各呼び出しの `[start, end]`（`end = start_ms + ms`）を `[R0, R1]` に切り、切った後の長さが 0 以下なら隙間の計算から外す。境目をまたぐ呼び出し（`R0` より前に始まる・`R1` より後に終わる）は、**区間内に入った部分だけ**を数える（元の `ms` は表の呼び出しの行にそのまま残す）。`terminate` 内の呼び出し・隙間は 4.4 の対象外（区間そのものの時間として出す）。
+2. `cursor` の初期値は `R0`。呼び出しごとに、`start' = max(start, cursor)`、`end' = min(end, R1)`、**`start'` が `cursor` より大きければ `cursor 〜 start'` が隙間**（**次の呼び出しの手前**）。**実効 ms ＝ `max(cursor, end') − start'`**（呼び出しが `cursor` を進めた分。**常に 0 以上**。完全に入れ子の呼び出しは `end' < cursor` なので 0）。そのあと `cursor = max(cursor, end')`。例: 区間 `[0, 100]`、A `[10, 50]`、B `[20, 30]`（A の入れ子）、C `[60, 70]` → A: 隙間 10・実効 40（cursor 50）、B: `start'=50`・`end'=30` で実効 `max(50,30)−50 = 0`（隙間なし）、C: 隙間 10・実効 10（cursor 70）、最後の呼び出しの後 30。合計 10+40+0+10+10+30 = 100 ＝ `R1−R0` で、隙間と実効が打ち消し合う。`end' − start'` をそのまま使うと B が −20 になるので使わない。表の呼び出しの行・「呼び出しの合計」は元の `ms`（A 40・B 10・C 10 のまま）、**恒等式・PHP 全体・カードの比率は実効 ms** を使う（使い分け: 元の `ms` ＝ その呼び出しにかかった時間、実効 ms ＝ `response` 区間を重複なく占めた時間）。
+3. 最後の呼び出しの後（`cursor 〜 R1`）は下の「最後の呼び出しの後」。
+
+| 隙間 | 範囲 | 帰属先 |
+| --- | --- | --- |
+| 呼び出しの間・区間の先頭 | 上の規則 2 の `cursor 〜 start'` | **次の呼び出しの帰属先**（自分の時間）。`stack` の各要素には「含む」時間として積み上げる |
+| 最後の呼び出しの後 | `cursor 〜 R1` | 帰属先なし。別枠「応答作成（最後の呼び出し以降）」（下） |
+| 他の区間 | `boot`・`routing`・`terminate` | 隙間として扱わない（区間そのものの時間） |
+
+**帰属先（呼び出し元）の決め方**: 次の呼び出しの `caller` が**基底クラスのフレーム**（`packages/` 配下、またはファイル名が `_Base` で始まるもの）のときは、`caller` ではなく `stack` を先頭から見て**最初の業務フレーム**（`app/` 配下で `_Base` で始まらないもの）を帰属先にする（例: `master_cache` の `caller` は `packages/nexus-core/src/Repositories/Master/_BaseMstRepository.php:62` で、本当の呼び出し元は `stack[0]` の `app/Repositories/Master/MstItemRepository.php:15`）。見つからなければ `caller` を使う。それも null なら「呼び出し元不明」。`stack` への積み上げも、業務フレームより上の要素だけにする。
+
+- 0.05 ms 未満の隙間は「微小」にまとめ、帰属先ごとの行にしない（仮置き。Q12）。
+- 帰属は**推定**（画像・表に「推定」と注記）。前のクエリの結果のハイドレート、呼び出し元より上位のロジック（`stack` は 3 フレームまで）が混ざりうる。確実に分けるには 4.5 の区間を使う。
+- 表示上の集約単位は**クラス（ファイル名の末尾）**。行の詳細は `ファイル:行`（絶対パスは元から出ない）。
+
+**最後の呼び出しの後の扱い（決め）**:
+
+- schema 1 では、**帰属せず別枠**「応答作成（最後の呼び出し以降）」とする。最後の呼び出しの呼び出し元へ寄せると、Response 組み立て・JSON 化・ミドルウェアの戻りがリポジトリの時間に見えて誤る。
+- **`truncated: true`（`calls` を後ろから落とした）のときは、別枠にしない**。落ちた呼び出しの時間が「応答作成」に混ざるので、「呼び出しが打ち切られたため、最後の呼び出しの後は求められない」という**警告**を出し、規則 2 の隙間も打ち切り位置までに限る。
+- schema 2 では、`controller` 区間の自分の時間（self）から出る（4.5）。この別枠は区間の外の時間だけになる。
+
+**恒等式（テストで固定）**: `response 区間の長さ = 実効 ms の合計 + 帰属した隙間の合計 + 微小の合計 + 応答作成`。値は 2 桁に丸めて保存されるので、**許容誤差は ±0.01 ms × 項の数**（テストは `assertAlmostEqual(delta=0.01*項数)`）。`boot 後のその他`（4.2 の内訳カード）は `routing + response の隙間・応答作成 + terminate` に分解して出す。
+
+### 4.5 区間（span）の計測（B。サーバーの変更あり）
+
+4.1 の「ミドルウェア・UseCase 単位は取らない」を、**opt-in の区間として取る**ことに改める（Q6 を更新。Q13）。実装は新しい PR（11 節の PR 4 以降）。
+
+#### 4.5.1 Laravel で取れる範囲（確認 = 読んだコード／要確認 = 実装時に実行で確かめる）
+
+| 対象 | 取り方 | 範囲・制約 |
+| --- | --- | --- |
+| 起動・ルート・応答・後処理 | 既に取っている 4 区間（4.1） | 変更なし |
+| ルートのミドルウェア | Laravel の Pipeline に入口・出口のイベントは無い（要確認: `Pipeline`・`Router::runRouteWithinStack`）。**`RouteMatched` のとき、local/testing のヘッダー有りのリクエストだけ、ルートのミドルウェア一覧を `TracedMiddleware:{元のクラス}` に差し替える**（元のミドルウェアをコンテナから作って `handle` を包み、`terminate` も中継する。パラメータ `throttle:60,1` は区間のラベルに出さない）。`RouteMatched` が `gatherMiddleware` より前に発火することは要確認 | **グローバルミドルウェア**（ルート決定の前）は包めず、`response` 区間の先頭の自分の時間に入る（`ResolveMasterVersion` 等はルートのミドルウェアなので入る）。差し替えは `route:list` に影響しないよう、そのリクエストのメモリ上のルートだけに行う。失敗したら差し替えずに通す |
+| Controller・UseCase | `_BaseController::execute()`（確認: `callable $useCase` を受けて JSON にする唯一の入口）の前後に区間を足す。`controller` 区間のラベルは `static::class::execute`（常に取れる）。`usecase` 区間は、クロージャの `ReflectionFunction::getClosureUsedVariables()` に `_BaseUseCase` のインスタンスが**あるときだけ**、そのクラス名（`::class` だけ。値・引数は読まない）で足し、**無ければ `usecase` 区間は作らない**（`getClosureThis` は見ない。決め）。実際の Controller（`api/app/Http/Controllers`）には `$this->execute(` が 64 か所（20 ファイル）あり、**51 か所は `fn () => $useCase->handle(…)`（44）、`function () use ($useCase …)`（5）、`MailboxController` の `use ($request, $useCase)`（2）で取れる**（grep で数えた）。残り 13 か所は `fn () => $this->xxxUseCase->handle(…)`（7）・`function () use ($request)`（5）・`match`（1）で取れず、`controller` 区間だけになる（Q14）。要確認: アロー関数の自動キャプチャが `getClosureUsedVariables` に含まれること | `_BaseUseCase` には `handle()` の入口が無く（`handle` のシグネチャは UseCase ごとに違う。確認: 基底は `UseCaseTrait` を使うだけ）、各 UseCase を触らずに入口・出口を取るにはこの方式になる。`controller`（`execute` 全体。`response()->json()` を含む）の中に `usecase`（`$useCase()` だけ）を入れ子で置くので、**`usecase` があるとき `controller` の自分の時間 ＝ 応答作成（JSON 化）**。取れない 13 か所では `controller` の自分の時間に UseCase の処理も入る |
+| トランザクション | `UseCaseTrait::executeWithTransaction()`（確認）の前後。区間 `transaction`（ラベル `static::class::executeWithTransaction`） | `TransactionBeginning`/`Committed`（4.1 の印）とは別に、コールバックの実行時間を持つ |
+| マスター・sys のリポジトリ | `queryOrMemory()` の実体は **`packages/nexus-core` の `Nexus\Core\Repositories\Master\_BaseMstRepository`・`…\System\_BaseSysRepository`**（確認）。区間 `repository`（ラベル `static::class::メソッド名`）を足すには packages を触る必要があり、`SpanProbe` を packages 側に置く（4.5.2 の決め） | 個別のリポジトリのメソッド（`Shard` 系など）は共通の入口が無い |
+| Service・個別のメソッド | 共通の基底が無い。**人が必要な所にだけ `SpanProbe::run('Class::method', fn)` を足す**（opt-in）。自動でのプロキシ生成・全クラスのラップはしない（侵襲が大きい） | 入れる対象は Q14 |
+| PHP の関数単位 | 対象外（1 節）。将来案: Excimer 等のサンプリングで関数単位の割合だけ出す。今回は設計しない | |
+
+#### 4.5.2 フックの入れ方（本番に影響しない・無効時はほぼコストゼロ）
+
+- **`SpanProbe` の置き場（決め）**: `packages/nexus-core/src/Tracing/SpanProbe.php`（namespace `Nexus\Core\Tracing`）。`queryOrMemory` の実体が `Nexus\Core` にあり、packages から `App\` は参照できない（`PackageIndependenceTest`。確認）ため、`App\Debug\LatencyTrace` が packages 側の `SpanProbe` にハンドラを差す向きにする（app → packages は許される向き）。`app/Support/` は存在しない（確認）ので作らない。`SpanProbe` は `App\` を参照しない静的なハンドラの入れ物で、ハンドラは既定 `null`。**本番のコードが参照するのは `SpanProbe` だけ**で、`App\Debug\LatencyTrace` は参照しない（4.3 の「`app/Debug` の外から参照しない」テスト (2) と `LatencyTraceIsolationTest` を保つ）。別案（packages を触らず、`app/` 側のラッパーだけで区間を足す）は、リポジトリの共通の入口に届かないので採らない。
+- `SpanProbe::run(string $label, Closure $fn)`: ハンドラが `null` なら `return $fn();` だけ（コストは静的プロパティの読み出し 1 回と分岐 1 回）。ハンドラがあるときは `enter` → `try { return $fn(); } finally { leave }`。`_BaseController::execute()` は既に closure を持つので新しい closure を作らない。
+- **ハンドラを入れるのは、`LatencyTraceServiceProvider` が登録済み（local/testing）で、かつヘッダー `X-Latency-Trace: 1` のリクエストの `begin()` のときだけ**。本番は登録しないので常に `null`。local でヘッダー無しのリクエストも `null`。`finish()` で必ず `null` に戻す。**ヘッダー無しのリクエストの先頭でも `null` に戻す**（前のリクエストのハンドラが残らない。常駐プロセス対策）。PHPUnit は `tearDown` で reset する（`SpanProbe::reset()` を公開）。
+- `enter`/`leave` は例外を握りつぶす（記録の失敗でリクエストを壊さない。4.3 の安全装置と同じ）。包んだ処理の例外は `finally` を通ってそのまま上へ出る。**例外のメッセージ・戻り値・引数は記録しない**。
+- **時計**: 区間は `hrtime(true)` で測るが、既存の `calls[].start_ms` は `microtime(true)` 起点なので、**`begin()` で `microtime(true)` と `hrtime(true)` を対に取り**、区間の `start_ms` は「`begin` 時の `microtime` 起点の値 ＋ (`hrtime` − `begin` 時の `hrtime`) を ms にした値」で出す（両者のずれを持ち込まない。これで `php_self` の恒等式と `calls[].span` の包含関係〔呼び出しの `[start, end]` が区間の `[start, end]` に入る〕が守られる。2 桁丸めの ±0.01 ms は許容）。
+- 1 回の区間のコスト: `hrtime` 2 回と配列の追加のみ（`debug_backtrace` は呼ばない。区間のラベルは呼び出し側が渡す文字列）。実装後にオーバーヘッドを 50 回で測り、9 節の注記に足す（必須）。
+- 区間は `enter` で `id`（連番）を採り、`leave` で時間を確定する。開いている区間のスタックの先頭が `parent`。0.05 ms 未満で、子の区間も呼び出しも持たない区間は `leave` で**捨てる**（ループ内で何千回も呼ばれる Service で件数と JSON が膨らむのを防ぐ。`id` は欠番になってよい）。**終了時（`finish()`）に閉じていない区間**（`exit`・致命的エラー）は、その時刻で閉じて `ms` を確定し、`truncated: true` にする。`terminating` が走らず保存されないものは記録しない（握りつぶす）。
+
+#### 4.5.3 ラベルの正規化（許可リスト方式。4.3 の `KeyNormalizer` に揃える）
+
+- ラベルは **`クラスの FQCN（先頭の `App\` は外す）` ＋ 任意で `::メソッド名`** だけ。呼び出し側は文字列定数か `static::class`・`__METHOD__` を渡し、**値・ID・パス・引数は渡さない**。
+- 保存前に検証: `^[A-Za-z_][A-Za-z0-9_\\]*(::[A-Za-z_][A-Za-z0-9_]*)?$` に合い、かつ先頭の名前空間が許可リストにあるものだけ。許可リスト（実態に合わせて確定。実装時に `api/composer.json`・`packages/*/composer.json` の psr-4 を grep して補う）: **`App\`（`App\Http\`・`App\Domain\*\Services\`・`App\Repositories\` など配下すべて。保存時は先頭の `App\` を外す）**、**`Nexus\Core\`**、**`NexusSecurity\`**、その他 `packages/nexus-*` の psr-4 の名前空間（`Nexus` で始まるもの。FQCN のまま）。**先頭が `App\` でない FQCN は、許可リストにあればそのまま、無ければ（`Illuminate\`・`Symfony\` 等）先頭 1 セグメント＋`…`**（`KeyNormalizer` の許可リスト外と同じ）。例: `class@anonymous…` → `(anonymous)`、closure → `{closure}`、`/Users/…` を含む → `…`。
+- ミドルウェアは、クラス名か別名（`auth.token` 等）の**`:` より前だけ**（パラメータは出さない）。
+- 区間にはファイル・行・`caller` を**持たせない**（絶対パス・相対パスとも出さない）。ラベルで足りる。バインド値・Redis の値・ヘッダー・`CLIENT_SECRET`・端末 ID・IP・`Authorization` を読まない原則（4.3）はそのまま。
+
+#### 4.5.4 遅い区間の見つけ方・比率（計算はスキル側）
+
+- 区間の **自分の時間（self）** ＝ 区間の `ms` − 直接の子の区間の `ms` の合計。**PHP の自分の時間（php_self）** ＝ self − その区間を `span` に持つ呼び出し（SQL・Redis・マスター）の実効 ms の合計（**重なりは 4.4 の規則 2 で除いた実効 ms を使い、それでも負なら 0 にクランプ**する。2 桁丸めの誤差の分）。**遅いロジックの順位は php_self の降順**（SQL 等が遅いのは呼び出しの表で見えるため、ここは PHP のロジックを見る）。表には self（IO 込み）も並べる。
+- **PHP 全体** ＝ `response` 区間の長さ − `response` 内の呼び出しの**実効 ms の合計**（4.4 の規則 2。元の `ms` の合計ではない。入れ子で二重に引かないため）。各区間の「PHP に占める比率」＝ php_self ÷ PHP 全体（区間の外の時間は 4.4 の規則で別行）。`boot`・`routing`・`terminate` は分母に入れず別に出す（仮置き。Q15）。
+- 目印: php_self が **1 ms 以上かつ PHP 全体の 5% 以上**の区間に「要注意」を付ける（判定ではなく目印。仮置き。Q16）。
+- 恒等式（テストで固定）: `Σ php_self ＋ 区間の外の時間（4.4 の規則）＝ PHP 全体`。
 
 ## 5. 取り出し方
 
@@ -166,6 +240,31 @@ APCu は使っていない。
 - `kind` は `sql` / `redis` / `master_cache`。`result` は `hit` / `miss` / null（不明）。`start_ms` は `LARAVEL_START`（無ければ代替。4.1）起点で、終了通知の時刻から `time` を引いて求める。`ms` は SQL・Redis は通知の `time`、Cache は吸収した Redis コマンドの `time`（4.1「束ね方」）。`sys:sys_deploy:schedule` の行はウォーム時の姿（外れた最初の 1 回だけ後ろに SQL が付く）。`traces[]` は 1 回ごと。
 - 保存するのはここにあるものだけ。バインド値・Redis の値・ヘッダー・本文のフィールドは**スキーマに無い**。クライアントも JSON を書く前に未知のキーを落とす。
 
+### 6.1 schema 2（spans の追加。PR 4 で固定）
+
+schema 1（上）に**キーを足すだけ**で、既存のキーの名前・意味・単位は変えない。
+
+```json
+{
+  "schema": 2,
+  "spans_truncated": false,
+  "spans": [
+    {"id": 2, "parent": null, "kind": "controller", "label": "Http\\Controllers\\Player\\PlayerController::execute", "start_ms": 30.0, "ms": 90.0},
+    {"id": 3, "parent": 2, "kind": "usecase", "label": "Domain\\Player\\PlayerMeUseCase::handle", "start_ms": 30.5, "ms": 80.0},
+    {"id": 4, "parent": 3, "kind": "transaction", "label": "Domain\\Player\\PlayerMeUseCase::executeWithTransaction", "start_ms": 40.0, "ms": 60.0}
+  ],
+  "calls": [
+    {"kind": "sql", "start_ms": 50.0, "ms": 1.8, "span": 4}
+  ]
+}
+```
+
+- 追加するのは、trace 直下の `spans`（配列。**`id` 昇順＝開始順**）・`spans_truncated`（bool）と、`calls[].span`（その呼び出しの時点で開いていた最も内側の区間の `id`。無ければ null）。`kind` は `middleware`（**PR 4b で足すまで出ない**。例には入れない）/ `controller` / `usecase` / `transaction` / `repository` / `custom`。`parent` は `id`（null＝最上位）。`id` は欠番を許す。
+- **schema の上げ方**: キーの追加だけなら `schema` を 1 つ上げ、読む側は既知のキーだけ使う（クライアントは今も未知のキーを落とす。6 節）。名前・意味・単位を変える・消すときは別の上げ方（下の移行を設計してから）。**`schema: 2` で保存する条件（決め）**: 既存のトレース有効条件（local/testing ＋ `X-Latency-Trace: 1`。4.3）に加え、**`SpanProbe` のハンドラが入っている（PR 4 のコードが有効）ときは常に `schema: 2`**（`spans` が空でも 2）。別のヘッダー・設定は足さない（4.5.2 のとおりヘッダー有りの全リクエストでハンドラを入れるため、ヘッダー有り＝ schema 2）。ハンドラが入らない（本番・ヘッダー無し・PR 4 より前）ときは今と同一の schema 1。したがって**現行の `model.py`（schema 1 だけ読む）は PR 4 のあとはヘッダー有りの全トレースを拒否する**ので、3b が PR 4 の必須の前提になる（11 節）。
+- **後方互換**: 読む側は `schema` が 1 でも 2 でも読む。`spans` が無い・空なら 4.4 の隙間の帰属だけで描く。**現行のクライアントは食い違う**: `tracelib/model.py` は `schema != 1` で `TraceFormatError` にし（`sanitize_trace`・`load` とも。確認）、未知のキー（`spans`・`calls[].span`）は落とす。したがって **schema 2 の読み込みへの変更は B のスキル側（PR 5）で行う**（`SCHEMA` の単一値を読める集合 `{1, 2}` にし、未知の新しい値は `spans` を無視して警告に変える）。この `model.py` の変更だけを **PR 3b として切り出し、PR 4 より前にマージする（必須。PR 4 の前提）**。A の PR（3a）は schema 1 のままで `model.py` を変えない。`sample-trace.json` は schema 1 のまま残し、schema 2 のサンプル（`sample-trace-spans.json`）を**別ファイル**として足してテストで固定する。README（schema 1 の正本）と `sample-trace.json` のキーの一致テストは今のまま、schema 2 のサンプルは README の schema 2 の節との一致を別のテストにする（schema 1 のテストを壊さない）。
+- **サイズ**: 上限 256 KB（`TraceStore::MAX_BYTES`。5 節）は変えない。**`spans` を落とす処理は `TraceStore` に新規で足す**（今は `calls` を後ろから落とす実装だけ。確認: `TraceStore.php`）。超えたときは次の順で落とし、落としたら `truncated: true`（spans を落としたら `spans_truncated: true` も）にする: ① 0.05 ms 未満の葉の区間（記録時にも捨てる。4.5.2）→ ② 呼び出しを後ろから（今の方式）→ ③ 区間を後ろから**葉だけ**（親を先に落とさない）。**葉の区間を落とすときは、その区間を `span` に持つ呼び出しの `span` を親の `id` に付け替える**（親が null なら null）。**`calls` が空でも 256 KB を超える場合**は ③ を続け、最後は最上位の区間だけが残る（それでも超える異常な場合は `spans: []` にして保存を続ける。保存は失敗させない）。区間は 1 件約 100 B で、件数の上限を **2000**（`calls`・`tx` の 5000 と別。仮置き。Q17）。
+- 機密: ラベルは 4.5.3 の許可リストを通ったものだけ。区間にも値・パス・引数のフィールドは**スキーマに無い**（クライアントも未知のキーを落とす）。
+
 ## 7. 出力（画像）
 
 標準ライブラリだけで動く制約は**保てる**（確認: api-latency の画像は、標準ライブラリで SVG 文字列を作り（`lib/svg.py`）、ヘッドレス Chrome で PNG にする（`lib/images.py`）。Chrome が無ければ SVG のまま残す）。追加の依存は入れない。日本語フォントは Chrome 任せ（`font-family` に Hiragino・Noto を並べる既存方式）。
@@ -198,6 +297,24 @@ APCu は使っていない。
 
 色は SQL＝青・Redis＝橙・マスター＝緑（api-latency の色定数 `C_*` と衝突しない範囲）。SQL の行数の集計カードは出さない（取れない）。
 
+### 7.1 画像の追加（隙間・区間。A は PR 3、B は PR 5）
+
+**A（schema 1 でも出る。4.4）**
+
+- タイムライン: 呼び出しの間（帰属した隙間）を **「PHP」の帯**（灰色。SQL 青・Redis 橙・マスター緑・api-latency の `C_*` と衝突しない色）で描く。最後の呼び出しの後は別の薄い帯「応答作成」。0.05 ms 未満の隙間は帯にしない。
+- 一覧: 種類 **「処理（呼び出しの間）」** の行を、呼び出し元ごとに 1 行（呼び出し元＝クラス ＋ `ファイル:行`、回数＝隙間の数、ms＝合計、「推定」の注記）。同じ呼び出し元の連続は `×N` に束ねる（7 節の規則）。
+- **呼び出し元別の合計**（表の下の小さな表、上位 10 件）: クラス・自分の時間（隙間の合計）・含む時間（`stack` で積み上げ）・PHP 全体に占める比率。
+- カード: 「PHP」を「隙間（帰属）X ms ／ 応答作成 Y ms ／ ルート決定 ／ 後処理」に分けて出す（4.4 の恒等式）。
+- 上位 30 件のルール（7 節）は隙間の行にも同じ（時間の長い順）。
+
+**B（schema 2 のときだけ。4.5）**
+
+- タイムラインを**入れ子の区間**にする: 区間を行にし、深さ（`parent` をたどった数）でインデントする。区間の帯は紫系（区間ごとに濃さを変えない）、その行の下に、`span` を持つ呼び出し（SQL・Redis・マスター）の印を重ねる。行の順は開始順（深さ優先）。深さが 6 を超える区間は親にまとめる。
+- 区間の自分の時間（php_self）の帯だけ濃く塗る（子の区間・呼び出しの時間は薄く）。「遅いのはどの区間の自分の時間か」が帯の濃さで見える。
+- 一覧の先頭に **「遅い区間（PHP の自分の時間の降順、上位 10 件）」**: ラベル・php_self・self（IO 込み）・PHP 全体に占める比率・要注意の目印（4.5.4）。この表があるとき、4.4 の「処理（呼び出しの間）」の行は**区間の外の時間だけ**にする（区間の中は測った値があるため、推定を出さない）。
+- 行が多いとき: 上位 30 件の規則に従うが、**残す行の親は必ず残す**（親が消えると入れ子が崩れるため）。同じラベル・同じ親の連続した区間は `×N` に束ねる。
+- 高さの上限 3000 px は変えない。入れ子で行が増えるので、上位 30 件を区間・呼び出しの合計で数える。
+
 **PR への貼り方**: api-latency の `attach_to_pr.py` は `<!-- latency:start/end -->`・ブランチ `screenshots/latency-pr-<N>`・`latency/<日時>/` を固定で持つ（確認）。api-trace は同じ流れ（一時 worktree で画像専用ブランチへ push → 本文のマーカー間を置換 → バックアップ）で、`<!-- trace:start/end -->`・`screenshots/trace-pr-<N>`・`trace/<日時>/` を使う。自作は **`scripts/attach_trace.py`**（`attach_to_pr.py` だと api-latency と同名で import が曖昧）。`main()` は `result.json`・ファイル接頭辞（`summary.`・`api-`）・`prbody.build_section`（latency 専用）・コミットメッセージ・tmp 接頭辞が固定なので再利用せず別に持ち、再利用するのは `push_images`・`run`・`backup_path`・`PermissionDenied` だけ。
 
 ## 8. スキルの作り（api-latency との共有）
@@ -224,6 +341,8 @@ APCu は使っていない。
 - 既定: 対象の指定が無いときは、シナリオの API 名の一覧を出して終了コード 2 で止まる（全件は `--all` で明示。回数が増えるため、SKILL.md の手順で人に確認する）。
 - 判定・警告線・遅い線を画像に重ねるのは `--from-result` のときだけ（Q11）。`--from-result` が無いときは判定を出さない。
 
+**追記（4.4・4.5・7.1 の影響）**: 隙間の計算・入れ子の描画・schema 2 の読み込みは `tracelib/` に自作し、**api-latency への追加の変更は無い**（上の 1〜4 のまま）。使う `svg.py` の部品は `head`・`text`で足りる（帯・入れ子の行は `tracelib/` で描く）。色（PHP の灰・区間の紫）は `tracelib/` の定数にし、api-latency の `C_*` と衝突しないことをテストで確かめる。
+
 配置: `.claude/skills/api-trace/{SKILL.md, references/, scripts/trace.py, scripts/attach_trace.py, scripts/tracelib/, scripts/tests/}`。`.opencode` は `.claude` へのリンクなので追加の作業は無い（確認: `.claude/README.md` で要確認）。`.gitignore` に `.trace-results/` を足す。
 
 ## 9. 回数・計測の対象
@@ -242,16 +361,34 @@ APCu は使っていない。
 | スキル（unittest。`scripts/tests`。既存と同書式） | 同じ呼び出しの束ね（×N）・上位 30 件＋残り・代表の選び方（中央値の回）・SVG が妥当な XML（`xml.dom.minidom`。既存 `SvgTest` と同じ）・日本語・`<` `&` のエスケープ・JSON スキーマの検証（未知のキーを落とす）・PR 本文のマーカー置換（`trace` のマーカーで二重にならない）・api-latency の import の確認 |
 | 既存 | api-latency の既存テストが変わらず通ること（`python3 -m unittest discover -s .claude/skills/api-latency/scripts/tests`）。`make check`（pint・PHPStan・全テスト）を通す |
 
+### 10.1 テスト（4.4・4.5・6.1 の追加分）
+
+| 対象 | 内容 |
+| --- | --- |
+| スキル（A。PR 3a） | 隙間の計算: 昇順・`cursor`（**重なる呼び出しの実効 ms**・入れ子で二重に数えない）・**`response` 区間でのクリップ（`boot` 内の呼び出し・境目をまたぐ呼び出し・`cursor` 初期値 `R0`）**・先頭の隙間・**基底フレーム（`_Base*`・`packages/`）を飛ばした帰属（`master_cache` の `stack[0]`）**・最後の呼び出しの後は別枠・**`truncated: true` のときは別枠にせず警告**・0.05 ms 未満は微小・`caller` null は「呼び出し元不明」・`mget` の `ms: 0` の行・`stack` への積み上げ。**恒等式**（4.4。許容誤差 ±0.01 ms × 項数）が `sample-trace.json` と、重なる呼び出し・`response` 外の呼び出しを足した JSON で成り立つ。SVG が妥当な XML・「PHP」の帯と「処理（呼び出しの間）」の行が出る |
+| サーバー（B。PR 4） | (1) ヘッダー無し・本番相当（登録メソッドに `production`）では `SpanProbe` のハンドラが `null` のまま、JSON は schema 1。(2) 入れ子の `parent`・`id`・`calls[].span`。(3) 包んだ処理が例外を投げても区間が閉じて、例外がそのまま出る・ハンドラの失敗でリクエストが壊れない。(4) **ラベルの正規化**: 無名クラス・closure・`/Users/…` を含む・値（`foo:123`）を含む・`throttle:60,1` を含むラベルが保存 JSON に出ない。JSON に `file`・`caller` が区間に無い。(5) 0.05 ms 未満の葉の捨て。(6) 256 KB を超えたときの落とす順（葉の区間 → 呼び出し → 葉だけの区間）と `spans_truncated`。(7) `Debug\LatencyTrace` を `app/Debug` の外から参照しない（既存 (2)）と、本番のコードは `SpanProbe` だけを参照するアーキテクチャテスト。**`SpanProbe` の追加で `LatencyTraceIsolationTest`・`PackageIndependenceTest` が変更なしで通る**（`SpanProbe` は `App\` を参照しない）。(8) 区間を足した `_BaseController`・`UseCaseTrait` で既存のテストが変わらず通る。(9) オーバーヘッドを 50 回で測る（必須）。(10) **`hrtime` と `microtime` の一致**: 同じ処理を SQL で挟み、区間の `[start, end]` に呼び出しが入ること（±0.01 ms）。(11) 葉の区間を落とすと `calls[].span` が親に付け替わる・`calls` が空でも 256 KB を超えるときの終了。(12) 閉じていない区間（例外・`exit` 相当）が `finish()` で閉じて `truncated: true`。(13) ヘッダー無しのリクエストの先頭で、前のハンドラが `null` に戻る。`tearDown` の reset |
+| スキル（B。PR 5） | schema 1 と 2 の両方を読む・**旧: `schema != 1` を拒否していたテストを「2 を読む・未知の新しい値は `spans` を無視して警告」に変える**・未知のキーを落とす。self・php_self の計算と**恒等式**（4.5.4）。入れ子の行（インデント・深さ 6 の丸め）・上位 30 件でも親が残る・`×N`。「遅い区間」の順位（php_self 降順）と要注意の目印・比率。`sample-trace-spans.json` の SVG が妥当な XML |
+
 ## 11. 実装の段取り（PR の分け方）
+
+| PR | 内容 | 状態・前提 |
+| --- | --- | --- |
+| 0 | 初版の設計 md | マージ済み |
+| 1（#111） | サーバー: `api/app/Debug/LatencyTrace/`（記録・保存・取得ルート）＋テスト。JSON スキーマ（6 節）を README に固定 | **マージ済み** |
+| 2（#112） | api-latency の後方互換の変更（8 節の 1〜4）＋テスト | **マージ済み** |
+| 3（#113） | スキル: `.claude/skills/api-trace/`（trace.py・画像・PR への貼り付け・SKILL.md ほか） | **マージ済み** |
+
+境界は JSON スキーマ（PR 1〜3 は上のとおり済み）。
+
+**PR の追加（4.4・4.5 の追記分。PR 0〜3 は上のとおり済み）**:
 
 | PR | 内容 | 前提 |
 | --- | --- | --- |
-| 0（この PR） | この設計 md | 人の承認 |
-| 1 | サーバー: `api/app/Debug/LatencyTrace/`（記録・保存・取得ルート）＋テスト。JSON スキーマ（6 節）をこの PR の README にも置き**ここで固定**する | 0 のマージ |
-| 2 | api-latency の後方互換の変更（8 節の 1〜4）＋テスト | 0 のマージ（1 と並行可） |
-| 3 | スキル: `.claude/skills/api-trace/`（trace.py・画像・PR への貼り付け・SKILL.md・両スキルの使い分けの表・`.gitignore`）。サンプルの画像を PR に貼る | 1・2 のマージ（スキーマは 1 で固定済み） |
-
-境界は JSON スキーマ。PR 3 は、PR 1 のマージ前でも、固定したスキーマのサンプル JSON で画像生成のテストまでは進められる。
+| 3a（A） | スキル: 4.4（隙間の帰属）・7.1 の A を `tracelib/` に新規で足す（`tracelib/` に隙間の計算はまだ無い）。**サーバー・スキーマ・`model.py` の変更なし**（schema 1 のまま） | PR 3 のマージ済み |
+| 3b（**必須**） | スキル: `model.py` が schema 1 と 2 の両方を読み（`SCHEMA` を読める集合 `{1, 2}` に）、知らない新しい値は `spans` を無視して警告（6.1）。旧「`schema != 1` を拒否」のテストを直す。**PR 4 より前にマージする**（PR 4 のあとはヘッダー有りの全トレースが schema 2 になり、現行の `model.py` は拒否するため） | 3a と並行可 |
+| 4 | サーバー: `packages/nexus-core` の `SpanProbe`（4.5.2）・`_BaseController::execute()`・`UseCaseTrait::executeWithTransaction()`・`_BaseMstRepository`/`_BaseSysRepository` の共通の入口に区間を足す。`TraceStore` に spans を落とす処理を新規で足す（6.1）。**実装の注意**: `LatencyTraceIsolationTest` は `packages/` も走査し、`App\Debug`・`Debug\LatencyTrace` の文字列を**コメントにも書かせない**ので、`SpanProbe` のコメント・docblock にもこの文字列を書かない。ハンドラの型は `?Closure`（またはインターフェース。PHPStan level 8 で `@var`・`@param Closure(string): mixed` と `run` の戻りの `@template T` / `@param Closure(): T` / `@return T` を付ける）。schema 2（6.1）を README・`sample-trace-spans.json` に**ここで固定**。オーバーヘッドの測定 | **3b のマージ**（必須）・人の確認（Q13・Q14） |
+| 4b（任意） | ルートのミドルウェアの差し替え（`TracedMiddleware`。4.5.1）。ルート・`terminate` に触るので **PR 4 の仕様から切り離し**、`kind: middleware` は 4b まで出ない（6.1） | 4 のマージ・Q13 の承認 |
+| 5 | スキル: 入れ子のタイムライン・「遅い区間」の表・比率（7.1 の B） | 4 のマージ（4 の前でも、固定したサンプルで画像生成のテストまでは進められる） |
 
 ## 12. 確認事項（人が決める点）
 
@@ -262,12 +399,18 @@ APCu は使っていない。
 | Q3 | 置き場と取得ルート | `api/app/Debug/LatencyTrace/`、`POST /api/debug/latency-trace/get`（local/testing のみ・認証なし） | packages は `App\` 参照不可。ルートは本番に登録しない | packages に置く（api 依存を Contract で逆転）。認証つきにする（ログインした本人のトレースだけ） |
 | Q4 | 取り出し方 | ID ヘッダー＋Redis に 120 秒保存 | nginx のヘッダーバッファ（設定無し）を超えうる | gzip+base64 のヘッダー（打ち切りあり） |
 | Q5 | Redis の「外れ」 | Cache の `CacheMissed` があるものだけ。生コマンドの外れは出さない | 戻り値を見られない | 生コマンドの戻り値を見るラッパー（侵襲が大きい） |
-| Q6 | ミドルウェア・UseCase の区間、行ロックの待ち | v1 では取らない。トランザクションの境目だけ印 | フックが無い／既存コードに手を入れる | `_BaseController::execute()` に区間を足す |
+| Q6 | ミドルウェア・UseCase の区間、行ロックの待ち（**追記: 区間は Q13 で更新**。行ロックの待ちは v1 のまま取らない） | v1 では取らない。トランザクションの境目だけ印 | フックが無い／既存コードに手を入れる | `_BaseController::execute()` に区間を足す |
 | Q7 | 回数と代表 | ウォームアップ 1＋計測 3、`total_ms` の中央値の回 | イメージが 3 回の平均 | 5 回・最も遅い回 |
 | Q8 | 部品の共有 | A（import）。api-latency に後方互換の追加 4 点 | 安全装置を 1 か所に | B（共通 lib）、C（コピー） |
 | Q9 | トレースする API の選び方 | シナリオは共有。`--only` と `--from-result` で選ぶ | api-latency の検証が未知キーを拒否する。書式を変えない | シナリオに `trace` キーを足す（api-latency の検証と docs を直す） |
 | Q10 | SQL の行数の集計カード | 出さない | `QueryExecuted` に行数が無い | PDO のラッパーで取る（侵襲が大きい） |
 | Q11 | 判定の線（警告 200 ms・遅い 500 ms）を画像に重ねる | `--from-result` のときだけ（api-latency の既定値のまま） | トレース時は遅くなるので数字の意味が違う | 重ねない |
+| Q12 | 隙間の帰属の規則（4.4） | 次の呼び出しの帰属先（基底フレームを飛ばした業務フレーム）に帰属（推定）。最後の呼び出しの後は別枠「応答作成」（`truncated` のときは警告）。0.05 ms 未満は微小。スキル側だけで出す。**0.05 ms は実測の根拠が無い仮置き。実機で見て調整する** | サーバーの変更が要らない。無理に寄せると誤る | 最後の呼び出しの後を最後の呼び出し元へ帰属。閾値を変える |
+| Q13 | 区間（span）をサーバーに足すか。ミドルウェアも包むか（Q6 を更新） | 足す（opt-in・local/testing のヘッダー有りだけ）。UseCase・Controller・transaction・共通のリポジトリの入口は PR 4、ミドルウェアは PR 4b（任意） | 既存コードへの変更が小さい `SpanProbe` で足せる。ミドルウェアはルートの差し替えで侵襲が大きい | ミドルウェアは取らない（隙間の帰属で足りるか使ってから決める）。区間を全く足さない（A だけ） |
+| Q14 | 区間を入れる対象の範囲 | `_BaseController::execute()`（controller・usecase）・`executeWithTransaction()`・`_BaseMstRepository`/`_BaseSysRepository` の共通の入口（packages の `SpanProbe` を使う）。Service・個別のリポジトリは、遅いと分かった所に人が `SpanProbe::run` を足す。**`usecase` 区間は、`execute()` の 64 か所のうち 51 か所（`$useCase->handle` 44・`use ($useCase …)` 7）で取れ、残り 13 か所（`$this->xxxUseCase` 7・`use ($request)` 5・`match` 1）は `controller` 区間だけ**（`getClosureThis` は見ない）。13 か所を取りたければ、その Controller の書き方を `$useCase` 変数に揃える | 共通の入口だけで既存コードの変更が小さい | 全 Service・全リポジトリに足す（変更が大きい）。足さない。13 か所を `getClosureThis`（Controller のみ許す）で拾う |
+| Q15 | PHP 全体の分母 | `response` 区間の PHP 時間（`boot`・`routing`・`terminate` は別に出す）。**`boot` が支配的な API（キャッシュが冷えた 1 回目など）では、`response` の比率だけを見ても全体の印象と合わないので、カードの `boot` と並べて出し、結論が変わらないかを実機で見て調整する** | ユーザーが直せるのはリクエスト処理のロジック | boot・terminate も含める |
+| Q16 | 「要注意」の目印の閾値 | php_self が 1 ms 以上かつ PHP 全体の 5% 以上。**実測の根拠が無い仮置き。実機で見て調整する** | 目印であり判定ではない。api-latency の判定とは別 | 閾値を変える・目印を出さない |
+| Q17 | 区間の件数上限と、将来のサンプリング | 2000 件。Excimer 等のサンプリングは今回の対象外（将来案） | `calls` の 5000 と別に持つ。サイズは 256 KB 内で落とす順を決めてある | 上限を変える。サンプリングを別の設計にする |
 
 ## 13. 確かめたことと実機の結果
 
