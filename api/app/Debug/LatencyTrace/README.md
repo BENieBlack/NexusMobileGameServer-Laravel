@@ -83,3 +83,18 @@
 | `result` | string / null | `hit` / `miss` / null（不明。書き込み・SQL・生の Redis） |
 
 数値は ms を小数 2 桁に丸めた値（`0.0` は `0` と書かれることがある）。
+
+## JSON スキーマ（schema 2。spans の追加）
+
+サンプル: [sample-trace-spans.json](sample-trace-spans.json)。schema 1 にキーを足すだけで、既存のキーの名前・意味・単位は変えない。サーバーが schema 2 で保存するのは PR 4 以降（それまでは schema 1 のまま）。正本は [設計 6.1](../../../../docs/design/api-trace/design.md)。スキル側の読み込み（`tracelib/model.py`）は schema 1 と 2 の両方を読み、未知の新しい値は `spans` を無視して警告にする。
+
+| キー | 型 | 内容 |
+| --- | --- | --- |
+| `schema` | int | `2` |
+| `spans_truncated` | bool | 上限（件数・256 KB）で区間を落としたか |
+| `spans[]` | `{id, parent, kind, label, start_ms, ms}` | `id` 昇順＝開始順。`id` は欠番を許す。`parent` は親の `id`（null＝最上位。親は必ず先にある） |
+| `calls[].span` | int / null | その呼び出しの時点で開いていた最も内側の区間の `id`。無ければ null |
+
+`spans[]` の `kind` は `middleware`（PR 4b まで出ない）/ `controller` / `usecase` / `transaction` / `repository` / `custom`。`label` は FQCN（先頭の `App\` は外す）＋任意で `::メソッド名`、または `(anonymous)` / `{closure}` / `…`。区間にファイル・行・`caller`・値は持たせない。
+
+読む側は、`spans` に 1 つでも不正（親が無い・循環・負の時間・`id` の順など）があれば `spans` を全部捨てて警告にする。親子の木が欠けると入れ子と self の計算が誤るため、部分的には残さない。

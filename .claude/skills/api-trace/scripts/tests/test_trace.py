@@ -20,6 +20,8 @@ from lib import prbody  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", ".."))
 SAMPLE = os.path.join(REPO, "api", "app", "Debug", "LatencyTrace", "sample-trace.json")
+SAMPLE_SPANS = os.path.join(REPO, "api", "app", "Debug", "LatencyTrace", "sample-trace-spans.json")
+README = os.path.join(REPO, "api", "app", "Debug", "LatencyTrace", "README.md")
 
 
 def load_script(name, path):
@@ -92,7 +94,7 @@ class SanitizeTest(unittest.TestCase):
         self.assertEqual(t["calls"][0]["stack"], ["app/Z.php:3"])
 
     def test_schema_mismatch_and_bad_shape(self):
-        for bad in ({"schema": 2}, [], None):
+        for bad in ({"schema": 0}, {"schema": "2"}, {"schema": True}, {}, [], None):
             with self.assertRaises(model.TraceFormatError):
                 model.sanitize_trace(bad)
 
@@ -103,6 +105,227 @@ class SanitizeTest(unittest.TestCase):
         t = model.sanitize_trace(raw)
         self.assertEqual(t["calls"][0]["ms"], 0.0)
         self.assertEqual(t["calls"][0]["label"], "abc")
+
+
+def sample_spans():
+    with open(SAMPLE_SPANS, encoding="utf-8") as f:
+        return json.load(f)
+
+
+class SpansSchemaTest(unittest.TestCase):
+    def test_schema1_unchanged(self):
+        t = model.sanitize_trace(sample())
+        self.assertEqual((t["schema"], t["spans"], t["spans_truncated"], t["warnings"]), (1, [], False, []))
+        self.assertTrue(all(c["span"] is None for c in t["calls"]))
+
+    def test_schema1_ignores_span_keys(self):
+        raw = sample()
+        raw["spans"] = [{"id": 1, "parent": None, "kind": "custom", "label": "A", "start_ms": 0, "ms": 1}]
+        raw["calls"][0]["span"] = 1
+        t = model.sanitize_trace(raw)
+        self.assertEqual(t["spans"], [])
+        self.assertIsNone(t["calls"][0]["span"])
+
+    def test_schema2_read(self):
+        t = model.sanitize_trace(sample_spans())
+        self.assertEqual(t["schema"], 2)
+        self.assertEqual([s["id"] for s in t["spans"]], [2, 3, 4])
+        self.assertEqual([s["parent"] for s in t["spans"]], [None, 2, 3])
+        self.assertEqual([c["span"] for c in t["calls"]], [None, 2, 4, 4])
+        self.assertEqual(t["warnings"], [])
+        self.assertFalse(t["spans_truncated"])
+        self.assertEqual(len(t["calls"]), 4)
+
+    def test_schema2_empty_spans(self):
+        raw = sample_spans()
+        raw["spans"] = []
+        t = model.sanitize_trace(raw)
+        self.assertEqual((t["schema"], t["spans"], t["warnings"]), (2, [], []))
+        self.assertTrue(all(c["span"] is None for c in t["calls"]))
+        raw.pop("spans")
+        self.assertEqual(model.sanitize_trace(raw)["spans"], [])
+
+    def test_invalid_spans_dropped_with_warning(self):
+        def mut(f):
+            raw = sample_spans()
+            f(raw["spans"])
+            return model.sanitize_trace(raw)
+        cases = {
+            "missing parent": lambda sp: sp[1].update(parent=99),
+            "cycle": lambda sp: sp[0].update(parent=4),
+            "self parent": lambda sp: sp[0].update(parent=2),
+            "negative ms": lambda sp: sp[1].update(ms=-1.0),
+            "negative start": lambda sp: sp[1].update(start_ms=-0.5),
+            "non number": lambda sp: sp[1].update(ms="x"),
+            "bool id": lambda sp: sp[1].update(id=True),
+            "not ascending": lambda sp: sp.reverse(),
+            "duplicate id": lambda sp: sp[2].update(id=3),
+            "not an object": lambda sp: sp.append("x"),
+        }
+        for name, f in cases.items():
+            t = mut(f)
+            self.assertEqual(t["spans"], [], name)
+            self.assertEqual(len(t["warnings"]), 1, name)
+            self.assertTrue(all(c["span"] is None for c in t["calls"]), name)
+            self.assertEqual(len(t["calls"]), 4, name)
+
+    def test_huge_numbers_do_not_crash(self):
+        raw = sample_spans()
+        raw["spans"][1]["ms"] = 10 ** 400
+        t = model.sanitize_trace(raw)
+        self.assertEqual((t["spans"], len(t["warnings"])), ([], 1))
+        raw = sample_spans()
+        raw["calls"][0]["ms"] = 10 ** 400
+        raw["total_ms"] = -(10 ** 400)
+        raw["calls"][1]["start_ms"] = float("inf")
+        t = model.sanitize_trace(raw)
+        self.assertEqual((t["calls"][0]["ms"], t["total_ms"], t["calls"][1]["start_ms"]), (0.0, 0.0, 0.0))
+
+    def test_label_newline_and_alias_rules(self):
+        raw = sample_spans()
+        specs = [("controller", "Foo\n"), ("controller", "Foo\r\nBar"), ("controller", "auth.token"),
+                 ("middleware", "auth.token"), ("middleware", "sk-live-abcdefghijklmnop"),
+                 ("middleware", "john.smith.mail.example.com"),
+                 ("middleware", "auth"), ("middleware", "Foo\n")]
+        raw["spans"] = [{"id": i + 1, "parent": None, "kind": k, "label": lb, "start_ms": float(i), "ms": 1.0}
+                        for i, (k, lb) in enumerate(specs)]
+        got = [s["label"] for s in model.sanitize_trace(raw)["spans"]]
+        self.assertEqual(got, ["Foo", "FooBar", "auth…", "auth.token", "sk…", "john…", "auth", "Foo"])
+        for g in got:
+            self.assertFalse(any(c in g for c in "\n\r"))
+
+    def test_build_schema1_keeps_old_keys_and_warnings(self):
+        d = model.build_trace_json(SPEC, [trace(10), trace(20)])
+        t = d["traces"][0]
+        self.assertEqual(set(t), {"total_ms", "total_with_terminate_ms", "memory_peak_bytes", "truncated", "sections", "calls", "tx"})
+        self.assertNotIn("span", t["calls"][0])
+        raw = sample()
+        raw["schema"] = 3
+        t3 = model.sanitize_trace(raw)
+        d = model.build_trace_json(SPEC, [t3])
+        self.assertEqual((d["schema"], len(d["traces"][0]["warnings"])), (1, 1))
+        d = model.build_trace_json(SPEC, [model.sanitize_trace(dict(sample_spans(), schema=3))])
+        self.assertEqual(len(d["traces"][0]["warnings"]), 1)
+
+    def test_spans_not_a_list(self):
+        raw = sample_spans()
+        raw["spans"] = {"id": 1}
+        t = model.sanitize_trace(raw)
+        self.assertEqual((t["spans"], len(t["warnings"])), ([], 1))
+
+    def test_label_charset_normalized(self):
+        raw = sample_spans()
+        labels = ["/Users/someone/repo/app/X.php", "foo:123", "throttle:60,1", "C:\\Users\\x", "class@anonymous\x00/a",
+                  "Domain\\Player\\User123456789012345678901234567890::x", "123e4567-e89b-12d3-a456-426614174000",
+                  "{closure}", "(anonymous)", "auth.token", "Illuminate…", ""]
+        raw["spans"] = [{"id": i + 1, "parent": None, "kind": "custom", "label": lb, "start_ms": float(i), "ms": 1.0}
+                        for i, lb in enumerate(labels)]
+        got = [s["label"] for s in model.sanitize_trace(raw)["spans"]]
+        s = json.dumps(got)
+        for w in ("/Users", "someone", "123", "throttle:", "e89b", "anonymous\\x"):
+            self.assertNotIn(w, s)
+        self.assertEqual(got[0], "…")
+        self.assertEqual(got[1], "foo…")
+        self.assertEqual(got[2], "throttle…")
+        self.assertEqual(got[7:11], ["{closure}", "(anonymous)", "auth…", "Illuminate…"])
+        self.assertEqual(got[11], "…")
+
+    def test_unknown_span_keys_dropped_and_kind_falls_back(self):
+        raw = sample_spans()
+        raw["spans"][0].update(file="/Users/x/a.php", caller="app/A.php:1", args=["secret-xyz"], kind="future_kind")
+        t = model.sanitize_trace(raw)
+        self.assertEqual(set(t["spans"][0]), {"id", "parent", "kind", "label", "start_ms", "ms"})
+        self.assertEqual(t["spans"][0]["kind"], "custom")
+        for w in ("/Users", "secret-xyz", "app/A.php"):
+            self.assertNotIn(w, json.dumps(t))
+
+    def test_dangling_call_span_becomes_null(self):
+        raw = sample_spans()
+        raw["calls"][1]["span"] = 99
+        raw["calls"][2]["span"] = "3"
+        t = model.sanitize_trace(raw)
+        self.assertEqual([c["span"] for c in t["calls"]], [None, None, None, 4])
+
+    def test_span_limit_keeps_prefix(self):
+        raw = sample_spans()
+        raw["spans"] = [{"id": i, "parent": None, "kind": "custom", "label": "A", "start_ms": 0, "ms": 1}
+                        for i in range(model.MAX_SPANS + 5)]
+        t = model.sanitize_trace(raw)
+        self.assertEqual(len(t["spans"]), model.MAX_SPANS)
+        self.assertTrue(t["spans_truncated"])
+        self.assertEqual(len(t["warnings"]), 1)
+
+    def test_spans_truncated_flag_kept(self):
+        raw = sample_spans()
+        raw["spans_truncated"] = True
+        self.assertTrue(model.sanitize_trace(raw)["spans_truncated"])
+
+    def test_unknown_newer_schema_ignores_spans_with_warning(self):
+        raw = sample_spans()
+        raw["schema"] = 3
+        t = model.sanitize_trace(raw)
+        self.assertEqual((t["spans"], t["schema"]), ([], 1))
+        self.assertEqual(len(t["warnings"]), 1)
+        self.assertTrue(all(c["span"] is None for c in t["calls"]))
+        self.assertEqual(len(t["calls"]), 4)
+
+    def test_sanitize_absolute_path_and_values_in_schema2(self):
+        raw = sample_spans()
+        raw["calls"][0]["caller"] = "/Users/someone/repo/app/X.php:1"
+        raw["calls"][0]["bindings"] = ["secret-xyz"]
+        raw["calls"][3]["label"] = "select * from `t` where `id` = 12345"
+        t = model.sanitize_trace(raw)
+        self.assertIsNone(t["calls"][0]["caller"])
+        s = json.dumps(t)
+        for w in ("secret-xyz", "12345", "/Users"):
+            self.assertNotIn(w, s)
+
+    def test_build_and_load_roundtrip(self):
+        t2 = model.sanitize_trace(sample_spans())
+        d = model.build_trace_json(SPEC, [t2, trace(100)])
+        self.assertEqual(d["schema"], 2)
+        again = model.load_trace_json(json.loads(json.dumps(d)))
+        self.assertEqual(again["schema"], 2)
+        self.assertEqual(len(again["traces"][0]["spans"]), 3)
+        self.assertEqual(again["traces"][1]["spans"], [])
+        v3 = json.loads(json.dumps(d))
+        v3["schema"] = 3
+        got = model.load_trace_json(v3)
+        self.assertEqual(got["schema"], 1)
+        self.assertEqual(got["traces"][0]["spans"], [])
+        self.assertTrue(got["traces"][0]["warnings"])
+
+    def test_sample_spans_fixed(self):
+        s = sample_spans()
+        self.assertEqual(s["schema"], 2)
+        self.assertEqual(list(s)[:6], ["schema", "total_ms", "total_with_terminate_ms", "memory_peak_bytes", "truncated", "spans_truncated"])
+        self.assertEqual(set(s) - set(sample()), {"spans_truncated", "spans"})
+        base = sample()
+        for k in base:
+            if k not in ("schema", "calls"):
+                self.assertEqual(s[k], base[k], k)
+        self.assertEqual([{k: v for k, v in c.items() if k != "span"} for c in s["calls"]], base["calls"])
+        for sp in s["spans"]:
+            self.assertEqual(list(sp), ["id", "parent", "kind", "label", "start_ms", "ms"])
+        self.assertEqual([sp["kind"] for sp in s["spans"]], ["controller", "usecase", "transaction"])
+        text = json.dumps(s)
+        self.assertNotIn("/Users", text)
+
+    def test_readme_schema2_section_matches_sample(self):
+        with open(README, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("## JSON スキーマ（schema 2", text)
+        sec = text.split("## JSON スキーマ（schema 2", 1)[1]
+        s = sample_spans()
+        for key in ("schema", "spans_truncated", "spans[]", "calls[].span"):
+            self.assertIn("| `%s` |" % key, sec)
+        self.assertIn("{id, parent, kind, label, start_ms, ms}", sec)
+        self.assertEqual(list(s["spans"][0]), ["id", "parent", "kind", "label", "start_ms", "ms"])
+        for k in s["spans"][0]:
+            self.assertIn(k, sec.split("{id, parent, kind, label, start_ms, ms}")[0] + "{id, parent, kind, label, start_ms, ms}")
+        for kind in model.SPAN_KINDS:
+            self.assertIn(kind, sec)
+        self.assertIn("sample-trace-spans.json", sec)
 
 
 class RepresentativeTest(unittest.TestCase):
