@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
  * 後から流した方は「実行済み」とみなされて黙って飛ばされる。
  *
  * trx と log は同じシャードDBに同居しているため、shard ディレクトリの中で一意でなければならない。
- * 以前は trx/log が別ディレクトリで、同名の create_*_tables.php があり、log のテーブルが作られていなかった。
+ * 以前は trx と log が別ディレクトリで、同名の create_*_tables.php があり、log のテーブルが作られていなかった。
  */
 class MigrationNameUniquenessTest extends TestCase
 {

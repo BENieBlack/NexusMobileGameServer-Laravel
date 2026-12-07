@@ -7,15 +7,15 @@ use Nexus\Core\Models\_BaseModel;
 /**
  * _BaseLog
  *
- * Logデータベースのモデル基底クラス
+ * log_* テーブルのモデル基底クラス（プレイヤーと同じシャードに書く）
  * Unit of Workパターンで管理されるログデータ
  */
 abstract class _BaseLog extends _BaseModel implements _BaseLogInterface
 {
     /**
-     * ログテーブルは log データベース接続を使用
+     * ログテーブルはプレイヤーの割り当てシャード（shardN）の接続を使用
      *
-     * 既定はnull。ログはプレイヤーのTrxシャードと対になるLogDBへ書くため、
+     * 既定はnull。ログはプレイヤーのシャードと同じDBへ書くため、
      * 固定してしまうと全プレイヤーのログが同じシャードに集まってしまう。
      * setConnection() や ::on() で明示された場合はそちらが優先される。
      *
@@ -41,7 +41,7 @@ abstract class _BaseLog extends _BaseModel implements _BaseLogInterface
     }
 
     /**
-     * ログイン中プレイヤーの割り当てシャードに対応するLogDB接続を返す
+     * ログイン中プレイヤーの割り当てシャードの接続（shardN。log_* は同じシャードに入る）を返す
      *
      * アプリケーション層でオーバーライドして接続名を返す
      */

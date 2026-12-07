@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * LogDB用ガチャログテーブル作成マイグレーション
+ * シャード DB 用のガチャログテーブル作成マイグレーション
  *
  * 注意: このマイグレーションは`php artisan shard:migrate`で実行してください。
  */

@@ -10,7 +10,7 @@ use NexusTidb\Traits\UuidPrimaryKey;
 /**
  * _BaseLog
  *
- * Logデータベースのモデル基底クラス
+ * log_* テーブルのモデル基底クラス（プレイヤーと同じシャードに書く）
  * Unit of Workパターンで管理されるログデータ
  */
 abstract class _BaseLog extends PersistenceBaseLog implements _BaseLogInterface
@@ -19,9 +19,9 @@ abstract class _BaseLog extends PersistenceBaseLog implements _BaseLogInterface
     use UuidPrimaryKey;
 
     /**
-     * ログイン中プレイヤーの割り当てシャードに対応するLogDB接続を返す
+     * ログイン中プレイヤーの割り当てシャードの接続を返す
      *
-     * ログは対になるTrxシャードと同じ番号のLogDBへ書く（shard2 → shard2）
+     * ログはプレイヤーと同じシャードへ書く（shard2 → shard2）
      */
     protected static function resolveShardConnection(): ?string
     {

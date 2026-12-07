@@ -4,13 +4,13 @@
 
 ## 概要
 
-このパッケージは、シャード DB のすべての変更（INSERT/UPDATE/DELETE）をLogDBに自動記録し、障害時に任意の時点までデータを復旧可能にします。
+このパッケージは、シャード DB のすべての変更（INSERT/UPDATE/DELETE）を同じシャード DB の変更ログに自動記録し、障害時に任意の時点までデータを復旧可能にします。
 
 ### 主な機能
 
-- ✅ **自動変更ログ記録**: すべてのシャード DB 操作を自動でLogDBに記録
-- ✅ **完全整合性保証**: シャード DB とLogDBを同時トランザクションで管理（ログ欠損ゼロ）
-- ✅ **LogDBシャーディング対応**: shard1→log1, shard2→log2の1:1マッピング
+- ✅ **自動変更ログ記録**: すべてのシャード DB 操作を自動で変更ログに記録
+- ✅ **完全整合性保証**: 変更ログを業務データと同じシャード DB・同じトランザクションで管理（ログ欠損ゼロ）
+- ✅ **シャーディング対応**: 変更ログは対応する shardN と同じ DB に入る（log_* 専用の接続は無い）
 - ✅ **差分UPDATE記録**: 変更された列のみ記録（ストレージ削減）
 - ✅ **バッチ書き込み最適化**: デフォルト1000件/バッチ
 
@@ -48,13 +48,13 @@ PITR_ENABLE_COMPRESSION=false           # JSON圧縮（オプション）
 
 ```php
 // 既存コード（変更不要）
-$playerRepository->persist($player); // INSERT/UPDATEを自動でLogDBに記録
-$playerRepository->delete($player); // DELETEを自動でLogDBに記録
+$playerRepository->persist($player); // INSERT/UPDATEを自動で変更ログに記録
+$playerRepository->delete($player); // DELETEを自動で変更ログに記録
 ```
 
 ### 4. トランザクション制御
 
-`UseCaseTrait::executeWithTransaction()`を使用すると、シャード DB とLogDBが同時にトランザクション管理されます。
+`UseCaseTrait::executeWithTransaction()`を使用すると、シャード DB（変更ログを含む）がトランザクション管理されます。
 
 ```php
 use App\Traits\UseCaseTrait;
@@ -66,7 +66,7 @@ class PlayerService
     public function createPlayer(array $data): Player
     {
         return $this->executeWithTransaction(function () use ($data) {
-            // この中の処理はシャード DB + LogDB で同時トランザクション
+            // この中の処理はシャード DB（log_* を含む）のトランザクション
             $player = new Player($data);
             $this->playerRepository->persist($player);
             
@@ -109,19 +109,19 @@ php artisan test --filter=Pitr
 ```
 1. DB::connection('system')->beginTransaction()
 2. DB::connection('shard1')->beginTransaction()
-3. DB::connection('log')->beginTransaction()  ← 同時開始
+3. DB::connection('shard1')->beginTransaction()  ← log_* 用の接続名も shard1 と同名で、resolveActiveConnections() が shard1 を 2 回返すため、同じ接続で 2 回目の beginTransaction が走る（ネストになる）
 4. ビジネスロジック実行
-5. QueryManager::flush() → シャード DB + LogDB PITR書き込み
+5. QueryManager::flush() → シャード DB（log_* を含む）へPITR書き込み
 6. DB::connection('system')->commit()
 7. DB::connection('shard1')->commit()
-8. DB::connection('log')->commit()  ← 同時コミット
+8. DB::connection('shard1')->commit()  ← 2 回目（ネストした分）の commit
 ```
 
-**結果**: シャード DB とLogDBが完全に同期、ログ欠損ゼロを保証
+**結果**: log_* が業務データと同じシャード DB に入り、同じトランザクションで commit されるため、ログ欠損が起きない（shardN は上記のとおり 2 回開閉される）
 
 ## パフォーマンス
 
-- **追加コスト**: +5〜10ms/リクエスト（LogDB書き込み）
+- **追加コスト**: +5〜10ms/リクエスト（変更ログの書き込み）
 - **ストレージ**: 1日あたり数GB〜数十GB（トラフィック依存）
 - **スループット**: バッチ書き込みで10,000 ops/sec以上
 
@@ -139,6 +139,6 @@ Proprietary
 ## 参考ドキュメント
 
 - [PITR基本設計](../../../docs/trx_point_in_time_recovery.md)
-- [LogDBシャーディング設計](../../../docs/log_db_sharding_design.md)
+- [LogDBシャーディング設計（旧設計。現状と異なる）](../../../docs/log_db_sharding_design.md)
 - [同時トランザクション方式](../../../docs/trx_pitr_synchronized_transaction.md)
 - [実装完了サマリー](../../../docs/pitr_implementation_summary.md)

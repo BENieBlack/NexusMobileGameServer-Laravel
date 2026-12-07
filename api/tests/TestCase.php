@@ -338,7 +338,7 @@ abstract class TestCase extends BaseTestCase
     }
 
     /**
-     * プレイヤーが割り当てられているLogDB接続名を返す
+     * プレイヤーが割り当てられているlog_* の接続名（shardN）を返す
      *
      * ログはtrxと同じシャードDBに同居している。対応は本番と同じShardMapperで求める
      */

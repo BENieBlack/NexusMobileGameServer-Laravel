@@ -10,7 +10,7 @@ use Nexus\Core\Utilities\ClockUtility;
  *
  * ガチャ実行ログ（log_action_gacha_draw）を管理するRepository。
  * 履歴は trx ではなく log へ積む。書き込みは UseCase のトランザクション終了時に
- * ログイン中プレイヤーのシャードに対応する LogDB へ反映される（接続はモデルが解決する）。
+ * ログイン中プレイヤーのシャード（log_* は同じシャード）へ反映される（接続はモデルが解決する）。
  *
  * @extends _BaseLogRepository<LogGachaDraw>
  */

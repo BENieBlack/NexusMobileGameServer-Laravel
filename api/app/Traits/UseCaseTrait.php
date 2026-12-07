@@ -21,7 +21,7 @@ trait UseCaseTrait
      * 処理フロー：
      * 1. トランザクション開始（sys, trx, log を同時に）
      * 2. コールバックを実行（クエリはQueryManagerにキューイング）
-     * 3. キューに溜まったクエリを実行（シャード DB + LogDB）
+     * 3. キューに溜まったクエリを実行（シャード DB（log_* を含む））
      * 4. すべてを同時にコミット（1つでも失敗したら全てロールバック）
      * 5. 通常ログをトランザクション外で実行（コミット後）
      *
@@ -106,7 +106,7 @@ trait UseCaseTrait
      */
     private function runTransaction(callable $callback): mixed
     {
-        // 使用する接続を収集（sys + trx + log）
+        // 使用する接続を収集（system + shard）
         $connections = $this->resolveActiveConnections();
 
         // すべてのトランザクションを同時に開始（PITR整合性保証）
@@ -121,7 +121,7 @@ trait UseCaseTrait
             $result = $callback();
 
             /**
-             * すべてのクエリをフラッシュ（シャード DB + LogDB PITRログ）
+             * すべてのクエリをフラッシュ（シャード DB（log_* と PITRログ））
              * PITRログも同一トランザクション内で実行される
              */
             $queryManager->flush();
@@ -143,7 +143,7 @@ trait UseCaseTrait
                 'trace' => $e->getTraceAsString(),
             ]);
 
-            // すべてをロールバック（シャード DB + LogDB PITR）
+            // すべてをロールバック（シャード DB（log_* と PITR））
             foreach ($connections as $conn) {
                 try {
                     DB::connection($conn)->rollBack();
@@ -204,7 +204,7 @@ trait UseCaseTrait
     /**
      * アクティブな接続を取得
      *
-     * system + (shard1, shard2, ...) + (shard1, shard2, ...)
+     * system + 各 shardN + 各 shardN（log_* 用の接続名は shardN と同名のため、同じ接続が 2 回入る）
      *
      * @return array<string>
      */
@@ -218,13 +218,13 @@ trait UseCaseTrait
         foreach ($shardConnections as $shardConn) {
             $connections[] = $shardConn;
 
-            // 対応するLogDB接続を追加
+            // 対応するlog_*の接続（shardNと同名）を追加
             try {
                 $logConn = ShardMapper::resolveLogConnection($shardConn);
                 $connections[] = $logConn;
             } catch (\InvalidArgumentException $e) {
-                // LogDBマッピングがない場合はスキップ
-                \Log::warning('LogDB mapping not found for PITR', [
+                // log_* の接続のマッピングがない場合はスキップ
+                \Log::warning('log_* connection mapping not found for PITR', [
                     'shard_connection' => $shardConn,
                 ]);
             }

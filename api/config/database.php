@@ -244,7 +244,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | シャード DB 故障時のポイントインタイムリカバリー設定
-    | shard_count: シャード DB/LogDBのシャード数（DB_SHARD_COUNTと同期）
+    | shard_count: シャード DB（log_* を含む）のシャード数（DB_SHARD_COUNTと同期）
     | active_shard_connections: トランザクションで使用するシャード DB 接続のリスト
     |
     */
