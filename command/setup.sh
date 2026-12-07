@@ -254,7 +254,7 @@ echo "Running API migrations (mst)..."
 migrate_group master mst
 
 echo "Running shard (trx and log tables) migrations for all shards..."
-"${COMPOSE[@]}" exec -T api-php php artisan trx:migrate --force
+"${COMPOSE[@]}" exec -T api-php php artisan shard:migrate --force
 
 echo "Running Tool migrations..."
 "${COMPOSE[@]}" exec -T tool-php php artisan migrate --path=database/migrations/adm --database=admin --force

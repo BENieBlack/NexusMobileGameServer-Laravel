@@ -3,6 +3,7 @@
 > **⚠️ 過去の設計資料です（2026-11-03 注記）**
 > 現在のコードと食い違う箇所があります: ログ専用DB（`log` / `log1`〜）は廃止され、`log_*` はプレイヤーと同じ `trxN` に入る。
 > 現行の仕組みは [CLAUDE.md](../CLAUDE.md) と `.claude/`（[database.md](../.claude/database.md)・[architecture.md](../.claude/architecture.md)）を参照してください。
+> 現在のコマンド名は `shard:migrate` / `shard:rollback` / `shard:status`（本文の `trx:migrate` などは旧名）。
 
 
 ## 概要

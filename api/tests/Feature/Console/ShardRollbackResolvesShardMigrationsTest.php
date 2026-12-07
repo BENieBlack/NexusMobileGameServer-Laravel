@@ -8,13 +8,13 @@ use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
- * trx:rollback が shard ディレクトリのマイグレーションを実際に見つけられることのテスト
+ * shard:rollback が shard ディレクトリのマイグレーションを実際に見つけられることのテスト
  *
  * --pretend で SQL を出すだけにするので、テスト DB のテーブルは落とさない。
  * パスを渡さないと、記録済みのマイグレーションが見つからず
  * "Migration not found" で何も戻さずに成功終了してしまう。
  */
-class TrxRollbackResolvesShardMigrationsTest extends TestCase
+class ShardRollbackResolvesShardMigrationsTest extends TestCase
 {
     #[Test]
     public function shardのパスを渡すと記録済みのマイグレーションを見つけて戻す_sq_lを出す(): void

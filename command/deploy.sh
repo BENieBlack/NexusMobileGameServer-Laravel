@@ -189,7 +189,7 @@ else
   echo "API (mst)..."
   migrate_group master mst
   echo "API (shard: trx と log のテーブル、全シャード)..."
-  "${COMPOSE[@]}" exec -T api-php php artisan trx:migrate --force
+  "${COMPOSE[@]}" exec -T api-php php artisan shard:migrate --force
   echo "TOOL (adm / tol)..."
   "${COMPOSE[@]}" exec -T tool-php php artisan migrate --path=database/migrations/adm --database=admin --force
   "${COMPOSE[@]}" exec -T tool-php php artisan migrate --path=database/migrations/tol --database=tool --force

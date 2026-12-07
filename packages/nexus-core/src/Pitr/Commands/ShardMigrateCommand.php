@@ -8,20 +8,20 @@ use Nexus\Core\Pitr\Logger\ShardMapper;
 use Nexus\Core\Pitr\Support\ShardMigrationPaths;
 
 /**
- * TrxMigrateCommand
+ * ShardMigrateCommand
  *
  * すべてのシャード（shard1, shard2, ...）に対してマイグレーションを実行
  * trx と log は同じシャードDBに同居しているので、両方のテーブルをこの1回で作る
  * 動的シャーディング対応（DB_SHARD_COUNTに応じてshard1, shard2, ...に実行）
  */
-class TrxMigrateCommand extends Command
+class ShardMigrateCommand extends Command
 {
     /**
      * The name and signature of the console command.
      *
      * @var string
      */
-    protected $signature = 'trx:migrate 
+    protected $signature = 'shard:migrate 
                             {--fresh : Drop all tables on each shard and re-run every migration}
                             {--force : Force the operation to run when in production}
                             {--seed : Indicates if the seed task should be re-run}

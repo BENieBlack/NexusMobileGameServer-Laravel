@@ -200,7 +200,7 @@ make seed
 
 ```bash
 # APIプロジェクト - シャードDB（すべてのシャード: shard1, shard2, ...。trx と log のテーブルを両方作る）
-docker exec api-php php artisan trx:migrate
+docker exec api-php php artisan shard:migrate
 
 # Toolプロジェクト - 管理者DB（接続名は admin、マイグレーションのパスは adm）
 docker exec tool-php php artisan migrate --database=admin --path=database/migrations/adm
@@ -210,11 +210,9 @@ docker exec tool-php php artisan migrate --database=tool --path=database/migrati
 ```
 
 **シャーディング対応マイグレーション:**
-- `trx:migrate` - 全シャードにマイグレーション（trx と log は同じシャードDBで、`database/migrations/shard/` に一緒に置く。`--fresh` で両方のテーブルを作り直す）
-- `trx:rollback` - 全シャードでロールバック
-- `migrate:shards` - すべてのトランザクションシャード（shard1, shard2, ...）に一括マイグレーション
-- `migrate:shards-status` - すべてのシャードのマイグレーション状態を確認
-- `migrate:shards-rollback` - すべてのシャードでロールバック
+- `shard:migrate` - 全シャードにマイグレーション（trx と log は同じシャードDBで、`database/migrations/shard/` に一緒に置く。`--fresh` で両方のテーブルを作り直す）
+- `shard:rollback` - 全シャードでロールバック
+- `shard:status` - すべてのシャードのマイグレーション状態を確認（`--database` `--pending`）
 
 **シャード割り当て:**
 

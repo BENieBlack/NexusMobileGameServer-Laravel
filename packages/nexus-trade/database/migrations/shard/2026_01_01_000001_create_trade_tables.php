@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * trx_trade_product - 商品ごとの交換回数
  *
- * 注意: このマイグレーションは `php artisan trx:migrate` で全シャードに流す。
+ * 注意: このマイグレーションは `php artisan shard:migrate` で全シャードに流す。
  * 接続はここで指定せず、実行側が --database で切り替える。
  */
 return new class extends Migration

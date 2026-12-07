@@ -16,7 +16,7 @@ return new class extends Migration
         // trx_notification: プレイヤー内ゲーム通知
         // ========================================
         // シャードDB（shard1, shard2, ...）に作成される
-        // php artisan trx:migrate で全シャードに適用すること
+        // php artisan shard:migrate で全シャードに適用すること
         Schema::create('trx_notification', function (Blueprint $table) {
             $table->id()->comment('通知ID（オートインクリメント）');
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
