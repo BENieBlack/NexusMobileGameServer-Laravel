@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from lib import auth, prbody, result, safety, scenario, stats, svg  # noqa: E402
+from lib import auth, client, prbody, result, safety, scenario, stats, svg  # noqa: E402
 
 
 class PercentileTest(unittest.TestCase):
@@ -177,6 +177,85 @@ class PrBodyTest(unittest.TestCase):
     def test_url(self):
         u = prbody.image_url("o/r", "screenshots/latency-pr-1", "latency/2026/a b.png")
         self.assertEqual(u, "https://github.com/o/r/blob/screenshots/latency-pr-1/latency/2026/a%20b.png?raw=true")
+
+
+class PrBodyMarkerArgTest(unittest.TestCase):
+    S, E = "<!-- trace:start -->", "<!-- trace:end -->"
+
+    def test_custom_markers_coexist_with_default(self):
+        body = prbody.replace_section("説明", "応答", )
+        body = prbody.replace_section(body, "流れ A", self.S, self.E)
+        self.assertEqual(body.count(prbody.START), 1)
+        self.assertEqual(body.count(self.S), 1)
+        again = prbody.replace_section(body, "流れ B", self.S, self.E)
+        self.assertIn("流れ B", again)
+        self.assertNotIn("流れ A", again)
+        self.assertIn("応答", again)
+        self.assertEqual(again.count(prbody.START), 1)
+
+    def test_custom_markers_broken_raises(self):
+        with self.assertRaises(prbody.MarkerError):
+            prbody.replace_section(self.S + "x", "y", self.S, self.E)
+
+    def test_default_ignores_custom(self):
+        body = prbody.replace_section("", "A", self.S, self.E)
+        self.assertEqual(prbody.replace_section(body, "B").count(self.S), 1)
+
+
+class SvgPublicNamesTest(unittest.TestCase):
+    def test_public_and_old_names(self):
+        self.assertIs(svg._head, svg.head)
+        self.assertIs(svg._text, svg.text)
+        self.assertTrue(svg.head(10, 20).startswith("<svg"))
+        self.assertIn("&lt;", svg.text(1, 2, "<"))
+
+
+class _FakeResp:
+    status = 200
+
+    def __init__(self, headers, body=b'{"a": 1}'):
+        self._h, self._b = headers, body
+
+    def read(self):
+        return self._b
+
+    def getheaders(self):
+        return self._h
+
+
+class _FakeConn:
+    def __init__(self, resp):
+        self.resp = resp
+
+    def request(self, *a, **k):
+        pass
+
+    def getresponse(self):
+        return self.resp
+
+    def close(self):
+        pass
+
+
+class RawWithHeadersTest(unittest.TestCase):
+    def make(self, headers):
+        c = client.Client("http://localhost:8080")
+        c._conn = _FakeConn(_FakeResp(headers))
+        return c
+
+    def test_returns_headers_lowercased_and_joined(self):
+        c = self.make([("X-Trace-Id", "abc"), ("Set-Cookie", "a=1"), ("set-cookie", "b=2")])
+        status, parsed, ms, h = c.raw_with_headers("GET", "/x")
+        self.assertEqual((status, parsed), (200, {"a": 1}))
+        self.assertGreaterEqual(ms, 0)
+        self.assertEqual(h["x-trace-id"], "abc")
+        self.assertEqual(h["set-cookie"], "a=1, b=2")
+
+    def test_raw_unchanged_three_values(self):
+        c = self.make([("X-Trace-Id", "abc")])
+        r = c.raw("GET", "/x")
+        self.assertEqual(len(r), 3)
+        self.assertEqual(r[:2], (200, {"a": 1}))
 
 
 if __name__ == "__main__":

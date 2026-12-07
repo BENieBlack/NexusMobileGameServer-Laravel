@@ -4,24 +4,26 @@ from urllib.parse import quote
 
 START = "<!-- latency:start -->"
 END = "<!-- latency:end -->"
-_RE = re.compile(re.escape(START) + r".*?" + re.escape(END), re.DOTALL)
+_RE = re.compile(re.escape(START) + r".*?" + re.escape(END), re.DOTALL)  # 既定のマーカー用（互換のため残す）
 
 
 class MarkerError(Exception):
     pass
 
 
-def replace_section(body, section):
-    """マーカーの間を置換する。無ければ末尾に追加する。同じ section なら何度やっても同じ結果。"""
+def replace_section(body, section, start=START, end=END):
+    """マーカーの間を置換する。無ければ末尾に追加する。同じ section なら何度やっても同じ結果。
+    start / end で別のマーカーを使える（api-trace が同じ PR に別の節を貼る）。"""
     body = body or ""
-    ns, ne = body.count(START), body.count(END)
-    if (ns, ne) not in ((0, 0), (1, 1)) or (ns == 1 and body.index(START) > body.index(END)):
+    ns, ne = body.count(start), body.count(end)
+    if (ns, ne) not in ((0, 0), (1, 1)) or (ns == 1 and body.index(start) > body.index(end)):
         raise MarkerError("PR 本文のマーカーが壊れています（%s が %d 個、%s が %d 個）。"
-                          "それぞれ 1 個ずつ（START が先）にするか、両方消してから実行してください" % (START, ns, END, ne))
-    block = START + "\n" + section.strip("\n") + "\n" + END
+                          "それぞれ 1 個ずつ（START が先）にするか、両方消してから実行してください" % (start, ns, end, ne))
+    block = start + "\n" + section.strip("\n") + "\n" + end
+    rx = _RE if (start, end) == (START, END) else re.compile(re.escape(start) + r".*?" + re.escape(end), re.DOTALL)
     body = body or ""
-    if _RE.search(body):
-        return _RE.sub(lambda m: block, body, count=1)
+    if rx.search(body):
+        return rx.sub(lambda m: block, body, count=1)
     sep = "\n\n" if body.strip() else ""
     return body.rstrip("\n") + sep + block + "\n"
 

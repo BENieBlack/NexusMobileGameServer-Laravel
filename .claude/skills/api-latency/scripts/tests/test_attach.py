@@ -52,6 +52,20 @@ class PushImagesTest(unittest.TestCase):
         self.assertTrue(rec.ran("git worktree remove"))
         self.assertTrue(rec.ran("git branch -D"))
 
+    def commit_args(self, rec):
+        return next(c for c in rec.calls if c[:2] == ["git", "commit"])
+
+    def test_commit_message_default_unchanged(self):
+        rec = Recorder({"git ls-remote": cp(2)})
+        self.push(rec)
+        self.assertEqual(self.commit_args(rec)[-1], "docs: 応答時間の画像を追加する")
+
+    def test_commit_message_argument(self):
+        rec = Recorder({"git ls-remote": cp(2)})
+        with mock.patch.object(a.subprocess, "run", rec):
+            a.push_images("/repo", "screenshots/x", "trace/x", self.d, ["summary.png"], commit_message="docs: 別の文")
+        self.assertEqual(self.commit_args(rec)[-1], "docs: 別の文")
+
     def test_existing_branch(self):
         rec = Recorder({"git ls-remote": cp(0)})
         self.push(rec)

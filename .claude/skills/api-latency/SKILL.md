@@ -52,6 +52,7 @@ description: ローカルの api（Docker の http://localhost:8090）の API �
 - トークン・秘密鍵（`CLIENT_SECRET`）・端末 ID は、ログ・結果・画像・PR 本文に出さない。出ていたら貼らずに直す。
 - 冪等キーのヘッダー名はこのサーバーでは `X-Unique-Request-Identifier`（`Idempotency-Key` ではない）。ハーネスが毎回新しい UUID を付ける。
 - テスト（統計・判定・SVG・シナリオ・本文置換）: `python3 -m unittest discover -s .claude/skills/api-latency/scripts/tests`
+- api-trace（処理の流れのスキル）が `lib/client.py`（`raw_with_headers`）・`lib/svg.py`（`head`・`text`）・`lib/prbody.py`（`replace_section` の `start`/`end`）・`attach_to_pr.push_images`（`commit_message`）を import して使う。これらの引数・公開名は後方互換で、既定の動作は変えない。
 
 ## 使わない場面
 

@@ -27,6 +27,12 @@ class Client:
 
     def raw(self, method, path, query=None, body_text=None, headers=None):
         """1 回呼ぶ。(status, parsed_json_or_None, elapsed_ms) を返す。接続失敗は OSError。"""
+        status, parsed, elapsed, _ = self.raw_with_headers(method, path, query, body_text, headers)
+        return status, parsed, elapsed
+
+    def raw_with_headers(self, method, path, query=None, body_text=None, headers=None):
+        """raw() に応答ヘッダーを足す。(status, parsed, elapsed_ms, resp_headers) を返す。
+        resp_headers は名前を小文字にした dict（同名の複数行は ", " でつなぐ）。api-trace が再利用する。"""
         if query:
             path = path + "?" + urlencode(query)
         for attempt in (0, 1):
@@ -47,7 +53,11 @@ class Client:
             parsed = json.loads(data.decode("utf-8")) if data else None
         except ValueError:
             parsed = None
-        return resp.status, parsed, elapsed
+        resp_headers = {}
+        for k, v in resp.getheaders():
+            k = k.lower()
+            resp_headers[k] = resp_headers[k] + ", " + v if k in resp_headers else v
+        return resp.status, parsed, elapsed, resp_headers
 
     def call(self, spec):
         """シナリオの 1 呼び出しを実行する。(ok, status, elapsed_ms) を返す。"""
