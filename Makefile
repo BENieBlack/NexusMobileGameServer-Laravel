@@ -119,13 +119,13 @@ tool-test-db: up
 	done
 
 migrate: up ## マイグレーションを実行
-	$(call migrate_group,migrate,system,sys)
-	$(call migrate_group,migrate,master,mst)
+	$(call migrate_group,migrate,system,system)
+	$(call migrate_group,migrate,master,master)
 	$(DOCKER_COMPOSE) exec -T api-php php artisan shard:migrate --force
 
 migrate-fresh: up ## マイグレーションをリセットして再実行（trx/logのテーブルも作り直す）
-	$(call migrate_group,migrate:fresh,system,sys)
-	$(call migrate_group,migrate:fresh,master,mst)
+	$(call migrate_group,migrate:fresh,system,system)
+	$(call migrate_group,migrate:fresh,master,master)
 	$(DOCKER_COMPOSE) exec -T api-php php artisan shard:migrate --fresh --force
 	# trx と log は同じシャードDBに同居し、マイグレーションも shard ディレクトリ 1 つにある。
 	# shard:migrate --fresh 1 回で trx と log の両方のテーブルを作り直す

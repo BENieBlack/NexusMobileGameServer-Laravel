@@ -746,7 +746,7 @@ protected $listen = [
 3. VIPポイントとVIPレベルを計算して更新
 
 ```php
-// database/migrations/sys/2026_08_04_000002_initialize_vip_points.php
+// database/migrations/system/2026_08_04_000002_initialize_vip_points.php
 
 public function up(): void
 {

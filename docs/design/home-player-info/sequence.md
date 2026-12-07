@@ -18,7 +18,7 @@ sequenceDiagram
     participant ST as StaminaService（nexus-stamina）
     participant CFG as 回復間隔の読み出し口（アダプタ・MstConfigService）
     participant R as Redis（mst キャッシュ）
-    participant MST as mst DB
+    participant MST as master DB
     participant TRX as シャード
 
     C->>S: POST /auth/login（Bearer, 冪等キー）
@@ -51,7 +51,7 @@ sequenceDiagram
 ```
 
 - **D5（2026-11-14）**: login のダイヤは `trx_diamond_list`（配列）ではなく `trx_diamond`（`X-Platform` の 1 行）を返す。ログインボーナスの無償ダイヤの付与先も、従来の `Apple` 固定から `X-Platform` の行に変わる。付与の既定 platform は、`DiamondDeliveryHandler` が `DefaultPlatformProviderInterface`（API 側の実装が `ApiSession::hasPlatform()` を見て、無ければ `null` → `Apple` にフォールバック）から得る。HTTP 以外の経路（ジョブ・CLI）は `Apple`。api.md 11 節。無償ダイヤの最終形は `trx_item` の `free_diamond`（platform 共通）で、移行前に別 platform の `free_amount` に残る分が見えないのは暫定（D6）。
-- MstConfig の読み出しは、スタミナの行の数に関わらず**回復間隔の読み出しは `findAllStaminas` につき 1 回**（行ごとに読み直さない）。テーブルは Redis に 1 キーで持つので、リクエスト内の実際の読み出しは Redis の GET が 1 回以下で、ミス時だけ mst DB に SELECT が 1 回（db.md 2 節の 4）。
+- MstConfig の読み出しは、スタミナの行の数に関わらず**回復間隔の読み出しは `findAllStaminas` につき 1 回**（行ごとに読み直さない）。テーブルは Redis に 1 キーで持つので、リクエスト内の実際の読み出しは Redis の GET が 1 回以下で、ミス時だけ master DB に SELECT が 1 回（db.md 2 節の 4）。
 - mst は読み取りなので、トランザクションの対象外（mst の接続は `executeWithTransaction` が開始する接続に含まれない。読んだ）。
 - 同じ回復間隔が、消費（`consumeStamina`）・回復アイテム（`recoverStaminaByItem`）・満タンまでの時間・レベルアップのリスナーでも使われる。これらは書き込みを伴い、**回復を反映した値を保存する**（db.md 2 節）。値の出どころはすべて同じ読み出し口。
 
@@ -73,7 +73,7 @@ sequenceDiagram
     participant ST as StaminaService
     participant CFG as MstConfigService
     participant R as Redis
-    participant MST as mst DB
+    participant MST as master DB
     participant LOG as ログ
 
     ST->>CFG: findRecoveryIntervalSeconds()
@@ -101,7 +101,7 @@ sequenceDiagram
     autonumber
     participant OP as 運営（運営ツール）
     participant T as 運営ツール
-    participant MST as mst DB
+    participant MST as master DB
     participant R as Redis（mst キャッシュ）
     participant C as クライアント
     participant S as サーバー
@@ -142,7 +142,7 @@ sequenceDiagram
     participant S as サーバー（SignUpUseCase）
     participant G as 初期データの付与（新しい Service。名前は S3）
     participant RES as CurrencyGranter（nexus-wallet）/ DiamondService / ItemService / StaminaService（直接呼び）
-    participant SYS as sys DB
+    participant SYS as system DB
     participant TRX as シャード（割り当て先）
     participant R as Redis
 
@@ -206,9 +206,9 @@ sequenceDiagram
     autonumber
     participant OP as 運営
     participant T as 運営ツール（tool）
-    participant MST as mst DB
+    participant MST as master DB
     participant FS as tool/public/masterdata
-    participant SYS as sys DB
+    participant SYS as system DB
 
     OP->>T: ビルド: `php artisan master:build`（運営ツールの画面でも同じ。master-distribution の db.md 6.6）
     T->>T: シートを読み、検査し、畳んで版の DB を作る（シート名 = テーブル名。mst_config・mst_player_level など）

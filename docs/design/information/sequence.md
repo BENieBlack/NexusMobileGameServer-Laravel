@@ -24,7 +24,7 @@ sequenceDiagram
     participant H as HomeUseCase
     participant I as InformationListService
     participant R as SysInformationRepository
-    participant DB as sys DB (sys_information)
+    participant DB as system DB (sys_information)
 
     C->>MW: POST /auth/login（X-Unique-Request-Identifier あり）
     MW->>MW: maintenance → platform → master.version → auth.token
@@ -57,7 +57,7 @@ sequenceDiagram
     autonumber
     participant H as HomeUseCase
     participant I as InformationListService
-    participant DB as sys DB
+    participant DB as system DB
     participant L as ログ
 
     H->>I: findPublishedList(now)
@@ -84,7 +84,7 @@ sequenceDiagram
     participant U as ListUseCase (Information)
     participant I as InformationListService
     participant R as SysInformationRepository
-    participant DB as sys DB (sys_information)
+    participant DB as system DB (sys_information)
 
     C->>MW: POST /information/list（X-Unique-Request-Identifier は付けない）
     MW->>MW: maintenance → platform → master.version → auth.token

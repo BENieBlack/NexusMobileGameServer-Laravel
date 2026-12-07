@@ -23,7 +23,7 @@
 
 ## 2. 16 テーブルの現状と新しい id
 
-現状は `packages/*/database/migrations/mst/` を読んだ結果。「参照元」は api・packages・tool の PHP を grep して洗った範囲（trx・log・mst・Model の relation）。「データ」は、開発用シーダー（`api/database/seeders/`）が行を入れるか。運営シートの中身は読めない（未確認）。
+現状は `packages/*/database/migrations/master/` を読んだ結果。「参照元」は api・packages・tool の PHP を grep して洗った範囲（trx・log・mst・Model の relation）。「データ」は、開発用シーダー（`api/database/seeders/`）が行を入れるか。運営シートの中身は読めない（未確認）。
 
 | # | テーブル（package） | 現状の主キー | 現状の自然キー | 参照元（列） | 開発のデータ | 新しい id（型・規則） | 移行後の主キー・unique |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -194,17 +194,17 @@ erDiagram
 
 | ファイル | 変えるテーブル |
 | --- | --- |
-| `packages/nexus-core-billing/database/migrations/mst/2026_01_01_000001_create_billing_tables.php` | 1〜4 と、`mst_in_app_purchase__l10n.mst_in_app_purchase_id` の型（bigint → string。PK `pk_in_app_purchase_language` の一部） |
+| `packages/nexus-core-billing/database/migrations/master/2026_01_01_000001_create_billing_tables.php` | 1〜4 と、`mst_in_app_purchase__l10n.mst_in_app_purchase_id` の型（bigint → string。PK `pk_in_app_purchase_language` の一部） |
 | 同 `…/shard/…create_billing_tables.php` | `trx_in_app_purchase_effect.mst_in_app_purchase_id` の型 |
-| `packages/nexus-core/database/migrations/mst/…create_resource_tables.php` | 5・6 |
-| `packages/nexus-event/…/mst/…create_event_tables.php` | 7 |
-| `packages/nexus-level/…/mst/…create_level_tables.php` | 8 |
-| `packages/nexus-login/…/mst/…create_login_tables.php` | 9 |
-| `packages/nexus-mailbox/…/mst/…create_mailbox_tables.php` | 10 |
-| `packages/nexus-mission/…/mst/…create_mission_tables.php` | 11 |
-| `packages/nexus-reward-track/…/mst/…create_reward_track_tables.php`、`…/shard/…create_reward_track_tables.php` | 12（PR ②）。`mst_reward_track_line.mst_in_app_purchase_id`・`trx_reward_track_line.mst_in_app_purchase_id` の型変更は **PR ④**（11 節。同じファイルを 2 回書き換える） |
+| `packages/nexus-core/database/migrations/master/…create_resource_tables.php` | 5・6 |
+| `packages/nexus-event/…/master/…create_event_tables.php` | 7 |
+| `packages/nexus-level/…/master/…create_level_tables.php` | 8 |
+| `packages/nexus-login/…/master/…create_login_tables.php` | 9 |
+| `packages/nexus-mailbox/…/master/…create_mailbox_tables.php` | 10 |
+| `packages/nexus-mission/…/master/…create_mission_tables.php` | 11 |
+| `packages/nexus-reward-track/…/master/…create_reward_track_tables.php`、`…/shard/…create_reward_track_tables.php` | 12（PR ②）。`mst_reward_track_line.mst_in_app_purchase_id`・`trx_reward_track_line.mst_in_app_purchase_id` の型変更は **PR ④**（11 節。同じファイルを 2 回書き換える） |
 | `packages/nexus-tag/…`、`packages/nexus-trade/…` | 13・14 |
-| `packages/nexus-vip/…/mst/…create_vip_tables.php` | 15・16 |
+| `packages/nexus-vip/…/master/…create_vip_tables.php` | 15・16 |
 
 手元・テストでは、書き換えた変更は通常の `make migrate` に反映されない。`make migrate-fresh` → `make seed` で作り直す。テスト DB は指紋の変化で自動的に作り直される（規約）。**mst はシート（または開発のシーダー）から作り直せる**ので、データを失っても再投入で戻る。戻せないのは trx（購入履歴）と log。
 

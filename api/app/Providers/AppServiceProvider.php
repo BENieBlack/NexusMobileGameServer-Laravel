@@ -519,9 +519,8 @@ class AppServiceProvider extends ServiceProvider
 
         // Load migrations from subdirectories
         $this->loadMigrationsFrom([
-            database_path('migrations/mst'),
-            database_path('migrations/sys'),
-            database_path('migrations/adm'),
+            database_path('migrations/master'),
+            database_path('migrations/system'),
         ]);
 
         // ==========================================

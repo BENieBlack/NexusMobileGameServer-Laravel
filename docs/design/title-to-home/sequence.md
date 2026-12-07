@@ -14,7 +14,7 @@ sequenceDiagram
     autonumber
     participant C as クライアント
     participant S as サーバー
-    participant SYS as sys DB
+    participant SYS as system DB
     participant TRX as シャード
     participant R as Redis
 
@@ -41,7 +41,7 @@ sequenceDiagram
     S->>SYS: 読む: sys_player
     rect rgb(235, 245, 255)
     Note over S,TRX: executeWithTransaction 開始
-    S->>SYS: 読む: mst_login_bonus*, mst_vip_*（mst DB）, trx_login_bonus, trx_vip_login_bonus
+    S->>SYS: 読む: mst_login_bonus*, mst_vip_*（master DB）, trx_login_bonus, trx_vip_login_bonus
     Note over S: last_login_at=null → 通常ボーナス 1 日目。更新前の last_login_at で判定
     S->>TRX: 書く: trx_login_bonus, log_action_login_bonus_receive, 報酬の反映先 trx_*
     S->>SYS: 書く: sys_player.last_login_at（判定の後）
@@ -76,7 +76,7 @@ sequenceDiagram
     autonumber
     participant C as クライアント
     participant S as サーバー
-    participant SYS as sys DB
+    participant SYS as system DB
     participant TRX as シャード
     participant R as Redis
 
@@ -117,7 +117,7 @@ sequenceDiagram
     autonumber
     participant C as クライアント
     participant S as サーバー
-    participant SYS as sys DB
+    participant SYS as system DB
 
     C->>S: POST /auth/sign_in（device_id）
     rect rgb(235, 245, 255)
@@ -141,7 +141,7 @@ sequenceDiagram
     autonumber
     participant C as クライアント
     participant S as サーバー
-    participant SYS as sys DB
+    participant SYS as system DB
     participant R as Redis
 
     C->>S: POST /agreement/consent など（期限切れのアクセストークン）

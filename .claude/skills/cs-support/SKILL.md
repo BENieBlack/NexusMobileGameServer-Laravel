@@ -69,7 +69,7 @@ gh issue list --repo BENieBlack/NexusMobileGameServer-Laravel \
 **プレイヤー個別の調査では最初にこれをやる。** trx系・log系はシャーディングされており、間違ったシャードを見ると「データが無い」という誤った結論になります。
 
 ```sql
--- sys DB（db-system / nexus-local-system）
+-- system DB（db-system / nexus-local-system）
 SELECT p.sys_player_id, n.node_no, n.node_name, n.status
 FROM sys_sharding_node_player p
 JOIN sys_sharding_node n ON n.id = p.sys_sharding_node_id

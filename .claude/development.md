@@ -18,7 +18,7 @@ DB 接続・マイグレーションの置き場所は [database.md](./database.
 | db-admin | 63060 | `{APP_NAME}-{APP_ENV}-admin` と `nexus-testing-admin`（tool のテスト用） |
 | db-tool | 63061 | `{APP_NAME}-{APP_ENV}-tool` |
 | db-system | 63062 | `-system` と `nexus-testing-system`、`nexus-testing-tool-system`（tool のテスト用） |
-| db-master | 63063 | `-master` と `nexus-testing-master`、`nexus-testing-tool-master`（tool のテスト用）、`nexus-testing-master-2026010101-0000000000000000`（版の切り替えのテスト用の 2 つ目の mst DB） |
+| db-master | 63063 | `-master` と `nexus-testing-master`、`nexus-testing-tool-master`（tool のテスト用）、`nexus-testing-master-2026010101-0000000000000000`（版の切り替えのテスト用の 2 つ目の master DB） |
 | db-shard1〜3 | 63161〜63163 | `-shard` と `nexus-testing-shard`（DB名は全シャード共通）。shard1・2 には `nexus-testing-tool-shard`（tool のテスト用）も |
 | redis | 63790 | キャッシュ（`CACHE_STORE=redis`）。冪等キーやシャード割当のキャッシュもここに入る |
 
@@ -33,7 +33,7 @@ DB 接続・マイグレーションの置き場所は [database.md](./database.
 1. `git pull --ff-only`（ローカルに未コミットの変更があれば中止）
 2. `docker compose up -d --build`
 3. `composer install`（api・tool）と、npm のビルド
-4. マイグレーション（api: sys / mst / trx / log、tool: adm / tol）。シードは流さない
+4. マイグレーション（api: sys / mst / trx / log、tool: admin / tool）。シードは流さない
 5. キャッシュの破棄、キューワーカーと Reverb の再起動
 6. `http://localhost:8090/up`（API）と `:8091/up`（TOOL）が応答するまで待つ
 
@@ -50,8 +50,8 @@ make up
 docker compose exec -T api-php composer install
 docker compose exec -T tool-php composer install
 make migrate
-docker compose exec -T tool-php php artisan migrate --path=database/migrations/adm --database=admin --force
-docker compose exec -T tool-php php artisan migrate --path=database/migrations/tol --database=tool --force
+docker compose exec -T tool-php php artisan migrate --path=database/migrations/admin --database=admin --force
+docker compose exec -T tool-php php artisan migrate --path=database/migrations/tool --database=tool --force
 make seed
 docker compose exec -T tool-php php artisan db:seed --class=AdminAccountSeeder --force
 ```
@@ -96,9 +96,9 @@ docker compose exec -T api-php php artisan test --testsuite=Architecture
 - テストは `nexus-testing-*` の DB を使う。マイグレーションはテスト自身が流す（`api/tests/RefreshMultipleDatabases.php`）。マイグレーションファイルの指紋が変わったときだけ `migrate:fresh` し、指紋は `api/storage/framework/testing/.migrated` に保存される
 - テストの時刻は `ClockUtility::setNow()` で固定し、`Tests\TestCase::setUp()` が毎回リセットする。日跨ぎの境界は `phpunit.xml` で `DAY_START_TIME=00:00:00` に固定している
 
-## テスト用の 2 つ目の mst DB
+## テスト用の 2 つ目の master DB
 
-版ごとの mst DB の切り替えを試すテスト（`api/tests/Feature/MasterVersion/`）は、2 つ目の mst DB `{APP_NAME}-testing-master-2026010101-0000000000000000` を使う。`docker-compose.yml` の db-master の `DB_NAMES` が作り、CI は専用の手順で作る。
+版ごとの master DB の切り替えを試すテスト（`api/tests/Feature/MasterVersion/`）は、2 つ目の master DB `{APP_NAME}-testing-master-2026010101-0000000000000000` を使う。`docker-compose.yml` の db-master の `DB_NAMES` が作り、CI は専用の手順で作る。
 
 - DB は MySQL のボリュームの初回作成時にしか作られない。**既存の開発者環境には作られない**ので、次のどちらかをする。
   - `docker compose down -v` でボリュームごと消して作り直す（開発データは `make migrate-fresh` と `make seed` で戻る）
@@ -106,9 +106,9 @@ docker compose exec -T api-php php artisan test --testsuite=Architecture
 - スキーマはテストが `ensureAltMstMigrated()`（`RefreshMultipleDatabases`）で作る。DB が無いと、作り方を添えてそのテストだけ失敗する（他のテストは巻き込まない）。
 - HTTP を通すテストが sys に版を入れるときは、`mst_database` に実在する DB（基底 DB の名前）を入れる。実体の無い名前だと、ミドルウェアがそこへ切り替えて mst を読めない。時計は基本シードの版の `start_at`（2026-02-22）より後にする。
 
-## 版ごとの mst DB の掃除とマイグレーション
+## 版ごとの master DB の掃除とマイグレーション
 
-マスターデータは、デプロイのたびに版ごとの mst DB（`{APP_NAME}-{APP_ENV}-master-{deploy_key}-{HASH16}`）が増える。操作の入口は [tool.md](./tool.md) の `master:*`。
+マスターデータは、デプロイのたびに版ごとの master DB（`{APP_NAME}-{APP_ENV}-master-{deploy_key}-{HASH16}`）が増える。操作の入口は [tool.md](./tool.md) の `master:*`。
 
 - 古い版の DB の掃除は手動で、tool-php で `php artisan master:cleanup`（付けないと対象の一覧だけ。`--execute` で実行）。保持する直近の版の数などは `tool/config/master_deploy.php`
 - `make migrate` / `make migrate-fresh` は基底 DB だけが対象で、版の DB には流れない。`make migrate-fresh` のあとは `make seed` が基底 DB を 1 つの版として sys に登録するので、tool を使わなくても API は動く

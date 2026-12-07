@@ -42,14 +42,14 @@
 
 | テーブル | ファイル（`NexusMobileGameServer-Laravel/` 起点） |
 | --- | --- |
-| `sys_player` `sys_player_device` `sys_sharding` `sys_sharding_node` `sys_sharding_node_player` | `packages/nexus-core/database/migrations/sys/2026_01_01_000001_create_core_tables.php` |
-| `sys_player_token`（ほか `sys_player_transfer_code` `sys_player_external_account`） | `packages/nexus-core-auth/database/migrations/sys/2026_01_01_000001_create_auth_tables.php` |
-| `sys_agreement` | `packages/nexus-agreement/database/migrations/sys/2026_01_01_000001_create_agreement_tables.php` |
+| `sys_player` `sys_player_device` `sys_sharding` `sys_sharding_node` `sys_sharding_node_player` | `packages/nexus-core/database/migrations/system/2026_01_01_000001_create_core_tables.php` |
+| `sys_player_token`（ほか `sys_player_transfer_code` `sys_player_external_account`） | `packages/nexus-core-auth/database/migrations/system/2026_01_01_000001_create_auth_tables.php` |
+| `sys_agreement` | `packages/nexus-agreement/database/migrations/system/2026_01_01_000001_create_agreement_tables.php` |
 | `trx_agreement` | `packages/nexus-agreement/database/migrations/shard/2026_01_01_000001_create_agreement_tables.php` |
-| `mst_login_bonus` `mst_login_bonus_content` | `packages/nexus-login/database/migrations/mst/2026_01_01_000001_create_login_tables.php` |
+| `mst_login_bonus` `mst_login_bonus_content` | `packages/nexus-login/database/migrations/master/2026_01_01_000001_create_login_tables.php` |
 | `trx_login_bonus` | `packages/nexus-login/database/migrations/shard/2026_01_01_000001_create_login_tables.php` |
 | `log_action_login_bonus_receive` | `packages/nexus-login/database/migrations/shard/2026_01_01_000001_create_login_log_tables.php` |
-| `mst_vip_*` | `packages/nexus-vip/database/migrations/mst/2026_01_01_000001_create_vip_tables.php` |
+| `mst_vip_*` | `packages/nexus-vip/database/migrations/master/2026_01_01_000001_create_vip_tables.php` |
 | `trx_vip_login_bonus` | `packages/nexus-vip/database/migrations/shard/2026_01_01_000001_create_vip_tables.php` |
 | `log_action_vip_login_bonus_receive`（ほか `log_action_vip_point_change`） | `packages/nexus-vip/database/migrations/shard/2026_01_01_000001_create_vip_log_tables.php` |
 | `trx_unit` `trx_item` `trx_equipment` | `packages/nexus-core/database/migrations/shard/2026_01_01_000001_create_resource_tables.php` |
@@ -57,8 +57,8 @@
 | `trx_wallet` `trx_wallet_balance` | `packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_tables.php` |
 | `trx_diamond` `trx_diamond_balance` | `packages/nexus-core-billing/database/migrations/shard/2026_01_01_000001_create_billing_tables.php` |
 | `trx_stamina` | `packages/nexus-stamina/database/migrations/shard/2026_01_01_000001_create_stamina_tables.php` |
-| `sys_deploy*` | `packages/nexus-version/database/migrations/sys/2026_01_01_000001_create_version_tables.php` |
-| `sys_maintenance` | `packages/nexus-maintenance/database/migrations/sys/2026_01_01_000001_create_maintenance_tables.php` |
+| `sys_deploy*` | `packages/nexus-version/database/migrations/system/2026_01_01_000001_create_version_tables.php` |
+| `sys_maintenance` | `packages/nexus-maintenance/database/migrations/system/2026_01_01_000001_create_maintenance_tables.php` |
 
 `log_action_login_bonus_receive` は `api/database/migrations/shard/` ではなく nexus-login パッケージ側にある。
 
@@ -195,11 +195,11 @@ null 可のカラムは `sys_sharding.description` だけ。それ以外はす�
 
 ### マスターデータの扱い
 
-- `mst_login_bonus*` は mst DB に置く読み取り専用。API は Eloquent（`MstLoginBonus` / `MstLoginBonusContent`）で mst DB を直接読む（クライアントへ SQLite 配信されるのは別系統で、ログインボーナスの判定はサーバーが行う）。
+- `mst_login_bonus*` は master DB に置く読み取り専用。API は Eloquent（`MstLoginBonus` / `MstLoginBonusContent`）で master DB を直接読む（クライアントへ SQLite 配信されるのは別系統で、ログインボーナスの判定はサーバーが行う）。
 - 通常ログインボーナスは `type = daily` かつ `is_active` の**最初の 1 件**だけが使われる（`LoginBonusRepositoryAdapter::firstOpenDailyBonus`）。`selectActiveByDay($day)` は引数を使わず、同じ 1 件を返す。日ごとの報酬は `mst_login_bonus_content.day` で引く。`LoginBonusService` のコメントにある「日数ごとに 1 レコード」は実装と合っていない。
 - カムバックは `type = comeback` の中から `required_absent_days <= 休眠日数` を `priority` 降順 → `required_absent_days` 降順に並べ、期間内の最初の 1 件。
 - 開発用の投入は `api/database/seeders/MstLoginBonusSeeder.php`（`daily_login`、7 日ループ、day1〜7 の報酬）。配布量は `content_quantity × amount`（`LoginBonusContent::getTotalQuantity()`）で、`amount` は倍率。シーダーは `content_quantity` に配布量（day1 は 100）、`amount` に 1 を入れる（以前は両方に同じ値を入れて積になっていたのを直した）。基本のシード（`DatabaseSeeder` の Phase 1）から呼ばれる。運営ツール側の編集経路は**未確認**。
-- 本番の登録経路（スプレッドシート → mst DB）は `.claude/database.md` 7 節の一般手順に従う想定で、ログインボーナス固有の確認はしていない。
+- 本番の登録経路（スプレッドシート → master DB）は `.claude/database.md` 7 節の一般手順に従う想定で、ログインボーナス固有の確認はしていない。
 
 ### trx_login_bonus（trx）
 
@@ -226,9 +226,9 @@ VIP のログインボーナスは通常・カムバックとは別テーブル�
 | `trx_vip_login_bonus` | trx | sys_player_id（pk_vip_login_bonus。プレイヤーごとに 1 行） | mst_vip_login_bonus_id、day、vip_level（tinyint unsigned）、received_at（dateTime）、created_at / updated_at |
 | `log_action_vip_login_bonus_receive` | trx と同じ DB | id | sys_player_id、mst_vip_login_bonus_id、day、vip_level、received_at、reward_type、reward_mst_id、reward_amount、is_paid、created_at |
 
-- VIP レベルは `sys_player.vip_point` から `VipLevelService::calculateLevel()` で算出する（レベル定義は mst の `mst_vip_level`、`packages/nexus-vip/database/migrations/mst/`）。
+- VIP レベルは `sys_player.vip_point` から `VipLevelService::calculateLevel()` で算出する（レベル定義は mst の `mst_vip_level`、`packages/nexus-vip/database/migrations/master/`）。
 - VIP 設定の選択は `MstVipLoginBonusRepository::selectActiveByVipLevel()`（`is_active` と対象レベル）。期間（`start_at` / `end_at`）の判定を `active()` スコープが行うかは**未確認**。
-- `mst_vip_*` に `deploy_key` が無いため、マスター配信（`MasterDataExporter`）の対象になるかは**未確認**。ログインボーナスの判定自体は API が mst DB を直接読むので配信は不要。
+- `mst_vip_*` に `deploy_key` が無いため、マスター配信（`MasterDataExporter`）の対象になるかは**未確認**。ログインボーナスの判定自体は API が master DB を直接読むので配信は不要。
 
 ### 復帰（カムバック）戦略
 

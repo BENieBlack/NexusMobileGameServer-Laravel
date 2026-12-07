@@ -181,7 +181,7 @@ packages/nexus-guild/
 ### Application層 (18ファイル)
 ```
 api/
-├── database/migrations/sys/
+├── database/migrations/system/
 │   └── 2026_08_07_000001_create_guild_tables.php
 ├── app/
 │   ├── Models/System/

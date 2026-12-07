@@ -1,4 +1,4 @@
-# マスター配信の シーケンス設計（版ごとの mst DB と start_at の切り替え。S2 のサーバー設計）
+# マスター配信の シーケンス設計（版ごとの master DB と start_at の切り替え。S2 のサーバー設計）
 
 運営ツールの build・import・巻き戻し・予約の取り消し・QA 完了・掃除の正常系と主要な異常系、トランザクション境界、ゲーム API の version 判定、録画用デプロイ、9 桁変換の手順。
 
@@ -16,9 +16,9 @@
 | R | `MasterDeployRunner`（tool。build・import の順序・排他・実行記録。**名前は仮称**で、build と import を分けるか 1 つにするかは実装 PR で決める。db.md 10.4。巻き戻し・取り消し・QA 完了・掃除・`resolve-unknown` は同じロックの中で動く別の操作） |
 | G | Google スプレッドシート（build 環境だけが読む） |
 | TOL | tool DB（`tool` 接続。`tol_master_deploy_run`） |
-| SYS | sys DB（`system` 接続。`sys_deploy*`。**ロックもここ**） |
+| SYS | system DB（`system` 接続。`sys_deploy*`。**ロックもここ**） |
 | WK | 作業用 DB（`{APP_NAME}-{env}-master-work-{UTC の YYYYMMDDHHMMSS}-{ランダム 4 文字}`。build の間だけ。時刻が入るので、実行記録の無い dry run の異常終了でも時刻で掃除できる。db.md 4.2） |
-| MST | 版の mst DB（`{APP_NAME}-{env}-master-{deploy_key}-{HASH}`。作成後は書き換えない）。基底 DB（雛形）は `BASE` と書く |
+| MST | 版の master DB（`{APP_NAME}-{env}-master-{deploy_key}-{HASH}`。作成後は書き換えない）。基底 DB（雛形）は `BASE` と書く |
 | ST | ストレージ（成果物。disk `master_artifact`。ローカルは `tool/public/masterdata/`。db.md 6.5.3）。上流の読み取り専用の置き場は `UP`（import だけ） |
 | RD | Redis（API と共有。キーは schedule・版つきの mst。db.md 8.3・8.4） |
 | API | ゲーム API（各サーバーが独立に判断する） |
@@ -36,9 +36,9 @@ sequenceDiagram
     participant R as Runner
     participant G as Google
     participant TOL as tool DB
-    participant SYS as sys DB
+    participant SYS as system DB
     participant WK as 作業用 DB
-    participant MST as 版の mst DB
+    participant MST as 版の master DB
     participant ST as ストレージ
     participant RD as Redis
 
@@ -85,8 +85,8 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant R as Runner
-    participant SYS as sys DB
-    participant MST as 版の mst DB
+    participant SYS as system DB
+    participant MST as 版の master DB
     participant TOL as tool DB
 
     R->>SYS: 同じ deploy_key と hash の sys_deploy_master を引く
@@ -112,8 +112,8 @@ sequenceDiagram
     participant R as Runner
     participant UP as 上流のストレージ
     participant TOL as tool DB
-    participant SYS as sys DB
-    participant MST as 版の mst DB
+    participant SYS as system DB
+    participant MST as 版の master DB
     participant ST as 自環境のストレージ
     participant RD as Redis
 
@@ -154,7 +154,7 @@ sequenceDiagram
     participant A1 as API サーバー 1
     participant A2 as API サーバー 2
     participant RD as Redis
-    participant SYS as sys DB
+    participant SYS as system DB
     participant ST as 配信ホスト（成果物）
 
     Note over RD: schedule キーに、未来の行すべてといまの版の 1 行が入っている
@@ -183,9 +183,9 @@ sequenceDiagram
     autonumber
     actor OP as 運営
     participant R as 巻き戻しの操作
-    participant SYS as sys DB
+    participant SYS as system DB
     participant TOL as tool DB
-    participant MST as 版の mst DB
+    participant MST as 版の master DB
     participant ST as ストレージ
     participant RD as Redis
 
@@ -232,7 +232,7 @@ sequenceDiagram
     autonumber
     actor OP as 運営
     participant R as 取り消しの操作
-    participant SYS as sys DB
+    participant SYS as system DB
     participant TOL as tool DB
     participant RD as Redis
 
@@ -276,7 +276,7 @@ sequenceDiagram
     autonumber
     actor OP as 運営
     participant D as 緊急停止の操作
-    participant SYS as sys DB
+    participant SYS as system DB
     participant TOL as tool DB
     participant RD as Redis
 
@@ -327,7 +327,7 @@ sequenceDiagram
     participant F as QA 完了の操作
     participant G as Google
     participant ST as ストレージ
-    participant SYS as sys DB
+    participant SYS as system DB
     participant TOL as tool DB
     participant DN as 下流の import
 
@@ -379,9 +379,9 @@ sequenceDiagram
     autonumber
     actor OP as 運営
     participant R as 掃除の操作
-    participant SYS as sys DB
+    participant SYS as system DB
     participant TOL as tool DB
-    participant MST as 版の mst DB
+    participant MST as 版の master DB
 
     OP->>R: 掃除（既定は dry-run。実行するときは dry-run を外す指定）
     R->>SYS: GET_LOCK（待たない）
@@ -417,9 +417,9 @@ sequenceDiagram
     autonumber
     actor OP as 運営
     participant R as resolve-unknown の操作
-    participant SYS as sys DB
+    participant SYS as system DB
     participant TOL as tool DB
-    participant MST as 版の mst DB
+    participant MST as 版の master DB
     participant RD as Redis
 
     OP->>R: master resolve-unknown（対象の run の id）
@@ -473,8 +473,8 @@ sequenceDiagram
     actor OP as 運営
     participant R as Runner
     participant UP as 上流のストレージ
-    participant MST as 一時の mst DB
-    participant SYS as sys DB
+    participant MST as 一時の master DB
+    participant SYS as system DB
 
     OP->>R: import（dry_run = true）
     R->>R: 環境設定の検査
@@ -501,7 +501,7 @@ sequenceDiagram
     participant R as Runner
     participant G as Google
     participant TOL as tool DB
-    participant SYS as sys DB
+    participant SYS as system DB
 
     OP->>R: build
     R->>SYS: GET_LOCK
@@ -523,9 +523,9 @@ sequenceDiagram
     autonumber
     participant R as Runner
     participant WK as 作業用 DB
-    participant MST as 版の mst DB
+    participant MST as 版の master DB
     participant TOL as tool DB
-    participant SYS as sys DB
+    participant SYS as system DB
 
     R->>TOL: phase work_db、作業用 DB の名前を記録
     R->>WK: 作成と投入
@@ -555,8 +555,8 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant R as Runner
-    participant SYS as sys DB
-    participant MST as 版の mst DB
+    participant SYS as system DB
+    participant MST as 版の master DB
     participant TOL as tool DB
     participant RD as Redis
 
@@ -613,9 +613,9 @@ sequenceDiagram
 sequenceDiagram
     autonumber
     participant R as Runner
-    participant MST as 版の mst DB
+    participant MST as 版の master DB
     participant ST as ストレージ
-    participant SYS as sys DB
+    participant SYS as system DB
 
     Note over R,SYS: 1 回目の build。成果物は置けたが、登録が失敗した
     R->>MST: 版の DB を作成
@@ -636,7 +636,7 @@ sequenceDiagram
     autonumber
     actor OP as 運営
     participant R as Runner
-    participant SYS as sys DB
+    participant SYS as system DB
     participant TOL as tool DB
 
     OP->>R: build（1 回目）
@@ -748,8 +748,8 @@ sequenceDiagram
     participant C as クライアント
     participant API as ゲーム API
     participant RD as Redis
-    participant SYS as sys DB
-    participant MST as 版の mst DB
+    participant SYS as system DB
+    participant MST as 版の master DB
 
     C->>API: GET /api/auth/version（deploy_version = 保存している sys_deploy.id）
     API->>API: リクエスト冒頭（ResolveMasterVersion）で CurrentMasterVersion が版を固定
@@ -783,7 +783,7 @@ sequenceDiagram
     autonumber
     actor DEV as 撮影担当
     participant S as RecordingDeploySeeder
-    participant SYS as sys DB
+    participant SYS as system DB
     participant ST as ストレージ
     participant RD as Redis
 

@@ -184,15 +184,15 @@ if [ "$SKIP_MIGRATE" -eq 1 ]; then
   warn_message "マイグレーションをスキップします（--skip-migrate）。"
 else
   step_message "マイグレーションを実行します"
-  echo "API (sys)..."
-  migrate_group system sys
-  echo "API (mst)..."
-  migrate_group master mst
+  echo "API (system)..."
+  migrate_group system system
+  echo "API (master)..."
+  migrate_group master master
   echo "API (shard: trx と log のテーブル、全シャード)..."
   "${COMPOSE[@]}" exec -T api-php php artisan shard:migrate --force
-  echo "TOOL (adm / tol)..."
-  "${COMPOSE[@]}" exec -T tool-php php artisan migrate --path=database/migrations/adm --database=admin --force
-  "${COMPOSE[@]}" exec -T tool-php php artisan migrate --path=database/migrations/tol --database=tool --force
+  echo "TOOL (admin / tool)..."
+  "${COMPOSE[@]}" exec -T tool-php php artisan migrate --path=database/migrations/admin --database=admin --force
+  "${COMPOSE[@]}" exec -T tool-php php artisan migrate --path=database/migrations/tool --database=tool --force
 fi
 
 # ============================================================================

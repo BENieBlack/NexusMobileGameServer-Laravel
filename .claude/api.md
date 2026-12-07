@@ -128,7 +128,7 @@
 
 ### 配信ファイルの作られ方
 
-マスターデータは運営ツールが、シートから作った版の DB（版ごとの mst DB）からテーブルグループ単位の SQLite を書き出して成果物にし、`sys_deploy_master` / `sys_deploy_master_table` / `sys_deploy` に登録する（`tool/app/Services/MasterBuildRunner.php`・`MasterImportRunner.php`・`MasterDataExporter.php`・`MasterDeployService.php`）。手順は [tool.md](./tool.md) を参照。`url` は成果物の置き場（ローカルは tool の `public/masterdata/{deploy_key}_{hash先頭16文字}/`）を指す相対パス。配信ホストは `master.base_url`（環境変数 `MASTER_PUBLIC_BASE_URL`。`config/master_distribution.php`。未設定・不正ならキーごと返さない。検査は `App\Domain\Version\Support\PublicBaseUrl`。asset 側は別設定 `asset_base_url`・`ASSET_PUBLIC_BASE_URL`）で返し、クライアントは `url` の前に付ける。`latest_deploy_key` は畳みの上限（T）で、最新の選択には使わない。
+マスターデータは運営ツールが、シートから作った版の DB（版ごとの master DB）からテーブルグループ単位の SQLite を書き出して成果物にし、`sys_deploy_master` / `sys_deploy_master_table` / `sys_deploy` に登録する（`tool/app/Services/MasterBuildRunner.php`・`MasterImportRunner.php`・`MasterDataExporter.php`・`MasterDeployService.php`）。手順は [tool.md](./tool.md) を参照。`url` は成果物の置き場（ローカルは tool の `public/masterdata/{deploy_key}_{hash先頭16文字}/`）を指す相対パス。配信ホストは `master.base_url`（環境変数 `MASTER_PUBLIC_BASE_URL`。`config/master_distribution.php`。未設定・不正ならキーごと返さない。検査は `App\Domain\Version\Support\PublicBaseUrl`。asset 側は別設定 `asset_base_url`・`ASSET_PUBLIC_BASE_URL`）で返し、クライアントは `url` の前に付ける。`latest_deploy_key` は畳みの上限（T）で、最新の選択には使わない。
 
 ## データ引き継ぎ
 

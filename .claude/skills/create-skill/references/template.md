@@ -77,7 +77,7 @@ name: trx-migration
 description: trx（トランザクション）系のマイグレーションを作成・修正するときに使う。全シャードに流す
   shard:migrate の使い方と、--fresh や --path の落とし穴を案内する。「trxのマイグレーションを作って」
   「シャードにテーブルを追加」「マイグレーションを直したのに反映されない」などで発動する。
-  mst/sys のマイグレーションには使わない。
+  master/system のマイグレーションには使わない。
 ---
 
 # trx系マイグレーションの作成
@@ -85,7 +85,7 @@ description: trx（トランザクション）系のマイグレーションを�
 ## 使う場面
 
 `packages/*/database/migrations/shard/` 配下のマイグレーションを触るとき。
-mst/sys は単一DBなのでこのスキルは不要。
+master/system は単一DBなのでこのスキルは不要。
 
 ## 手順
 

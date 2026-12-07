@@ -20,7 +20,7 @@ class NotificationServiceProvider extends ServiceProvider
     {
         $baseDir = __DIR__.'/../database/migrations';
 
-        foreach (['sys', 'shard'] as $type) {
+        foreach (['system', 'shard'] as $type) {
             $path = "{$baseDir}/{$type}";
             if (is_dir($path)) {
                 $this->loadMigrationsFrom($path);

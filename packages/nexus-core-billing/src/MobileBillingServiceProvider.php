@@ -85,7 +85,7 @@ class MobileBillingServiceProvider extends ServiceProvider
         $baseDir = __DIR__.'/../database/migrations';
 
         // 各サブディレクトリを個別に読み込む
-        foreach (['mst', 'shard', 'sys'] as $type) {
+        foreach (['master', 'shard', 'system'] as $type) {
             $path = "{$baseDir}/{$type}";
             if (is_dir($path)) {
                 $this->loadMigrationsFrom($path);

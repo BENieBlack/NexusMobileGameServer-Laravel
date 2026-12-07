@@ -23,7 +23,7 @@ class EventServiceProvider extends ServiceProvider
     public function boot(): void
     {
         // shard（trx と log のテーブル）はシャードごとに流す（shard:migrate）、mst は通常のmigrate
-        foreach (['mst', 'shard'] as $type) {
+        foreach (['master', 'shard'] as $type) {
             $path = __DIR__."/../database/migrations/{$type}";
 
             if (is_dir($path)) {
