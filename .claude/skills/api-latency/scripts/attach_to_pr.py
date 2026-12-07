@@ -45,7 +45,7 @@ def backup_path(d):
     return p
 
 
-def push_images(repo, branch, subdir, result_dir, files):
+def push_images(repo, branch, subdir, result_dir, files, commit_message="docs: 応答時間の画像を追加する"):
     tmp = tempfile.mkdtemp(prefix="latency-wt-")
     wt = os.path.join(tmp, "wt")
     local = "latency-tmp-" + branch.replace("/", "-")
@@ -69,7 +69,7 @@ def push_images(repo, branch, subdir, result_dir, files):
         for f in files:
             shutil.copy2(os.path.join(result_dir, f), dest)
         run(["git", "add", "-A", subdir], wt)
-        run(["git", "commit", "--quiet", "-m", "docs: 応答時間の画像を追加する"], wt)
+        run(["git", "commit", "--quiet", "-m", commit_message], wt)
         run(["git", "push", "origin", "%s:refs/heads/%s" % (local, branch)], wt)
     finally:
         run(["git", "worktree", "remove", "--force", wt], repo, check=False)
