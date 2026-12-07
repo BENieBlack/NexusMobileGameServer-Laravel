@@ -45,7 +45,7 @@ class NoFullTableSelectOnSystemTest extends TestCase
         $this->assertSame(
             [],
             $violations,
-            "Sysテーブルの全件取得は禁止されています:\n"
+            "Systemテーブルの全件取得は禁止されています:\n"
             .implode("\n", $violations)."\n"
             .'自分に関係する行は queryOrMemory()、それ以外は selectWithoutCache() に'
             .'条件と件数の上限を付けて使ってください。'
@@ -61,7 +61,7 @@ class NoFullTableSelectOnSystemTest extends TestCase
         };
 
         $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('Sysテーブルの全件取得は禁止');
+        $this->expectExceptionMessage('Systemテーブルの全件取得は禁止');
 
         $repository->selectAll();
     }
