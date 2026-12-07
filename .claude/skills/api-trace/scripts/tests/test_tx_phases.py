@@ -75,7 +75,7 @@ class TxPhaseComputeTest(unittest.TestCase):
             "begin が commit の間にもある": [("begin", 12), ("commit", 20), ("begin", 25), ("commit", 55)],
             "rollback がある": [("begin", 12), ("rollback", 55)],
             "区間の外": [("begin", 70), ("commit", 80)],
-            "最後の commit が区間の外（許容を超える）": [("begin", 12), ("commit", 55), ("commit", 60)],
+            "最後の commit が区間の外": [("begin", 12), ("commit", 55), ("commit", 60)],
         }
         for name, marks in cases.items():
             with self.subTest(name):
@@ -84,11 +84,23 @@ class TxPhaseComputeTest(unittest.TestCase):
                 self.assertEqual((s["begin_ms"], s["commit_ms"]), (0.0, 0.0))
                 self.assertAlmostEqual(s["php_self"], 30.0)
 
-    def test_last_commit_slightly_after_end_is_inside(self):
-        # 時計のずれを直す前の記録: 最後の COMMIT の印が区間の終点より 0.13 ms 後
+    def test_commit_mark_after_end_is_outside_so_no_phases(self):
+        # 終点より後の印は区間の外（許容なし）で、どの区間にも付かない。COMMIT フェーズは区間内の印（49.5 の 1 つ）だけ＝幅 0
         t = tx_trace([("begin", 12), ("begin", 14), ("commit", 49.5), ("commit", 50.13)], span=(10, 50))
         s = spans.compute(t)["spans"][0]
-        self.assertAlmostEqual(s["commit_ms"], 0.5)  # 区間の終点で切る
+        self.assertAlmostEqual(s["commit_ms"], 0.0)
+
+    def test_commit_mark_at_end_is_inside(self):
+        t = tx_trace([("begin", 12), ("begin", 14), ("commit", 49.5), ("commit", 50.0)], span=(10, 50))
+        s = spans.compute(t)["spans"][0]
+        self.assertAlmostEqual(s["commit_ms"], 0.5)
+
+    def test_commit_mark_at_end_with_float_error_is_inside(self):
+        # 実機（trace-04-album-list の traces[1]）: 22.04 + 8.97 は 31.009999999999998 で、印 31.01 が素の足し算の <= だと外れる
+        t = tx_trace([("begin", 23.0), ("begin", 24.0), ("commit", 30.5), ("commit", 31.01)], span=(22.04, 31.01), calls=())
+        t["spans"][0]["ms"] = 8.97
+        s = spans.compute(t)["spans"][0]
+        self.assertAlmostEqual(s["commit_ms"], 0.51)
 
     def test_phases_capped_by_php_self(self):
         t = tx_trace([("begin", 10), ("begin", 20), ("commit", 21), ("commit", 50)], span=(10, 50), calls=((22, 26),))
@@ -183,13 +195,13 @@ class TxAssignTest(unittest.TestCase):
         return by_label(spans.compute(t))
 
     def test_outer_commit_just_after_inner_end_belongs_to_outer(self):
-        # 内側が 30 で終わった直後（0.2 ms）の外側の commit の印は、許容つきの内側ではなく、許容なしで含む外側に付く
+        # 内側が 30 で終わった直後（0.2 ms）の外側の commit の印は、内側の外なので、含む外側に付く
         s = self.nested([("begin", 12), ("begin", 21), ("commit", 29), ("commit", 30.2), ("commit", 58)])
         self.assertAlmostEqual(s["Inner"]["commit_ms"], 0.0)  # 内側の commit の印は 29 の 1 つだけ（幅 0）
         self.assertGreater(s["Outer"]["commit_ms"], 27.0)  # 30.2〜58 は外側の COMMIT フェーズ
 
     def test_adjacent_next_span_mark_is_not_taken_by_previous(self):
-        # A [10,20] の直後に B [20.1,40]（同じ深さ）。B の begin の印は 20.2（A の許容内でもあるが B が含む）
+        # A [10,20] の直後に B [20.1,40]（同じ深さ）。B の begin の印は 20.2（A の外、B が含む）
         t = make([(1, None, 10, 10, "A"), (2, None, 20.1, 19.9, "B")], [])
         for sp in t["spans"]:
             sp["kind"] = "transaction"

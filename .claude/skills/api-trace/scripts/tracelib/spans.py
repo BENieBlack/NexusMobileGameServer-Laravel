@@ -13,7 +13,6 @@ from . import gaps as gapslib, model
 MAX_DEPTH = 6  # これより深い区間は親（深さ 6）の行にまとめる（設計 7.1）
 NOTABLE_MS = 1.0  # 「要注意」の目印: php_self がこの ms 以上（仮置き。Q16）
 NOTABLE_RATIO = 0.05  # かつ PHP 全体のこの割合以上（仮置き。Q16）
-TX_END_SLACK_MS = 0.3  # transaction 区間の終点より後ろに、この ms までの tx の印は区間内とみなす（仮置き。時計のずれを直す前の記録で、最後の COMMIT の印が終点より後に来る）
 SLOW_TOP_N = 10  # 「遅い区間」表の件数
 TOP_ROWS = model.TOP_N  # タイムラインの行数の上限（区間・呼び出しの合計。残す行の親は上限を超えても残す）
 
@@ -59,15 +58,11 @@ def _tx_phases(trace, info, r0, r1):
     txs = [s for s in info.values() if s["kind"] == "transaction"]
     marks = {s["id"]: [] for s in txs}
     for t in trace.get("tx") or []:
-        # 2 段で探す: まず許容なしで印を含む最も深い区間。無いときだけ終点の許容つき。
-        # 許容を最初から使うと、内側が終わった直後の外側の commit の印や、終点の直後に始まる隣の区間の印を取り違える
+        # 印を含む（start_ms <= at_ms <= end_ms）最も深い区間。区間の外の印はどこにも付けない（その区間は別枠なし）
         owner = None
-        for slack in (0.0, TX_END_SLACK_MS):
-            for s in txs:
-                if s["start_ms"] <= t["at_ms"] <= s["end_ms"] + slack and (owner is None or s["depth"] > owner["depth"]):
-                    owner = s
-            if owner is not None:
-                break
+        for s in txs:
+            if s["start_ms"] <= t["at_ms"] <= s["end_ms"] and (owner is None or s["depth"] > owner["depth"]):
+                owner = s
         if owner is not None:
             marks[owner["id"]].append(t)
     out = {}
@@ -101,8 +96,9 @@ def compute(trace, gp=None):
     eff = gp["call_eff"]
     r0, r1 = gp["r0"], gp["r1"]
     info = {}
+    # end_ms は記録に揃えて 2 桁に丸める（22.04 + 8.97 は 31.009999… で、終点ちょうどの印 31.01 が <= で外れるため）
     for sp in spans:
-        info[sp["id"]] = dict(sp, end_ms=sp["start_ms"] + sp["ms"], children=[], calls=[], depth=1, eff_ms=0.0)
+        info[sp["id"]] = dict(sp, end_ms=round(sp["start_ms"] + sp["ms"], 2), children=[], calls=[], depth=1, eff_ms=0.0)
     for sp in spans:  # id 昇順＝親が先（model が検証済み）なので、深さは親の深さ＋1
         if sp["parent"] is not None:
             info[sp["parent"]]["children"].append(sp["id"])
