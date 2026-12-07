@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * LogDB用リソースログテーブル作成マイグレーション
+ * シャード DB 用のリソースログテーブル作成マイグレーション
  *
  * 注意: このマイグレーションは`php artisan shard:migrate`で実行してください。
  */

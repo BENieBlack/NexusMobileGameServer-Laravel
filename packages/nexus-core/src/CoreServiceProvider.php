@@ -26,7 +26,7 @@ use Nexus\Core\UnitOfWork\Persistence\QueryManager;
  * - UnitOfWork: 書き込みをキューに積み、トランザクションの終わりにまとめて実行する（QueryManager）
  * - Pitr: trx の変更ログ（PITR）と、シャードごとのマイグレーション・ロールバックのコマンド
  *
- * プレイヤーはこのフレームワークの前提（trx/logの行は全て sys_player_id で引く）
+ * プレイヤーはこのフレームワークの前提（shard（log_* を含む）の行は全て sys_player_id で引く）
  * なので、実体とそのテーブルもこのパッケージが持つ。
  */
 class CoreServiceProvider extends ServiceProvider

@@ -312,7 +312,7 @@ class GachaDrawTest extends TestCase
         $totalCount = $itemCount + $unitCount + $equipmentCount;
         $this->assertEquals(1, $totalCount, 'Should have 1 item distributed');
 
-        // ガチャ実行ログ（log_action_gacha_draw）が Log の Repository 経由でプレイヤーのシャードの LogDB に 1 行書かれている
+        // ガチャ実行ログ（log_action_gacha_draw）が Log の Repository 経由でプレイヤーのシャードに 1 行書かれている
         $this->assertSame(
             1,
             DB::connection($this->playerLogConnection($this->testPlayerId))

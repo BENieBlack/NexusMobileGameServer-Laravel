@@ -121,7 +121,7 @@ class QueryManager implements QueryManagerInterface
         // 更新したモデルを、レスポンス用に控える
         $this->updatedResources->recordOperations($operations);
 
-        // PITRログをLogDBに記録（同一トランザクション内で実行）
+        // PITRログをシャード DB に記録（同一トランザクション内で実行）
         $this->flushPitrLogs();
 
         // ログはトランザクション外で実行するため、ここでは実行しない
@@ -153,7 +153,7 @@ class QueryManager implements QueryManagerInterface
     }
 
     /**
-     * PITRログをLogDBに記録（同一トランザクション内で実行）
+     * PITRログをシャード DB に記録（同一トランザクション内で実行）
      *
      * @return void
      */
@@ -173,7 +173,7 @@ class QueryManager implements QueryManagerInterface
                 }
             }
 
-            // LogDBにバッチ記録（同一トランザクション内）
+            // シャード DB にバッチ記録（同一トランザクション内）
             if (! empty($allPitrLogs)) {
                 $trxChangeLogger->logBatch($allPitrLogs);
             }

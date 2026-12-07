@@ -9,8 +9,8 @@ use Nexus\Core\Pitr\DataTransferObjects\ChangeLog;
 /**
  * TrxChangeLogger
  *
- * シャード DB の変更履歴をLogDBに記録する
- * トランザクション内で実行され、シャード DB とLogDBの整合性を保証
+ * シャード DB の変更履歴を同じシャード DB の変更ログに記録する
+ * トランザクション内で実行され、変更ログと業務データの整合性を保証
  */
 class TrxChangeLogger
 {
@@ -50,7 +50,7 @@ class TrxChangeLogger
             $groupedByLog[$logConn][] = $dto;
         }
 
-        // LogDBシャード毎に書き込み
+        // 書き込み先の接続（shardN）ごとに書き込み
         foreach ($groupedByLog as $logConn => $dtos) {
             $this->insertToLogDb($logConn, $dtos);
         }
@@ -68,7 +68,7 @@ class TrxChangeLogger
     }
 
     /**
-     * LogDBにINSERT実行
+     * 変更ログのINSERT実行
      *
      * @param  string  $logConnection
      * @param  array<ChangeLog>  $dtos

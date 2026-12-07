@@ -23,7 +23,7 @@ use Nexus\Core\Support\CustomCollection;
 abstract class _BaseLogRepository extends _BaseRepository implements _BaseLogRepositoryInterface
 {
     /**
-     * データベース接続名（通常は 'log'）
+     * データベース接続名（退避先。通常はプレイヤーの割り当てシャード shardN）
      */
     protected string $connection = 'shard1';
 
@@ -31,7 +31,7 @@ abstract class _BaseLogRepository extends _BaseRepository implements _BaseLogRep
      * 使用するデータベース接続名を返す
      *
      * setConnection() で明示されていればそれを、
-     * 無ければログイン中プレイヤーの割り当てシャードに対応するLogDBを使う。
+     * 無ければログイン中プレイヤーの割り当てシャードの接続を使う。
      */
     public function getConnection(): string
     {
@@ -43,7 +43,7 @@ abstract class _BaseLogRepository extends _BaseRepository implements _BaseLogRep
     }
 
     /**
-     * ログイン中プレイヤーの割り当てシャードに対応するLogDB接続を返す
+     * ログイン中プレイヤーの割り当てシャードの接続を返す
      *
      * アプリケーション層でオーバーライドして接続名を返す
      */
