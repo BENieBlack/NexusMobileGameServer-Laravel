@@ -4,8 +4,8 @@ namespace Tests\Feature\Notification;
 
 use App\Domain\Notification\Jobs\SendGuildNotificationJob;
 use App\Domain\Notification\Jobs\SendNotificationJob;
-use App\Models\Sys\SysFriendApply;
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysFriendApply;
+use App\Models\System\SysPlayer;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use NexusNotification\Constants\NotificationType;

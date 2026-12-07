@@ -5,7 +5,7 @@ namespace Tests\Unit\Domain\Version\UseCases;
 use App\Domain\Version\Responses\CheckResponse;
 use App\Domain\Version\Services\VersionService;
 use App\Domain\Version\UseCases\CheckUseCase;
-use App\Models\Sys\SysDeploy;
+use App\Models\System\SysDeploy;
 use Mockery;
 use Mockery\MockInterface;
 use Tests\TestCase;

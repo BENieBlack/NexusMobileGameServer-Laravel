@@ -6,9 +6,9 @@ use App\Domain\LoginBonus\Constants\LoginBonusConst;
 use App\Domain\LoginBonus\Support\VipLoginBonusReReceiveResult;
 use App\Exceptions\SystemDataException;
 use App\Models\Shard\TrxVipLoginBonus;
-use App\Repositories\Mst\VipLoginBonusRepositoryInterface;
+use App\Repositories\Master\VipLoginBonusRepositoryInterface;
 use App\Repositories\Shard\VipLoginBonusHistoryRepositoryInterface;
-use App\Repositories\Sys\SysPlayerRepository;
+use App\Repositories\System\SysPlayerRepository;
 use Nexus\Core\Utilities\ClockUtility;
 use NexusVip\Services\VipLevelService;
 

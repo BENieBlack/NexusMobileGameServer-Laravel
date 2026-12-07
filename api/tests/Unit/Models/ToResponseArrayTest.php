@@ -3,13 +3,13 @@
 namespace Tests\Unit\Models;
 
 use App\Domain\Stamina\Constants\StaminaConst;
-use App\Models\Mst\MstInAppPurchase;
+use App\Models\Master\MstInAppPurchase;
 use App\Models\Shard\TrxDiamondBalance;
 use App\Models\Shard\TrxEquipment;
 use App\Models\Shard\TrxStamina;
 use App\Models\Shard\TrxUnit;
-use App\Models\Sys\SysFriendApply;
-use App\Models\Sys\SysPlayer;
+use App\Models\System\SysFriendApply;
+use App\Models\System\SysPlayer;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 

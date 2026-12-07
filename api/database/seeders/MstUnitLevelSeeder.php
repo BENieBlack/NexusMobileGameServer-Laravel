@@ -3,9 +3,9 @@
 namespace Database\Seeders;
 
 use App\Domain\Common\Constants\RarityType;
-use App\Models\Mst\MstUnitLevel;
+use App\Models\Master\MstUnitLevel;
 use Illuminate\Database\Seeder;
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 
 /**
  * MstUnitLevelSeeder

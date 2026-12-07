@@ -7,7 +7,7 @@ use RuntimeException;
 /**
  * Eloquentによる即時書き込みを検出した際に投げる例外
  *
- * Sys/Trx/LogのデータはUnitOfWorkでキューイングし、
+ * System/Trx/LogのデータはUnitOfWorkでキューイングし、
  * UseCaseのトランザクション終了時に一括で反映する。
  * $model->save() などを直接呼ぶとトランザクション境界とPITRログの
  * 整合性が壊れるため禁止する。

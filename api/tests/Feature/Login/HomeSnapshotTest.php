@@ -87,7 +87,7 @@ class HomeSnapshotTest extends TestCase
     {
         $classes = [];
 
-        foreach (['Sys', 'Shard'] as $group) {
+        foreach (['System', 'Shard'] as $group) {
             foreach (glob(dirname(__DIR__, 3)."/app/Models/{$group}/*.php") ?: [] as $file) {
                 $class = "App\\Models\\{$group}\\".basename($file, '.php');
 

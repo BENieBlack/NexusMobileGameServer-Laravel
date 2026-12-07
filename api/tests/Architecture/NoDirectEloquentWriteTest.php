@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * アーキテクチャテスト: Eloquentによる即時書き込みの禁止
  *
- * Sys/Trx/LogのデータはUnitOfWorkにキューイングし、
+ * System/Trx/LogのデータはUnitOfWorkにキューイングし、
  * UseCaseのトランザクション終了時に一括で反映する規約。
  *
  * 実行時は _BaseModel が save() を拒否するが、テストのフィクスチャ投入のため

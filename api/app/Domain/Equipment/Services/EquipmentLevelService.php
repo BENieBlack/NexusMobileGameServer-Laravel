@@ -8,8 +8,8 @@ use App\Exceptions\GameException;
 use App\Exceptions\MasterDataException;
 use App\Exceptions\TransactionDataException;
 use App\Models\Shard\TrxEquipment;
-use App\Repositories\Mst\MstEquipmentLevelRepository;
-use App\Repositories\Mst\MstEquipmentRepository;
+use App\Repositories\Master\MstEquipmentLevelRepository;
+use App\Repositories\Master\MstEquipmentRepository;
 use App\Repositories\Shard\TrxEquipmentRepository;
 use NexusLevel\Services\_BaseLevelService;
 

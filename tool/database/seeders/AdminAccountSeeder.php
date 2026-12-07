@@ -2,7 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Models\Adm\AdmAccount;
+use App\Models\Admin\AdmAccount;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 

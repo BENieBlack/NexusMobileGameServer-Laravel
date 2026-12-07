@@ -149,13 +149,13 @@ src/Models/
 ├── Trx/
 │   ├── BaseTrx.php              # トランザクションデータ
 │   └── BaseTrxInterface.php
-├── Sys/
+├── System/
 │   ├── BaseSys.php              # システム共通データ
 │   └── BaseSysInterface.php
 ├── Log/
 │   ├── BaseLog.php              # ログデータ
 │   └── BaseLogInterface.php
-└── Mst/
+└── Master/
     ├── BaseMst.php              # マスターデータ
     └── BaseMstInterface.php
 ```
@@ -170,13 +170,13 @@ src/Models/
 src/Repositories/
 ├── BaseRepository.php            # 全Repository基底
 ├── BaseRepositoryInterface.php
-├── Mst/
+├── Master/
 │   ├── BaseMstRepository.php    # 読み取り専用
 │   └── BaseMstRepositoryInterface.php
 ├── Trx/
 │   ├── BaseTrxRepository.php    # Unit of Work管理
 │   └── BaseTrxRepositoryInterface.php
-├── Sys/
+├── System/
 │   ├── BaseSysRepository.php    # Unit of Work管理
 │   └── BaseSysRepositoryInterface.php
 └── Log/
@@ -487,7 +487,7 @@ packages/
 
 - **PHP**: 8.2+
 - **Laravel**: 11.0 or 12.0
-- **データベース**: MySQL（Mst/Sys/Trx/Log の4つのDB）
+- **データベース**: MySQL（Master/Sys/Trx/Log の4つのDB）
 - **キャッシュ**: Redis
 - **パターン**: Unit of Work, Repository, Value Object
 

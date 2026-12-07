@@ -2,7 +2,7 @@
 
 namespace Tests\Unit\Models;
 
-use App\Models\Sys\SysMaintenance;
+use App\Models\System\SysMaintenance;
 use Tests\TestCase;
 
 /**

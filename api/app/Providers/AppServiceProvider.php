@@ -48,23 +48,23 @@ use App\Domain\Unit\Services\UnitLevelService;
 use App\Exceptions\GameErrorCode;
 use App\Persistence\ApiSession;
 use App\Persistence\CurrentMasterVersion;
-use App\Repositories\Mst\AlbumCatalogRepositoryAdapter;
-use App\Repositories\Mst\EventMasterRepositoryAdapter;
-use App\Repositories\Mst\LoginBonusRepositoryAdapter;
-use App\Repositories\Mst\MissionMasterRepositoryAdapter;
-use App\Repositories\Mst\MstGachaPrizeRepository;
-use App\Repositories\Mst\MstGachaRarityRateRepository;
-use App\Repositories\Mst\MstGachaStepBonusContentRepository;
-use App\Repositories\Mst\MstGachaStepBonusRepository;
-use App\Repositories\Mst\MstGachaStepRepository;
-use App\Repositories\Mst\MstVipLevelRepository;
-use App\Repositories\Mst\MstVipLevelRewardRepository;
-use App\Repositories\Mst\MstVipLoginBonusRepository;
-use App\Repositories\Mst\PlayerLevelRepositoryAdapter;
-use App\Repositories\Mst\RewardTrackMasterRepositoryAdapter;
-use App\Repositories\Mst\TagRepositoryAdapter;
-use App\Repositories\Mst\TradeMasterRepositoryAdapter;
-use App\Repositories\Mst\VipLoginBonusRepositoryInterface;
+use App\Repositories\Master\AlbumCatalogRepositoryAdapter;
+use App\Repositories\Master\EventMasterRepositoryAdapter;
+use App\Repositories\Master\LoginBonusRepositoryAdapter;
+use App\Repositories\Master\MissionMasterRepositoryAdapter;
+use App\Repositories\Master\MstGachaPrizeRepository;
+use App\Repositories\Master\MstGachaRarityRateRepository;
+use App\Repositories\Master\MstGachaStepBonusContentRepository;
+use App\Repositories\Master\MstGachaStepBonusRepository;
+use App\Repositories\Master\MstGachaStepRepository;
+use App\Repositories\Master\MstVipLevelRepository;
+use App\Repositories\Master\MstVipLevelRewardRepository;
+use App\Repositories\Master\MstVipLoginBonusRepository;
+use App\Repositories\Master\PlayerLevelRepositoryAdapter;
+use App\Repositories\Master\RewardTrackMasterRepositoryAdapter;
+use App\Repositories\Master\TagRepositoryAdapter;
+use App\Repositories\Master\TradeMasterRepositoryAdapter;
+use App\Repositories\Master\VipLoginBonusRepositoryInterface;
 use App\Repositories\Shard\AlbumEntryRepositoryAdapter;
 use App\Repositories\Shard\DiamondRepositoryAdapter;
 use App\Repositories\Shard\EquipmentRepositoryAdapter;
@@ -87,19 +87,19 @@ use App\Repositories\Shard\UnitRepositoryAdapter;
 use App\Repositories\Shard\VipLoginBonusHistoryRepositoryInterface;
 use App\Repositories\Shard\WalletBalanceRepositoryAdapter;
 use App\Repositories\Shard\WalletRepositoryAdapter;
-use App\Repositories\Sys\AgreementRepositoryAdapter;
-use App\Repositories\Sys\ChatMessageRepositoryAdapter;
-use App\Repositories\Sys\ChatRoomMemberRepositoryAdapter;
-use App\Repositories\Sys\ChatRoomRepositoryAdapter;
-use App\Repositories\Sys\DeployRepositoryAdapter;
-use App\Repositories\Sys\FriendApplyRepositoryAdapter;
-use App\Repositories\Sys\GuildApplyRepositoryAdapter;
-use App\Repositories\Sys\GuildMemberRepositoryAdapter;
-use App\Repositories\Sys\GuildRepositoryAdapter;
-use App\Repositories\Sys\PlayerRepositoryAdapter;
-use App\Repositories\Sys\SysMaintenanceRepository;
-use App\Repositories\Sys\SysPlayerDeviceRepository;
-use App\Repositories\Sys\SysPlayerTokenRepository;
+use App\Repositories\System\AgreementRepositoryAdapter;
+use App\Repositories\System\ChatMessageRepositoryAdapter;
+use App\Repositories\System\ChatRoomMemberRepositoryAdapter;
+use App\Repositories\System\ChatRoomRepositoryAdapter;
+use App\Repositories\System\DeployRepositoryAdapter;
+use App\Repositories\System\FriendApplyRepositoryAdapter;
+use App\Repositories\System\GuildApplyRepositoryAdapter;
+use App\Repositories\System\GuildMemberRepositoryAdapter;
+use App\Repositories\System\GuildRepositoryAdapter;
+use App\Repositories\System\PlayerRepositoryAdapter;
+use App\Repositories\System\SysMaintenanceRepository;
+use App\Repositories\System\SysPlayerDeviceRepository;
+use App\Repositories\System\SysPlayerTokenRepository;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Event;
@@ -212,7 +212,7 @@ class AppServiceProvider extends ServiceProvider
 
         // TokenService
         //
-        // singletonではなくscopedを使う。TokenServiceはSys配下のRepositoryを
+        // singletonではなくscopedを使う。TokenServiceはSystem配下のRepositoryを
         // コンストラクタで受け取って持ち続けるため、singletonにすると
         // Octaneやキューワーカーでリクエストを跨いでインスタンスが残り、
         // 別プレイヤーのキャッシュを持ち越してしまう
@@ -462,7 +462,7 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Repositoryをリクエストスコープで共有する
      *
-     * Shard（Trx系・Log系）とSysのRepositoryは取得したモデルをインスタンス内にキャッシュする。
+     * Shard（Trx系・Log系）とSystemのRepositoryは取得したモデルをインスタンス内にキャッシュする。
      * 注入のたびに別インスタンスだと同じSELECTがUseCaseごとに走り、
      * 書き込みキューもインスタンスごとに分かれてしまうため、
      * リクエスト（キューならジョブ）単位で1つを共有する。
@@ -471,11 +471,11 @@ class AppServiceProvider extends ServiceProvider
      * リクエストを跨いでインスタンスが残り、別プレイヤーのキャッシュを
      * 持ち越してしまう。
      *
-     * Mstは_BaseMstRepositoryが静的にキャッシュするため対象外。
+     * Masterは_BaseMstRepositoryが静的にキャッシュするため対象外。
      */
     private function registerScopedRepositories(): void
     {
-        foreach (['Shard', 'Sys'] as $group) {
+        foreach (['Shard', 'System'] as $group) {
             foreach (glob(app_path("Repositories/{$group}/*.php")) ?: [] as $file) {
                 $class = "App\\Repositories\\{$group}\\".basename($file, '.php');
 

@@ -3,9 +3,9 @@
 namespace Tests\Unit\Middleware;
 
 use App\Http\Middleware\CheckMasterHash;
-use App\Models\Sys\SysDeploy;
-use App\Models\Sys\SysDeployMaster;
-use App\Models\Sys\SysDeployMasterTable;
+use App\Models\System\SysDeploy;
+use App\Models\System\SysDeployMaster;
+use App\Models\System\SysDeployMasterTable;
 use App\Persistence\CurrentMasterVersion;
 use Illuminate\Http\Request;
 use Mockery;

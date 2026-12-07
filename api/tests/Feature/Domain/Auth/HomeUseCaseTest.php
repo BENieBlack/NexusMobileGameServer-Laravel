@@ -2,10 +2,10 @@
 
 namespace Tests\Feature\Domain\Auth;
 
-use App\Models\Mst\MstLoginBonus;
-use App\Models\Mst\MstLoginBonusContent;
-use App\Models\Mst\MstVipLoginBonusContent;
-use App\Models\Sys\SysPlayer;
+use App\Models\Master\MstLoginBonus;
+use App\Models\Master\MstLoginBonusContent;
+use App\Models\Master\MstVipLoginBonusContent;
+use App\Models\System\SysPlayer;
 use Carbon\CarbonImmutable;
 use Database\Seeders\SysShardingSeeder;
 use Illuminate\Support\Facades\DB;

@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands\Master;
 
-use App\Models\Sys\SysDeployMaster;
-use App\Repositories\Sys\SysDeployMasterRepository;
+use App\Models\System\SysDeployMaster;
+use App\Repositories\System\SysDeployMasterRepository;
 use App\Traits\UseCaseTrait;
 use Illuminate\Console\Command;
 use Illuminate\Database\QueryException;

@@ -2,22 +2,22 @@
 
 namespace Tests\Feature;
 
-use App\Models\Mst\MstEquipmentLevel;
-use App\Models\Mst\MstGacha;
-use App\Models\Mst\MstGachaCost;
-use App\Models\Mst\MstGachaPrize;
-use App\Models\Mst\MstGachaRarityRate;
-use App\Models\Mst\MstGachaStep;
-use App\Models\Mst\MstMailboxContent;
-use App\Models\Sys\SysPlayer;
-use App\Repositories\Mst\MstEquipmentRepository;
-use App\Repositories\Mst\MstGachaCostRepository;
-use App\Repositories\Mst\MstGachaPrizeRepository;
-use App\Repositories\Mst\MstGachaRarityRateRepository;
-use App\Repositories\Mst\MstGachaRepository;
-use App\Repositories\Mst\MstGachaStepRepository;
-use App\Repositories\Mst\MstItemRepository;
-use App\Repositories\Mst\MstUnitRepository;
+use App\Models\Master\MstEquipmentLevel;
+use App\Models\Master\MstGacha;
+use App\Models\Master\MstGachaCost;
+use App\Models\Master\MstGachaPrize;
+use App\Models\Master\MstGachaRarityRate;
+use App\Models\Master\MstGachaStep;
+use App\Models\Master\MstMailboxContent;
+use App\Models\System\SysPlayer;
+use App\Repositories\Master\MstEquipmentRepository;
+use App\Repositories\Master\MstGachaCostRepository;
+use App\Repositories\Master\MstGachaPrizeRepository;
+use App\Repositories\Master\MstGachaRarityRateRepository;
+use App\Repositories\Master\MstGachaRepository;
+use App\Repositories\Master\MstGachaStepRepository;
+use App\Repositories\Master\MstItemRepository;
+use App\Repositories\Master\MstUnitRepository;
 use Database\Seeders\SysShardingSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -437,7 +437,7 @@ class WalkthroughTest extends TestCase
      */
     private function step8_gachaDraw(): void
     {
-        // Mstリポジトリのキャッシュをクリア
+        // Masterリポジトリのキャッシュをクリア
         $this->clearMstRepositoryCache();
 
         $response = $this->withHeaders([
@@ -468,7 +468,7 @@ class WalkthroughTest extends TestCase
      */
     private function step9_unitLevelUp(): void
     {
-        // Mstリポジトリのキャッシュをクリア (item_unit_exp_001のため)
+        // Masterリポジトリのキャッシュをクリア (item_unit_exp_001のため)
         $this->clearMstRepositoryCache();
 
         // レベルアップ用のアイテムを追加
@@ -798,7 +798,7 @@ class WalkthroughTest extends TestCase
     }
 
     /**
-     * Mstリポジトリのキャッシュをクリア
+     * Masterリポジトリのキャッシュをクリア
      */
     private function clearMstRepositoryCache(): void
     {

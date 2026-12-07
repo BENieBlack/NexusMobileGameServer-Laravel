@@ -3,8 +3,8 @@
 namespace Tests\Feature\Domain\InAppPurchase\Services;
 
 use App\Domain\InAppPurchase\Services\InAppPurchasePassService;
-use App\Models\Mst\MstInAppPurchase;
-use App\Models\Mst\MstInAppPurchaseEffect;
+use App\Models\Master\MstInAppPurchase;
+use App\Models\Master\MstInAppPurchaseEffect;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;

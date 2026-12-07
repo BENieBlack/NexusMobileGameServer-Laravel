@@ -2,7 +2,7 @@
 
 namespace App\Adapters\Agreement;
 
-use App\Models\Sys\SysAgreement;
+use App\Models\System\SysAgreement;
 use NexusAgreement\DataTransferObjects\Agreement;
 
 /**

@@ -2,16 +2,16 @@
 
 namespace Database\Seeders;
 
-use App\Models\Mst\MstGacha;
-use App\Models\Mst\MstGachaCost;
-use App\Models\Mst\MstGachaPrize;
-use App\Models\Mst\MstGachaRarityRate;
-use App\Models\Mst\MstGachaStep;
-use App\Models\Mst\MstGachaStepBonus;
-use App\Models\Mst\MstGachaStepBonusContent;
+use App\Models\Master\MstGacha;
+use App\Models\Master\MstGachaCost;
+use App\Models\Master\MstGachaPrize;
+use App\Models\Master\MstGachaRarityRate;
+use App\Models\Master\MstGachaStep;
+use App\Models\Master\MstGachaStepBonus;
+use App\Models\Master\MstGachaStepBonusContent;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Nexus\Core\Models\Mst\_BaseMst;
+use Nexus\Core\Models\Master\_BaseMst;
 
 class MstGachaSeeder extends Seeder
 {

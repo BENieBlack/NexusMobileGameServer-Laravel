@@ -55,7 +55,7 @@ Wallet 側と `trx_item` 側に分岐します。
 ## マスターキャッシュに注意
 
 `mst_item` は Redis に TTL 3600 秒でキャッシュされます
-（`Nexus\Core\Repositories\Mst\_BaseMstRepository::$cacheTtl`）。
+（`Nexus\Core\Repositories\Master\_BaseMstRepository::$cacheTtl`）。
 `mst` DB を更新しただけでは、キーが切れるまで最大1時間は
 **ゲーム側は `is_wallet=false` のまま動き続けます**。
 
@@ -251,5 +251,5 @@ Wallet から `trx_item` へ戻すコマンドはありません。
   メールボックスやガチャの中身は `ItemDeliveryHandler` を通るため、
   ここを経由しないと `is_wallet` の判定を通らない
 - `api/app/Console/Commands/Wallet/MigrateItemsCommand.php` - 移行コマンド
-- `api/app/Repositories/Mst/MstItemRepository.php` - `isWalletManaged()` / `selectWalletManaged()`
+- `api/app/Repositories/Master/MstItemRepository.php` - `isWalletManaged()` / `selectWalletManaged()`
 - `api/tests/Feature/Domain/Item/WalletManagedItemTest.php` - 振り分けと移行の挙動を固定したテスト

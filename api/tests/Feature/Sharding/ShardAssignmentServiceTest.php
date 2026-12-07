@@ -4,8 +4,8 @@ namespace Tests\Feature\Sharding;
 
 use App\Domain\Sharding\Services\ShardAssignmentService;
 use App\Exceptions\InfraErrorCode;
-use App\Models\Sys\SysSharding;
-use App\Models\Sys\SysShardingNode;
+use App\Models\System\SysSharding;
+use App\Models\System\SysShardingNode;
 use Illuminate\Support\Facades\DB;
 use Nexus\Core\Utilities\ClockUtility;
 use PHPUnit\Framework\Attributes\Test;

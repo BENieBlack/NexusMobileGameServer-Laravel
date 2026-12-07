@@ -3,7 +3,7 @@
 namespace Tests\Feature\Domain\Player\Services;
 
 use App\Domain\Stamina\Constants\StaminaConst;
-use App\Models\Mst\MstPlayerLevel;
+use App\Models\Master\MstPlayerLevel;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;
 use Nexus\Core\UnitOfWork\Persistence\QueryManager;

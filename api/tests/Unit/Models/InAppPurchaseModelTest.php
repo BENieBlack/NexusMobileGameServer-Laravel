@@ -3,8 +3,8 @@
 namespace Tests\Unit\Models;
 
 use App\Domain\InAppPurchase\Constants\InAppPurchaseConst;
-use App\Models\Mst\MstInAppPurchaseContent;
-use App\Models\Mst\MstInAppPurchaseEffect;
+use App\Models\Master\MstInAppPurchaseContent;
+use App\Models\Master\MstInAppPurchaseEffect;
 use App\Models\Shard\TrxInAppPurchase;
 use App\Models\Shard\TrxInAppPurchaseEffect;
 use Nexus\Core\Utilities\ClockUtility;

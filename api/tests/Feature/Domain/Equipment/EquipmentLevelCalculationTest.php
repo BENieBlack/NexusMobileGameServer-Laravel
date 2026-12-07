@@ -3,7 +3,7 @@
 namespace Tests\Feature\Domain\Equipment;
 
 use App\Domain\Equipment\Services\EquipmentLevelService;
-use App\Models\Mst\MstEquipmentLevel;
+use App\Models\Master\MstEquipmentLevel;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\RefreshMultipleDatabases;

@@ -2,7 +2,7 @@
 
 namespace App\Domain\InAppPurchase\Services;
 
-use App\Models\Mst\MstInAppPurchase;
+use App\Models\Master\MstInAppPurchase;
 use App\Repositories\Shard\TrxInAppPurchaseRepository;
 
 /**

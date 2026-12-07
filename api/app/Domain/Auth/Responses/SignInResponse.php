@@ -4,9 +4,9 @@ namespace App\Domain\Auth\Responses;
 
 use App\Domain\_BaseResponse;
 use App\Domain\Auth\DataTransferObjects\SignInResult;
-use App\Models\Sys\SysPlayer;
-use App\Models\Sys\SysPlayerDevice;
-use App\Models\Sys\SysPlayerToken;
+use App\Models\System\SysPlayer;
+use App\Models\System\SysPlayerDevice;
+use App\Models\System\SysPlayerToken;
 use NexusAuth\ValueObjects\Token;
 
 /**

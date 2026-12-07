@@ -3,8 +3,8 @@
 namespace App\Persistence;
 
 use App\Exceptions\SystemDataException;
-use App\Models\Sys\SysDeploy;
-use App\Repositories\Sys\SysDeployRepository;
+use App\Models\System\SysDeploy;
+use App\Repositories\System\SysDeployRepository;
 use Illuminate\Support\Facades\DB;
 use Nexus\Core\Utilities\ClockUtility;
 

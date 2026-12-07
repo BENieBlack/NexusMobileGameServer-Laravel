@@ -3,8 +3,8 @@
 namespace Tests\Unit\Domain\Login\Services;
 
 use App\Domain\Login\Services\LoginBonusService;
-use App\Models\Mst\MstLoginBonus;
-use App\Models\Mst\MstLoginBonusContent;
+use App\Models\Master\MstLoginBonus;
+use App\Models\Master\MstLoginBonusContent;
 use App\Persistence\ApiSession;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;

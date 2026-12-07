@@ -637,13 +637,13 @@ public function getPlayerMe(Request $request, GetMeUseCase $useCase): JsonRespon
 - アクセサ/ミューテータ（値の取得・設定時の変換）
 - ビジネスロジックは含まない
 
-#### Mst Model の特別なルール
-- `App\Models\Mst\` 配下のMstモデルは、マスターデータテーブルを扱う
+#### Master Model の特別なルール
+- `App\Models\Master\` 配下のMasterモデルは、マスターデータテーブルを扱う
 - **基底クラス**: `_BaseMst` を継承（`$connection = 'master'` が設定済み）
 - **$fillable**: `deploy_key` を**必ず最初**に配置する（統一ルール）
 - **deploy_key**: マスターデータのバージョン管理用カラム（例: `2026010101`。YYYYMMDDNN の 10 桁）
 
-**Mst Model $fillable の例:**
+**Master Model $fillable の例:**
 ```php
 // ✅ 正しい実装
 class MstUnit extends _BaseMst
@@ -671,7 +671,7 @@ class MstUnit extends _BaseMst
 ```
 
 **理由:**
-- **一貫性**: 全てのMstモデルで`deploy_key`の位置が統一され、可読性向上
+- **一貫性**: 全てのMasterモデルで`deploy_key`の位置が統一され、可読性向上
 - **バージョン管理の明確化**: マスターデータのバージョン管理カラムであることが視覚的に明確
 - **新規モデル追加時の迷いを排除**: 規約が明確なため、実装時に判断不要
 
@@ -696,9 +696,9 @@ class MstUnit extends _BaseMst
 **例:**
 ```php
 // ❌ 作成不要
-// App\Models\Mst\MstUnitL10n.php
-// App\Models\Mst\MstItemL10n.php
-// App\Models\Mst\MstEquipmentL10n.php
+// App\Models\Master\MstUnitL10n.php
+// App\Models\Master\MstItemL10n.php
+// App\Models\Master\MstEquipmentL10n.php
 
 // ✅ Repositoryで直接クエリ
 class MstUnitRepository extends _BaseMstRepository
@@ -899,7 +899,7 @@ $effectTypes = InAppPurchaseConst::getAllEffectTypes();
 - ✅ `TrxPlayer` (`trx_player`テーブル)
 - ✅ `LogEquipment` (`log_equipment`テーブル) - Logモデルは特別なルールあり
 
-**Mst Model 特有の実装:**
+**Master Model 特有の実装:**
 - ✅ `_BaseMst` を継承する
 - ✅ `$fillable` の**最初**に `deploy_key` を配置する（必須）
 - ✅ 例: `protected $fillable = ['deploy_key', 'id', 'type', ...];`
@@ -958,7 +958,7 @@ $effectTypes = InAppPurchaseConst::getAllEffectTypes();
 2. **Dataクラスには `*Data` サフィックスをつけ、Domain層に配置する**
 3. **Repositoryクラスには `*Repository` サフィックスをつけ、キャッシュ機能を実装する**
 4. **Modelクラスはテーブル名をPascalCaseに変換し、プレフィックスを含める**
-5. **Mst Modelは `$fillable` の最初に `deploy_key` を必ず配置する**
+5. **Master Modelは `$fillable` の最初に `deploy_key` を必ず配置する**
 6. **Log Modelは `_BaseLog` を継承し、`$casts`/`$fillable` に `created_at`/`updated_at` を含めない**
 7. **Utilityクラスには `*Utility` サフィックスをつけ、静的メソッドで実装する**
 8. **Constantsクラスには `*Const` サフィックスをつけ、Domain層に配置する**

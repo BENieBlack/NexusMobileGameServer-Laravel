@@ -4,10 +4,10 @@ namespace Tests\Unit\UseCases\Auth;
 
 use App\Domain\Auth\UseCases\RefreshTokenUseCase;
 use App\Exceptions\GameException;
-use App\Models\Sys\SysPlayerToken;
-use App\Repositories\Sys\SysPlayerDeviceRepository;
-use App\Repositories\Sys\SysPlayerRepository;
-use App\Repositories\Sys\SysPlayerTokenRepository;
+use App\Models\System\SysPlayerToken;
+use App\Repositories\System\SysPlayerDeviceRepository;
+use App\Repositories\System\SysPlayerRepository;
+use App\Repositories\System\SysPlayerTokenRepository;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Log;
 use Nexus\Core\UnitOfWork\Persistence\QueryManager;

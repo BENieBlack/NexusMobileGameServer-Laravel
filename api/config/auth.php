@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\Adm\AdmAccount;
+use App\Models\Admin\AdmAccount;
 
 return [
 

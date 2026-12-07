@@ -8,7 +8,7 @@ use App\Domain\InAppPurchase\Services\InAppPurchaseValidationService;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
 use App\Exceptions\PlatformMismatchException;
-use App\Models\Mst\MstInAppPurchase;
+use App\Models\Master\MstInAppPurchase;
 use App\Models\Shard\LogInAppPurchase;
 use App\Persistence\ApiSession;
 use App\Repositories\Shard\LogInAppPurchaseRepository;

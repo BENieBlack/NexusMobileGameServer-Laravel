@@ -63,11 +63,11 @@ class VipServiceProvider extends ServiceProvider
 
         // VIPポイントサービス
         //
-        // singletonではなくscopedを使う。Sys/LogのRepositoryを受け取って
+        // singletonではなくscopedを使う。System/LogのRepositoryを受け取って
         // 持ち続けるため、singletonにするとOctaneやキューワーカーで
         // リクエストを跨いでインスタンスが残り、
         // 別プレイヤーのキャッシュを持ち越してしまう。
-        // VipLevelService / VipRewardService が持つのはMstのRepositoryで、
+        // VipLevelService / VipRewardService が持つのはMasterのRepositoryで、
         // こちらは意図的に静的キャッシュのため singleton のままでよい
         $this->app->scoped(VipPointService::class, function ($app) {
             return new VipPointService(

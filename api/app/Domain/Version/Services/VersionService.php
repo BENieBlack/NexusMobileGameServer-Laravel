@@ -3,10 +3,10 @@
 namespace App\Domain\Version\Services;
 
 use App\Exceptions\SystemDataException;
-use App\Models\Sys\SysDeploy;
-use App\Models\Sys\SysMaintenance;
-use App\Repositories\Sys\SysDeployRepository;
-use App\Repositories\Sys\SysMaintenanceRepository;
+use App\Models\System\SysDeploy;
+use App\Models\System\SysMaintenance;
+use App\Repositories\System\SysDeployRepository;
+use App\Repositories\System\SysMaintenanceRepository;
 use NexusVersion\Services\VersionService as BaseVersionService;
 
 /**

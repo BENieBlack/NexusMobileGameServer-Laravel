@@ -3,7 +3,7 @@
 namespace Tests\Feature\Mailbox;
 
 use App\Exceptions\GameErrorCode;
-use App\Models\Mst\MstMailboxContent;
+use App\Models\Master\MstMailboxContent;
 use App\Models\Shard\TrxMailbox;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;

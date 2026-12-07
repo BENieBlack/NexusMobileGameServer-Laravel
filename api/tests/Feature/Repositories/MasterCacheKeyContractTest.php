@@ -2,8 +2,8 @@
 
 namespace Tests\Feature\Repositories;
 
-use App\Repositories\Mst\MstItemRepository;
-use App\Repositories\Sys\SysDeployRepository;
+use App\Repositories\Master\MstItemRepository;
+use App\Repositories\System\SysDeployRepository;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
 use Redis;

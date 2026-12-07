@@ -2,7 +2,7 @@
 
 namespace App\Adapters\Trade;
 
-use App\Models\Mst\MstTrade;
+use App\Models\Master\MstTrade;
 use NexusTrade\DataTransferObjects\Trade;
 
 /**

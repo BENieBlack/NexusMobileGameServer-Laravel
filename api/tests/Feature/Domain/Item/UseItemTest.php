@@ -5,7 +5,7 @@ namespace Tests\Feature\Domain\Item;
 use App\Domain\Item\UseCases\UseItemUseCase;
 use App\Domain\Stamina\Constants\StaminaConst;
 use App\Exceptions\GameException;
-use App\Models\Mst\MstPlayerLevel;
+use App\Models\Master\MstPlayerLevel;
 use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;
 use Nexus\Core\UnitOfWork\Persistence\QueryManager;

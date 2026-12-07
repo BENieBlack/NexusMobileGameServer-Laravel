@@ -6,7 +6,7 @@ use App\Domain\_BaseUseCase;
 use App\Domain\LoginBonus\Contracts\LoginBonusCalendarInterface;
 use App\Domain\LoginBonus\Responses\ListResponse;
 use App\Exceptions\SystemDataException;
-use App\Repositories\Sys\SysPlayerRepository;
+use App\Repositories\System\SysPlayerRepository;
 
 /**
  * ListUseCase

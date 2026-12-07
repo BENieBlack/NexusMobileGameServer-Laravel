@@ -4,7 +4,7 @@ namespace App\Domain\Sharding\Services;
 
 use App\Domain\Sharding\Contracts\ShardAssignerInterface;
 use App\Exceptions\InfraErrorCode;
-use App\Models\Sys\SysSharding;
+use App\Models\System\SysSharding;
 use Illuminate\Support\Facades\DB;
 use Nexus\Core\Utilities\ClockUtility;
 

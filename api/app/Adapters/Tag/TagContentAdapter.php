@@ -2,7 +2,7 @@
 
 namespace App\Adapters\Tag;
 
-use App\Models\Mst\MstTagContent;
+use App\Models\Master\MstTagContent;
 use NexusTag\DataTransferObjects\TagContent;
 
 /**

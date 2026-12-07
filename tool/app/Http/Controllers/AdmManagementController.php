@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Adm\AdmAccount;
-use App\Models\Adm\AdmPage;
-use App\Models\Adm\AdmRole;
+use App\Models\Admin\AdmAccount;
+use App\Models\Admin\AdmPage;
+use App\Models\Admin\AdmRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;

@@ -4,7 +4,7 @@ namespace App\Domain\Auth\UseCases;
 
 use App\Domain\_BaseUseCase;
 use App\Domain\Auth\Responses\ExternalAccountListResponse;
-use App\Repositories\Sys\SysPlayerExternalAccountRepository;
+use App\Repositories\System\SysPlayerExternalAccountRepository;
 
 /**
  * ExternalAccountListUseCase
