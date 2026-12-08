@@ -122,7 +122,11 @@ return [
 
     'failed' => [
         'driver' => env('QUEUE_FAILED_DRIVER', 'database-uuids'),
-        'database' => env('DB_CONNECTION', 'sqlite'),
+        // 既定接続は sqlite（引数なし migrate で実DBを書き換えないための番兵）なので、
+        // 失敗ジョブは全プレイヤー共通の system に置く。テーブルは Laravel 標準名のまま
+        // （命名規約の例外。.claude/database.md 4節）。マイグレーションは
+        // api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php
+        'database' => env('QUEUE_FAILED_DATABASE', 'system'),
         'table' => 'failed_jobs',
     ],
 

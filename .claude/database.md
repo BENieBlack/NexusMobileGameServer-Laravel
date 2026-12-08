@@ -97,6 +97,10 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 - 多言語テーブルは `<親テーブル名>__l10n`（アンダースコア2つ）。6章。
 - ログテーブルは種類で接頭辞を分ける（8章）: `log_action_*`、`log_change_trx_*`、`log_pitr_*`。
 - Laravel 標準テーブル（cache, cache_locks, jobs, job_batches, failed_jobs）は system/master/admin/tool にだけある（`api/database/migrations/{system,master}/0001_01_01_000001_create_laravel_tables.php`、`tool/database/migrations/{admin,tool}/0001_01_01_000001_create_laravel_tables.php`）。admin には `sessions` もある。trx/log には作らない。
+- 失敗したキュージョブは `system` 接続の `failed_jobs` に保存する（`api/config/queue.php` の `failed`。`QUEUE_FAILED_DRIVER=database-uuids`、接続は `QUEUE_FAILED_DATABASE`、既定 `system`）。`failed_jobs` は Laravel の `queue:failed` / `queue:retry` / `queue:prune-failed` が標準名で読むため、接頭辞を付けず標準名のままにする（上の例外）。確認は `api/tests/Feature/Queue/FailedJobStoredInDatabaseTest.php`。
+  - `failed_jobs.payload` にはジョブの引数（プレイヤー ID・通知本文など）が入りうるので、個人情報を含みうるものとして扱う。定期的に `php artisan queue:prune-failed --hours=N` で消す。N は運用で決める。現状は定期実行しておらず手動。
+  - ワーカー（`api-queue`）は常駐で、`.env`（`QUEUE_FAILED_DRIVER` など）を変えたら再起動が要る。
+  - tool（`tool/config/queue.php`）は今回の対象外。`failed` の設定はあるが接続が `DB_CONNECTION`（既定 sqlite）を見るままで、tool のジョブ失敗はまだ system に入らない。
 
 ## 5. カラム規約
 
