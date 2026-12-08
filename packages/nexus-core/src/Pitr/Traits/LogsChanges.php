@@ -38,7 +38,7 @@ trait LogsChanges
         $this->pitrLogQueue[] = new ChangeLog(
             uniqueRequestId: $this->resolveRequestId(),
             sysPlayerId: $sysPlayerId,
-            shardConnection: $this->connection,
+            shardConnection: $this->getConnection(),
             tableName: $this->getTableName(),
             operation: 'INSERT',
             beforeData: null,
@@ -69,7 +69,7 @@ trait LogsChanges
         $this->pitrLogQueue[] = new ChangeLog(
             uniqueRequestId: $this->resolveRequestId(),
             sysPlayerId: $sysPlayerId,
-            shardConnection: $this->connection,
+            shardConnection: $this->getConnection(),
             tableName: $this->getTableName(),
             operation: 'UPDATE',
             beforeData: $beforeData,
@@ -98,7 +98,7 @@ trait LogsChanges
         $this->pitrLogQueue[] = new ChangeLog(
             uniqueRequestId: $this->resolveRequestId(),
             sysPlayerId: $sysPlayerId,
-            shardConnection: $this->connection,
+            shardConnection: $this->getConnection(),
             tableName: $this->getTableName(),
             operation: 'DELETE',
             beforeData: $beforeData,
@@ -167,4 +167,17 @@ trait LogsChanges
      * @return string
      */
     abstract protected function getTableName(): string;
+
+    /**
+     * 業務データの書き込み先と同じ接続名を取得（抽象メソッド）
+     * _BaseTrxRepositoryで実装される
+     *
+     * PITRログ（log_change_trx）は業務データと同じ接続に書く。
+     * 既定の $this->connection（shard1）を使うと、shard2 以降のプレイヤーのログが
+     * 常に shard1 に入ってしまう（書き込みトランザクションの絞り込みで宣言外になる）。
+     * なお TrxChangeLogger / ShardMapper は、`^shard\d+$` かつ範囲内の接続名以外を弾く。
+     *
+     * @return string
+     */
+    abstract public function getConnection(): string;
 }

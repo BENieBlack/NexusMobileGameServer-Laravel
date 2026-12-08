@@ -26,8 +26,8 @@ use Tests\TestCase;
  *
  * テストは外側の DatabaseTransactions が全接続をラップするので、BEGIN の対象そのものは見えない。
  * ここで確かめるのは、警告が出る・出ないと、処理が成功すること。
- * 絞った場合の自分の shard 以外へ出る書き込みには、PITR ログの shard1 固定（設計 5 節）を使う
- * （shard2 のプレイヤーの trx 書き込みでは、PITR ログだけが shard1 へ出る）。
+ * 絞った場合の自分の shard 以外へ出る書き込みには、別の shard（shard1）の行を書く UseCase を使う。
+ * PITR ログは業務データと同じ接続（自分の shard）に入るので、それだけでは警告しない（設計 5 節の P1）。
  */
 class WriteTransactionScopeDetectTest extends TestCase
 {
@@ -64,13 +64,20 @@ class WriteTransactionScopeDetectTest extends TestCase
         return $this->runTrxWrite($useCase, $sysPlayerId);
     }
 
-    private function runTrxWrite(object $useCase, int $sysPlayerId): mixed
+    /**
+     * @param  string|null  $modelConnection  trx の行を書く接続（null なら自分の shard）
+     */
+    private function runTrxWrite(object $useCase, int $sysPlayerId, ?string $modelConnection = null): mixed
     {
         $repository = app(TrxItemRepository::class);
 
-        return $useCase->executeWithTransaction(function () use ($repository, $sysPlayerId) {
+        return $useCase->executeWithTransaction(function () use ($repository, $sysPlayerId, $modelConnection) {
             $item = new TrxItem(['sys_player_id' => $sysPlayerId, 'mst_item_id' => 'scope_test_item', 'free_amount' => 1, 'paid_amount' => 0]);
             $item->exists = false;
+            if ($modelConnection !== null) {
+                // Repository の接続を明示する（trx の行も PITR ログも、その接続へ出る）
+                $repository->setConnection($modelConnection);
+            }
             $repository->setModel($item);
 
             return 'done';
@@ -129,18 +136,24 @@ class WriteTransactionScopeDetectTest extends TestCase
     {
         $this->setScope('detect');
         $this->captureWarnings();
-        // shard2 のプレイヤー: trx は shard2（対象内）、PITR ログは shard1 固定（絞ると対象外）
+        // shard2 のプレイヤーが shard1 の行を書く: shard1 は絞ると対象外。
+        // PITR ログは自分の shard（shard2。対象内）に入るので、警告に出ない（P1）
         $sysPlayerId = $this->playerOnShard(2);
 
-        $this->assertSame('done', $this->runTrxWrite($this->makeUseCase(), $sysPlayerId));
+        $this->assertSame('done', $this->runTrxWrite($this->makeUseCase(), $sysPlayerId, 'shard1'));
 
         // 処理は成功し、書き込みも従来どおり入る
-        $this->assertSame(1, DB::connection('shard2')->table('trx_item')->where('sys_player_id', $sysPlayerId)->count());
+        $this->assertSame(1, DB::connection('shard1')->table('trx_item')->where('sys_player_id', $sysPlayerId)->count());
 
-        $this->assertCount(1, $this->detectWarnings);
+        // 警告は trx の書き込みと PITR ログの書き込みで 1 回ずつ（どちらも shard1 へ出る）
+        // 注: Repository の接続ごと shard1 にしているので PITR ログも shard1 へ出る。この件数は
+        // 「PITR ログが自分の shard に入る」P1 の効果を見るものではない（それは
+        // test_detect_does_not_warn_for_pitr_log_of_non_shard1_player が担う）
+        $this->assertCount(2, $this->detectWarnings);
         $context = $this->detectWarnings[0]['context'];
         $this->assertSame(['system', 'shard2'], $context['allowed_connections']);
-        $this->assertSame(['shard1' => ['pitr_log:log_change_trx']], $context['outside_writes']);
+        $this->assertSame(['shard1' => ['insert:trx_item']], $context['outside_writes']);
+        $this->assertSame(['shard1' => ['pitr_log:log_change_trx']], $this->detectWarnings[1]['context']['outside_writes']);
         $this->assertIsString($context['use_case']);
     }
 
@@ -156,7 +169,22 @@ class WriteTransactionScopeDetectTest extends TestCase
             use UseCaseTrait;
         };
 
-        $this->assertSame('done', $this->runTrxWrite($useCase, $sysPlayerId));
+        // 宣言した shard1 への書き込み（自分の shard ではない）は警告しない
+        $this->assertSame('done', $this->runTrxWrite($useCase, $sysPlayerId, 'shard1'));
+
+        $this->assertNoDetectWarning();
+        $this->assertSame(1, DB::connection('shard1')->table('trx_item')->where('sys_player_id', $sysPlayerId)->count());
+    }
+
+    #[Test]
+    public function test_detect_does_not_warn_for_pitr_log_of_non_shard1_player(): void
+    {
+        $this->setScope('detect');
+        $this->captureWarnings();
+        // shard2 のプレイヤー: trx も PITR ログも shard2（P1 の前は PITR ログが shard1 へ出て警告していた）
+        $sysPlayerId = $this->playerOnShard(2);
+
+        $this->assertSame('done', $this->writeOwnShardTrx($sysPlayerId));
 
         $this->assertNoDetectWarning();
     }
@@ -224,17 +252,21 @@ class WriteTransactionScopeDetectTest extends TestCase
         $this->setScope('detect');
         $this->captureWarnings();
         $sysPlayerId = $this->playerOnShard(2);
-        $this->runTrxWrite($this->makeUseCase(), $sysPlayerId);
+        // 自分の shard 以外（shard1）の行を書き、警告を 1 件出させる
+        $this->runTrxWrite($this->makeUseCase(), $sysPlayerId, 'shard1');
 
-        // 次の（監査しない）処理で、前の監査設定が残って警告しない
+        // 次の（監査しない）処理で、前の監査設定が残って警告しない（同じく shard1 への書き込み）
         $this->setScope('all');
         $item = new TrxItem(['sys_player_id' => $sysPlayerId, 'mst_item_id' => 'scope_test_item2', 'free_amount' => 1, 'paid_amount' => 0]);
         $item->exists = false;
+        app(TrxItemRepository::class)->setConnection('shard1');
         app(TrxItemRepository::class)->setModel($item);
         app(QueryManagerInterface::class)->flush();
 
-        // 前の detect の警告 1 件だけで、監査を止めた後の flush では増えない
-        $this->assertCount(1, $this->detectWarnings);
+        // （Repository の接続ごと shard1 にしているため 2 件。P1 の効果は
+        // test_detect_does_not_warn_for_pitr_log_of_non_shard1_player が担う）
+        // 前の detect の警告（trx と PITR ログの 2 件）だけで、監査を止めた後の flush では増えない
+        $this->assertCount(2, $this->detectWarnings);
     }
 
     #[Test]
@@ -269,9 +301,10 @@ class WriteTransactionScopeDetectTest extends TestCase
             $this->assertSame('boom', $e->getMessage());
         }
 
-        // ロールバック後に監査が残っていれば、次の flush（shard2 の PITR ログ）で警告が出てしまう
+        // ロールバック後に監査が残っていれば、次の flush（shard1 の行は自分の shard ではない）で警告が出てしまう
         $item = new TrxItem(['sys_player_id' => $sysPlayerId, 'mst_item_id' => 'scope_test_item3', 'free_amount' => 1, 'paid_amount' => 0]);
         $item->exists = false;
+        app(TrxItemRepository::class)->setConnection('shard1');
         app(TrxItemRepository::class)->setModel($item);
         app(QueryManagerInterface::class)->flush();
 
