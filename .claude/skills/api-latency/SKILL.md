@@ -14,7 +14,7 @@ description: ローカルの api（Docker の http://localhost:8090）の API �
 1. 対象 API・回数・警告線を決め、**実行前にユーザーへ見せて確認する**。既定は 1 API あたり 50 回（`--count`）＋ウォームアップ 3 回（統計に入れない）、警告線 200 ms・遅い線 500 ms。
    - 線の既定値は**仮置き**（規約に基準が無い）。ユーザーに基準があればそちらを使う（`--warn-ms` `--slow-ms`）。
 2. 環境を確認する。`docker compose ps` で api-php・api-web が Up か見て、`curl -s -o /dev/null -w '%{http_code}\n' http://localhost:8090/up` が 200 になるか確かめる。落ちていれば `make up`。ポートを変えているとき（`docker-compose.override.yml` など）は `--base-url` で渡す。
-3. シナリオを選ぶ。既定は `scenarios/basic.json`（auth/login・player/me・friend/list・album/list）。他の API は JSON を書く。書き方・状態が変わる API の前提の作り方は [references/scenario.md](./references/scenario.md)。
+3. シナリオを選ぶ。既定は `scenarios/basic.json`（auth/login・player/me・friend/list・album/list）。書き込み系は `scenarios/write.json`（前提・外した API は [references/scenario.md](./references/scenario.md) の「書き込みシナリオ」）。他の API は JSON を書く。書き方・状態が変わる API の前提の作り方は [references/scenario.md](./references/scenario.md)。
 4. 計測する。
 
    ```

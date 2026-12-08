@@ -1,0 +1,11 @@
+{
+  "name": "write",
+  "description": "書き込み系 API（executeWithTransaction を通るもの。新規プレイヤーで before なしに、50 回繰り返しても成功する）",
+  "apis": [
+    {"name": "notification/read_all", "method": "POST", "path": "/api/notification/read_all", "auth": true, "idempotent": true},
+    {"name": "notification/read", "method": "POST", "path": "/api/notification/read", "body": {"trx_notification_id": 1}, "auth": true, "idempotent": true},
+    {"name": "auth/login", "method": "POST", "path": "/api/auth/login", "auth": true, "idempotent": true},
+    {"name": "chat/group/create", "method": "POST", "path": "/api/chat/group/create", "body": {"name": "latency-write"}, "auth": true, "idempotent": true},
+    {"name": "account/transfer_code/issue", "method": "POST", "path": "/api/account/transfer_code/issue", "body": {"password": "Latency-Write-1"}, "auth": true, "idempotent": true}
+  ]
+}
