@@ -3,6 +3,9 @@ services:
     build:
       context: ./docker/api-php
       dockerfile: Dockerfile
+      args:
+        # 本番（APP_ENV=production）だけ zend.exception_ignore_args=On を入れる（Dockerfile 参照）
+        APP_ENV: ${APP_ENV:-local}
     container_name: api-reverb
     working_dir: /var/www/html
     # Laravel Reverb WebSocket サーバー
@@ -27,6 +30,9 @@ services:
     build:
       context: ./docker/api-php
       dockerfile: Dockerfile
+      args:
+        # 本番（APP_ENV=production）だけ zend.exception_ignore_args=On を入れる（Dockerfile 参照）
+        APP_ENV: ${APP_ENV:-local}
     container_name: api-queue
     working_dir: /var/www/html
     command: ["php", "artisan", "queue:work", "--tries=3", "--backoff=5"]
@@ -48,6 +54,9 @@ services:
     build:
       context: ./docker/api-php
       dockerfile: Dockerfile
+      args:
+        # 本番（APP_ENV=production）だけ zend.exception_ignore_args=On を入れる（Dockerfile 参照）
+        APP_ENV: ${APP_ENV:-local}
     container_name: api-php
     working_dir: /var/www/html
     volumes:
@@ -82,6 +91,9 @@ services:
     build:
       context: ./docker/tool-php
       dockerfile: Dockerfile
+      args:
+        # 本番（APP_ENV=production）だけ zend.exception_ignore_args=On を入れる（Dockerfile 参照）
+        APP_ENV: ${APP_ENV:-local}
     container_name: tool-php
     working_dir: /var/www/html
     volumes:
