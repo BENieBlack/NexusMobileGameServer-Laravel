@@ -199,7 +199,7 @@ sequenceDiagram
     end
 ```
 
-- **不一致のエラー（F13・Q19）**: `INVALID_PLATFORM`（99003。HTTP 299）。メッセージは欠落・不正（`ResolvePlatform` の `X-Platform header is required.` など）と区別できる文言にする（例: `platform in body does not match X-Platform`）。**Slack 通知は出さない形にする**（人の決定。U-Q3）。`_BaseController::execute()`（`_BaseController.php:88-103`）は `GameException` を捕捉して `notifySlack` する（確認済み）ので、通常の `GameException` で投げると通知される。通知を避けて `ErrorResponse` を直接返す等、`ResolvePlatform` の意図に合わせる。手段は S3 で決める。
+- **不一致のエラー（F13・Q19）**: `INVALID_PLATFORM`（99003。HTTP 299）。メッセージは欠落・不正（`ResolvePlatform` の `X-Platform header is required.` など）と区別できる文言にする（例: `platform in body does not match X-Platform`）。**Slack 通知は出さない形にする**（人の決定。U-Q3）。設計時は `_BaseController::execute()`（`_BaseController.php:88-103`）が `GameException` を捕捉して `notifySlack` する（確認済み）ので、通常の `GameException` で投げると通知される、と調べた（#123 で `ApiExceptionRenderer` に移った。今も通常の `GameException` は通知され、`ClientImplementationError` 付きだけが通知されない）。通知を避けて `ErrorResponse` を直接返す等、`ResolvePlatform` の意図に合わせる。手段は S3 で決める。
 - **なぜ検証の前に置くか**: 検証後（`processPurchase`）に弾くと、ストアの決済は成立しているのに付与されない。検証の前に拒否すれば、決済のレシートは未消費のままで、クライアントが同じ値を送り直せる。`writeFailedPurchaseLog`（`try` の中で作る失敗ログ）も出さない（クライアントの実装の誤りで、購入の失敗ではない。仮置き。9 節）。
 - **一致したあと**の加算先は `X-Platform` の行と同じになる（F13）。`BuyEndpointTest` の「Apple でログインし body `platform = Google` で購入すると Google の行に入る」は不一致エラーのテストに変わる。
 - **有償ダイヤの購入**（`InAppPurchaseDiamondService::purchaseDiamond`）: `addPaidDiamondWithBalance`（`DiamondService::addPaidDiamond` ＋ `trx_diamond_balance` の行の作成）。**応答から `paid_diamond_amount` を外し**（B）、サービスの戻り値の `paid_diamond_amount`・`total_*` と、それ用の残高の読み取り（`findBalance`）も無くす。購入した量は `updated_resources.trx_diamond` で分かる。マスター列 `mst_in_app_purchase.paid_diamond_amount` は付与量として引き続き使う。
@@ -263,4 +263,4 @@ sequenceDiagram
 | --- | --- | --- |
 | U-Q1 | 購入の platform 不一致を、購入失敗ログ（`log_in_app_purchase` の失敗行）に残すか | **残さない**。レシート検証の前に拒否し、クライアントの実装の誤りとして扱う。CS 調査で必要なら、検証前でも書ける形に S3 で変える |
 | （U-Q2 は欠番） | `DiamondDeliveryHandler` の `PAID_DIAMOND` 経路が balance 行を作らないことは、db.md 9 節 U-S4（確定）に統合した。運営調整が `paid_amount` と balance を両方整合させる前提で、この経路を入口に使うかは別機能で決める | 別機能 |
-| ~~U-Q3~~（確定） | **確定（人の決定）: 通知しない**。事実: `_BaseController::execute()` は `GameException` を捕捉して `notifySlack` するので、通常の `GameException` では通知される。したがって**通知しない形にする**（`ResolvePlatform` のように `ErrorResponse` を直接返す等。実装手段は S3 で決める） | 実装は S3 |
+| ~~U-Q3~~（確定） | **確定（人の決定）: 通知しない**。事実（設計時）: `_BaseController::execute()` は `GameException` を捕捉して `notifySlack` するので、通常の `GameException` では通知される（#123 で `ApiExceptionRenderer` に移った。通知しない形は `ClientImplementationError` 付きの `GameException`）。したがって**通知しない形にする**（`ResolvePlatform` のように `ErrorResponse` を直接返す等。実装手段は S3 で決める） | 実装は S3 |
