@@ -19,10 +19,13 @@ class GetSummaryUseCase extends _BaseUseCase
         $sysPlayerId = ApiSession::getSysPlayerId();
         $connectionName = ApiSession::resolveConnectionName();
 
-        $summary = RewardTrackExceptionTranslator::translate(
-            fn () => $this->rewardTrackService->getSummary($sysPlayerId, $trackId, $connectionName)
-        );
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(function () use ($sysPlayerId, $trackId, $connectionName) {
+            $summary = RewardTrackExceptionTranslator::translate(
+                fn () => $this->rewardTrackService->getSummary($sysPlayerId, $trackId, $connectionName)
+            );
 
-        return GetSummaryResponse::from($summary);
+            return GetSummaryResponse::from($summary);
+        });
     }
 }

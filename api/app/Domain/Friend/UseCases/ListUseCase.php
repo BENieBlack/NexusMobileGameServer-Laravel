@@ -28,8 +28,9 @@ class ListUseCase extends _BaseUseCase
      */
     public function handle(int $sysPlayerId): ListResponse
     {
-        // トランザクション開始
-        $sysFriendApplyCollection = $this->executeWithTransaction(function () use ($sysPlayerId) {
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        // （eager load の SELECT は別スナップショットになりうるが、表示用なので許容する）
+        $sysFriendApplyCollection = $this->executeReadOnly(function () use ($sysPlayerId) {
             // 自分が関連する承認済みフレンド一覧を取得
             return $this->sysFriendApplyRepository->selectAcceptedFriendsByPlayerId($sysPlayerId);
         });

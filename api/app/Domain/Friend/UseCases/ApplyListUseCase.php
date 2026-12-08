@@ -27,8 +27,9 @@ class ApplyListUseCase extends _BaseUseCase
      */
     public function handle(int $sysPlayerId): ApplyListResponse
     {
-        // トランザクション開始
-        $sysFriendApplyCollection = $this->executeWithTransaction(function () use ($sysPlayerId) {
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        // （eager load の SELECT は別スナップショットになりうるが、表示用なので許容する）
+        $sysFriendApplyCollection = $this->executeReadOnly(function () use ($sysPlayerId) {
             // 自分が関連するフレンド申請一覧を取得
             return $this->sysFriendApplyRepository->selectAppliesByPlayerId($sysPlayerId);
         });

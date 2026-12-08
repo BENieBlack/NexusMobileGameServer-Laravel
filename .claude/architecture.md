@@ -210,7 +210,13 @@ api/app/Providers/AppServiceProvider                                 ← bind(�
 - log_* テーブルは対応する shardN と同じDBに入る（`Nexus\Core\Pitr\Logger\ShardMapper::resolveLogConnection()`）。独立した log 接続は無い
 - sys_player だけ個別INSERTで採番し、他はバッチINSERT
 - INSERT で採番されたIDを callback 内で直後に使う必要があるときだけ `flushQueue()` でキューを先に流す
-- 読み取りだけの UseCase は `executeWithTransaction()` を使わなくてよい
+- 使い分け:
+  - 読み取りだけ → `executeReadOnly(fn () => ...)`。BEGIN/COMMIT を張らず（全接続の往復を省く）、callback の戻り値をそのまま返す。複数の SELECT のスナップショットは揃わないので、表示用の読み取りに使う
+  - 書き込み・行ロック（`selectXxxForUpdate`）→ `executeWithTransaction()`
+  - 課金（`_BaseBuyUseCase`）のように別の仕組みでトランザクションを持つものは個別
+- `executeReadOnly()` は誤用を検知する。callback の後で QueryManager に未実行の書き込みが積まれていたら（`QueryManagerInterface::hasPendingWrites()`）、キューを捨てたうえで、非本番は `LogicException`、本番は例外にせず `Log::error` を出す（`executeWithTransaction()` の updated_resources 返し忘れの検知と同じ環境判定）。callback が例外を投げた場合もキューを捨てて、例外はそのまま伝える。行ロックは、トランザクションが無いので `assertInTransactionForLock()` が例外にする
+- 検知できるのは QueryManager に積む書き込みだけ。`DB::table()` の直接書き込み・Eloquent の直接保存・Redis/Cache への書き込み・ジョブ/イベントの発行は検知しない。読み取り専用の中でこれらを呼ばない。例外時に書き込みが積まれていた場合も、捨てて `Log::warning` を 1 回出し、元の例外を再送出する
+- api-trace では `executeReadOnly()` は `transaction` 区間を作らない
 
 ### 行ロックの使い分け
 

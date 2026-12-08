@@ -28,13 +28,16 @@ class ApplyListUseCase extends _BaseUseCase
      */
     public function handle(int $guildId): ApplyListResponse
     {
-        $guildApplies = GuildExceptionTranslator::forRead(function () use ($guildId) {
-            // ギルド加入申請一覧を取得
-            $applyDtos = $this->guildService->findApplyList($guildId);
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(function () use ($guildId) {
+            $guildApplies = GuildExceptionTranslator::forRead(function () use ($guildId) {
+                // ギルド加入申請一覧を取得
+                $applyDtos = $this->guildService->findApplyList($guildId);
 
-            return $applyDtos;
+                return $applyDtos;
+            });
+
+            return ApplyListResponse::from($guildApplies);
         });
-
-        return ApplyListResponse::from($guildApplies);
     }
 }

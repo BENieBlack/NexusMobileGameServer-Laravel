@@ -48,9 +48,10 @@ class MeUseCase extends _BaseUseCase
         // バリデーション実行（存在を確かめたプレイヤーが返る）
         $sysPlayer = $this->validation($sysPlayerId);
 
-        return new MeResponse(
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(fn () => new MeResponse(
             myId: $sysPlayer->getMyId(),
             name: $sysPlayer->getName(),
-        );
+        ));
     }
 }

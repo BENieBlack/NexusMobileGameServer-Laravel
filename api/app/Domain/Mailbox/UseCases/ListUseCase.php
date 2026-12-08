@@ -36,28 +36,31 @@ class ListUseCase extends _BaseUseCase
         bool $onlyUnread = false,
         bool $onlyLocked = false
     ): ListResponse {
-        // Enumに変換
-        $categoryEnum = $category !== null ? Category::fromString($category) : null;
-        $priorityEnum = $priority !== null ? Priority::fromString($priority) : null;
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(function () use ($sysPlayerId, $category, $priority, $onlyUnread, $onlyLocked) {
+            // Enumに変換
+            $categoryEnum = $category !== null ? Category::fromString($category) : null;
+            $priorityEnum = $priority !== null ? Priority::fromString($priority) : null;
 
-        // メールボックス一覧を取得
-        $trxMailboxCollection = $this->trxMailboxRepository->selectByPlayerId(
-            $sysPlayerId,
-            $categoryEnum,
-            $priorityEnum,
-            $onlyUnread,
-            $onlyLocked
-        );
+            // メールボックス一覧を取得
+            $trxMailboxCollection = $this->trxMailboxRepository->selectByPlayerId(
+                $sysPlayerId,
+                $categoryEnum,
+                $priorityEnum,
+                $onlyUnread,
+                $onlyLocked
+            );
 
-        // カテゴリ別未読数を取得
-        $unreadCounts = $this->trxMailboxRepository->countUnreadByCategory($sysPlayerId);
+            // カテゴリ別未読数を取得
+            $unreadCounts = $this->trxMailboxRepository->countUnreadByCategory($sysPlayerId);
 
-        // タイトル・本文は多言語とテンプレートの描画が要るので Service に任せ、
-        // API の形への整形（ラベル・アイコンの付与を含む）は Response が行う
-        return ListResponse::from(
-            $trxMailboxCollection,
-            $this->mailboxMessageService->renderMessages($trxMailboxCollection),
-            $unreadCounts,
-        );
+            // タイトル・本文は多言語とテンプレートの描画が要るので Service に任せ、
+            // API の形への整形（ラベル・アイコンの付与を含む）は Response が行う
+            return ListResponse::from(
+                $trxMailboxCollection,
+                $this->mailboxMessageService->renderMessages($trxMailboxCollection),
+                $unreadCounts,
+            );
+        });
     }
 }

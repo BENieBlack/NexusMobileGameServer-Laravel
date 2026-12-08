@@ -24,7 +24,8 @@ class ListUseCase extends _BaseUseCase
      */
     public function handle(int $sysPlayerId): ListResponse
     {
-        return $this->executeWithTransaction(function () use ($sysPlayerId) {
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(function () use ($sysPlayerId) {
             return new ListResponse(
                 albumEntries: $this->albumService->findEntries($sysPlayerId),
                 albumProgressList: $this->albumService->findProgress($sysPlayerId),

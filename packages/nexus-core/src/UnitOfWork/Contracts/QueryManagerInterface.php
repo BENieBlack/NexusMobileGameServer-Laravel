@@ -49,6 +49,13 @@ interface QueryManagerInterface
     public function discardUpdatedResources(): void;
 
     /**
+     * まだ実行していない書き込み（INSERT / UPDATE / DELETE / ログ）がキューに積まれているか
+     *
+     * 読み取り専用の入口が、書き込みの混入（誤用）を検知するために使う。
+     */
+    public function hasPendingWrites(): bool;
+
+    /**
      * すべてのリポジトリをクリア
      *
      * @return void

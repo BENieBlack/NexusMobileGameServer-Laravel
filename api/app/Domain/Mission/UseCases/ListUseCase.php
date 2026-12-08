@@ -24,6 +24,9 @@ class ListUseCase extends _BaseUseCase
      */
     public function handle(int $sysPlayerId): ListResponse
     {
-        return ListResponse::from($this->missionService->findStatuses($sysPlayerId));
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(
+            fn () => ListResponse::from($this->missionService->findStatuses($sysPlayerId))
+        );
     }
 }

@@ -32,11 +32,14 @@ class ListUseCase extends _BaseUseCase
      */
     public function handle(int $limit = self::MAX_LIMIT, int $offset = 0): ListResponse
     {
-        $guildDtos = $this->guildService->findGuildList(
-            max(1, min($limit, self::MAX_LIMIT)),
-            max(0, $offset),
-        );
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(function () use ($limit, $offset) {
+            $guildDtos = $this->guildService->findGuildList(
+                max(1, min($limit, self::MAX_LIMIT)),
+                max(0, $offset),
+            );
 
-        return ListResponse::from($guildDtos);
+            return ListResponse::from($guildDtos);
+        });
     }
 }

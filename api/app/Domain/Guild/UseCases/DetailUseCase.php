@@ -29,16 +29,19 @@ class DetailUseCase extends _BaseUseCase
      */
     public function handle(int $guildId): DetailResponse
     {
-        // RepositoryはModelを返すため、DTOへの変換はここで行う
-        $guild = $this->sysGuildRepository->selectById($guildId);
+        // 読み取りだけなのでトランザクションを張らない（全接続の BEGIN/COMMIT を省く）
+        return $this->executeReadOnly(function () use ($guildId) {
+            // RepositoryはModelを返すため、DTOへの変換はここで行う
+            $guild = $this->sysGuildRepository->selectById($guildId);
 
-        if ($guild === null) {
-            throw new GameException(
-                GameErrorCode::GUILD_NOT_FOUND,
-                "Guild not found: {$guildId}"
-            );
-        }
+            if ($guild === null) {
+                throw new GameException(
+                    GameErrorCode::GUILD_NOT_FOUND,
+                    "Guild not found: {$guildId}"
+                );
+            }
 
-        return DetailResponse::from(GuildAdapter::toDto($guild));
+            return DetailResponse::from(GuildAdapter::toDto($guild));
+        });
     }
 }
