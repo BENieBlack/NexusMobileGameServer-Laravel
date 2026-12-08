@@ -82,6 +82,12 @@ class SignUpUseCase extends _BaseUseCase
             // 全接続がロールバックされる（sys_player も残らない）。
             // 10004（既存デバイス）は上で throw 済みなので、再送で二重付与はしない
             ApiSession::setSysPlayerId($sysPlayer->getId());
+
+            // transaction_scope=narrow のときは、BEGIN の時点で自分の shard が不明（system のみ）なので、
+            // 割り当てた shard の接続で BEGIN を足す（それ以外のときは全 shard を BEGIN 済みで何もしない）。
+            // sign_up は通知（afterCommit のジョブ）を発行しないので、後追い BEGIN で発火順は崩れない。
+            // 設計: docs/design/write-transaction-shard-narrowing.md の 4.3・4.5
+            $this->beginPlayerShard();
             $this->initialGrant->grant($sysPlayer->getId(), ApiSession::getPlatform());
 
             // デバイスを作成（アプリケーション層で直接作成）

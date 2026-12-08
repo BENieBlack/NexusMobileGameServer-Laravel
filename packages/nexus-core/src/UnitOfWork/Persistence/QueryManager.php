@@ -58,6 +58,14 @@ class QueryManager implements QueryManagerInterface
 
     private string $auditUseCase = '';
 
+    /**
+     * 対象外の書き込みを見つけたときに呼ぶ処理（narrow。null なら detect として警告するだけ）
+     *
+     * 呼ばれるのは DML を出す前。例外を投げれば書き込みは止まる。投げずに戻れば、
+     * その接続を対象に加えて続行する（呼び出し側が BEGIN を足したことを前提にする）。
+     */
+    private ?\Closure $auditOnOutside = null;
+
     public function __construct()
     {
         $this->operationCollector = new OperationCollector;
@@ -267,14 +275,30 @@ class QueryManager implements QueryManagerInterface
         }
     }
 
-    public function setWriteScopeAudit(?array $allowedConnections, string $useCase = ''): array
+    public function setWriteScopeAudit(?array $allowedConnections, string $useCase = '', ?\Closure $onOutside = null): array
     {
-        $previous = ['allowed' => $this->auditAllowedConnections, 'use_case' => $this->auditUseCase];
+        $previous = [
+            'allowed' => $this->auditAllowedConnections,
+            'use_case' => $this->auditUseCase,
+            'on_outside' => $this->auditOnOutside,
+        ];
 
         $this->auditAllowedConnections = $allowedConnections;
         $this->auditUseCase = $useCase;
+        $this->auditOnOutside = $onOutside;
 
         return $previous;
+    }
+
+    public function allowWriteScopeConnection(string $connection): void
+    {
+        if ($this->auditAllowedConnections === null) {
+            return;
+        }
+
+        if (! in_array($connection, $this->auditAllowedConnections, true)) {
+            $this->auditAllowedConnections[] = $connection;
+        }
     }
 
     /**
@@ -285,6 +309,14 @@ class QueryManager implements QueryManagerInterface
      */
     private function runAuditSafely(callable $audit): void
     {
+        // narrow は「止める・BEGIN を足す」ための突き合わせなので、失敗を握らず伝える
+        // （握ると、対象外への書き込みが自動コミットで確定してしまう）
+        if ($this->auditOnOutside !== null) {
+            $audit();
+
+            return;
+        }
+
         try {
             $audit();
         } catch (\Throwable $e) {
@@ -394,6 +426,18 @@ class QueryManager implements QueryManagerInterface
         $writes = [];
         foreach ($outside as $connection => $targets) {
             $writes[$connection] = array_keys($targets);
+        }
+
+        // narrow: 警告ではなく、呼び出し側の処理（例外 or BEGIN を足して続行）に任せる
+        if ($this->auditOnOutside !== null) {
+            ($this->auditOnOutside)($writes);
+
+            // 例外にならずに戻った接続は、BEGIN が足された前提で対象に加える（次の書き込みで再び呼ばない）
+            foreach (array_keys($writes) as $connection) {
+                $this->allowWriteScopeConnection($connection);
+            }
+
+            return;
         }
 
         \Log::warning('write_transaction_scope(detect): 絞っていたら BEGIN の対象外になる接続へ書き込みます', [

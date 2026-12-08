@@ -3,6 +3,7 @@
 namespace Tests\Feature\Persistence;
 
 use App\Domain\DoesNotReturnUpdatedResources;
+use App\Domain\TransactionConnections;
 use App\Models\Shard\TrxItem;
 use App\Persistence\ApiSession;
 use App\Repositories\Shard\TrxItemRepository;
@@ -208,7 +209,9 @@ class PitrLogOwnShardTest extends TestCase
 
     private function flushInUseCase(callable $callback): void
     {
-        $useCase = new #[DoesNotReturnUpdatedResources('テスト')] class
+        // プレイヤー不明（コンソール相当）で shard へ書くので、transaction_scope=narrow でも BEGIN の対象になるよう宣言する
+        // （all では宣言が無くても全 shard を BEGIN する。ここで見たいのは PITR ログの書き込み先）
+        $useCase = new #[DoesNotReturnUpdatedResources('テスト'), TransactionConnections('shard1', 'shard2')] class
         {
             use UseCaseTrait;
         };
