@@ -1,6 +1,6 @@
 <?php
 
-use App\Exceptions\ClientImplementationError;
+use App\Exceptions\ApiExceptionRenderer;
 use App\Exceptions\GameException;
 use App\Http\Middleware\CheckMaintenance;
 use App\Http\Middleware\CheckMasterHash;
@@ -13,14 +13,12 @@ use App\Http\Middleware\VerifyAdminToken;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Nexus\Core\ValueObjects\ErrorResponse;
 use NexusSecurity\Middleware\IdempotencyMiddleware;
 use NexusSecurity\Middleware\ThrottleAuth;
 use NexusSecurity\Middleware\ThrottlePublicRead;
 use NexusSecurity\Middleware\ThrottleSignUp;
 use NexusSecurity\Middleware\VerifyAccessToken;
 use NexusSecurity\Middleware\VerifyClientSignature;
-use NexusSecurity\Services\SlackErrorNotifier;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -63,39 +61,12 @@ $app = Application::configure(basePath: dirname(__DIR__))
         // Controllerが execute() の外で投げる場合（商品が見つからない、認証情報が無い等）は
         // ここを通る。拾わないとスタックトレース付きの500になり、
         // クライアントがエラー種別を判別できない。
-        $exceptions->render(function (GameException $e) {
-            $errorCode = $e->getErrorCode();
-
-            Log::error('Exception in API request', [
-                'exception' => $e::class,
-                'message' => $e->getMessage(),
-                'code' => $errorCode,
-                'file' => $e->getFile(),
-                'line' => $e->getLine(),
-            ]);
-
-            // クライアントの実装の誤りは通知せず、メッセージもマスクしない
-            if ($e instanceof ClientImplementationError) {
-                return ErrorResponse::businessError(
-                    errorCode: $errorCode,
-                    message: $e->getMessage(),
-                )->toJsonResponse();
-            }
-
-            // Slackへ通知
-            try {
-                /** @var SlackErrorNotifier $notifier */
-                $notifier = app(SlackErrorNotifier::class);
-                $notifier->notify($e, request(), $errorCode);
-            } catch (Throwable) {
-                // Slack通知の失敗はAPIレスポンスに影響させない
-            }
-
-            return ErrorResponse::businessError(
-                errorCode: $errorCode,
-                message: $e->getMessage(),
-            )->maskForProduction()->toJsonResponse();
-        });
+        //
+        // 変換の規則は App\Exceptions\ApiExceptionRenderer に集約している
+        // （_BaseController と同じ処理）。GameException 以外は Laravel 標準の描画に任せる。
+        $exceptions->render(
+            fn (GameException $e) => app(ApiExceptionRenderer::class)->renderGameException($e)
+        );
     })->create();
 
 // Load environment variables from project root
