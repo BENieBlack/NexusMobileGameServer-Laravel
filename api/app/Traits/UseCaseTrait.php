@@ -13,20 +13,38 @@ use LogicException;
 use Nexus\Core\Pitr\Logger\ShardMapper;
 use Nexus\Core\Tracing\SpanProbe;
 use Nexus\Core\UnitOfWork\Contracts\QueryManagerInterface;
+use NexusTidb\Support\TidbMode;
 use ReflectionClass;
 use Throwable;
 
 trait UseCaseTrait
 {
     /**
+     * 今の executeWithTransaction() で BEGIN した接続（BEGIN した順。後追い BEGIN も含む）
+     *
+     * @var array<int, string>
+     */
+    private array $txConnections = [];
+
+    /**
+     * 今の executeWithTransaction() が narrow（絞った集合）で動いているか
+     */
+    private bool $txNarrowed = false;
+
+    /**
      * トランザクション付きでコールバックを実行
      *
      * 処理フロー：
-     * 1. トランザクション開始（sys, trx, log を同時に）
+     * 1. トランザクション開始（対象の接続は config('database.pitr.transaction_scope') で決まる。
+     *    all/detect: system と全 shard。narrow: system ＋ 自分の shard ＋ #[TransactionConnections] で宣言した接続）
      * 2. コールバックを実行（クエリはQueryManagerにキューイング）
-     * 3. キューに溜まったクエリを実行（シャード DB（log_* を含む））
-     * 4. すべてを同時にコミット（1つでも失敗したら全てロールバック）
-     * 5. 通常ログをトランザクション外で実行（コミット後）
+     * 3. キューに溜まったクエリを実行（業務テーブルと PITR ログ。シャード DB（log_* を含む））
+     * 4. 通常ログ（log_*）を同じトランザクション内で実行
+     * 5. すべてを同時にコミット（1つでも失敗したら全てロールバック）
+     *
+     * narrow で宣言外の接続へ書こうとしたとき（DML の前に検出）: 非本番は LogicException（全接続をロールバック）、
+     * 本番は Log::error ＋ その接続で BEGIN を足して続行（ROLLBACK・COMMIT も増えた集合で行う）。
+     * 設計: docs/design/write-transaction-shard-narrowing.md の 4.1（宣言外の検出）・4.5（BEGIN・COMMIT の順序と afterCommit）・9 節 4（決定: 非本番は例外、本番は BEGIN を足して続行）。
      *
      * @param  callable  $callback  実行するビジネスロジック
      * @return mixed コールバックの戻り値（HasUpdatedResources を使う Response なら、更新した trx を付けて返す）
@@ -116,20 +134,43 @@ trait UseCaseTrait
      */
     private function runTransaction(callable $callback): mixed
     {
-        // 使用する接続を収集（system + shard）
-        $connections = $this->resolveActiveConnections();
+        // 再入（同じインスタンスの入れ子）でも外側の状態に戻せるよう、この実行の状態を退避する
+        $previousConnections = $this->txConnections;
+        $previousNarrowed = $this->txNarrowed;
 
-        // すべてのトランザクションを同時に開始（PITR整合性保証）
-        foreach ($connections as $conn) {
-            DB::connection($conn)->beginTransaction();
-        }
+        // narrow: system ＋ 自分の shard ＋ 宣言。それ以外（all・detect・TiDB）: system + 全 shard
+        $this->txNarrowed = $this->usesNarrowedScope();
+        $connections = $this->txNarrowed ? $this->resolveNarrowedConnections() : $this->resolveActiveConnections();
 
         $queryManager = app()->make(QueryManagerInterface::class);
 
-        // detect のときだけ、flush で突き合わせる「絞った場合の対象」を渡す（all では何もしない）
-        $previousAudit = $this->startWriteScopeAudit($queryManager);
+        // BEGIN した接続を持つ。後追い BEGIN（beginPlayerShard・宣言外の安全側）は、BEGIN した直後にここへ足す。
+        // COMMIT・ROLLBACK は、後追いで増えた集合を、BEGIN した順（system → shard → 後追い）で行う（設計 4.5 の規則 (2)(4)）
+        $this->txConnections = [];
+
+        // すべてのトランザクションを同時に開始（PITR整合性保証）
+        // 途中で失敗したら、BEGIN 済みの分を戻してから伝える（narrow・all 共通）
+        try {
+            foreach ($connections as $conn) {
+                $this->beginConnection($conn);
+            }
+        } catch (Throwable $e) {
+            $this->rollBackConnections();
+            $this->txConnections = $previousConnections;
+            $this->txNarrowed = $previousNarrowed;
+
+            throw $e;
+        }
+
+        // 監査の設定を始める前の状態（try の中で設定する。finally で戻す。始めなかったら null）
+        $previousAudit = null;
 
         try {
+            // detect / narrow のとき、flush で突き合わせる「絞った場合の対象」を渡す（all では何もしない）。
+            // BEGIN の後の処理なので、失敗しても BEGIN 済みの接続が漏れないよう try の内側に置く
+            // （失敗すれば catch が BEGIN 済みの全接続を ROLLBACK する）
+            $previousAudit = $this->startWriteScopeAudit($queryManager);
+
             // コールバックを実行（クエリはQueryManagerにキューイングされる）
             $result = $callback();
 
@@ -143,8 +184,8 @@ trait UseCaseTrait
             // （ビジネスデータとログの整合性を保証し、片方だけ残る状態を防ぐ）
             $queryManager->execAllLogs();
 
-            // すべてを同時にコミット（完全な整合性保証）
-            foreach ($connections as $conn) {
+            // すべてを同時にコミット（完全な整合性保証）。後追い BEGIN を含む、BEGIN した順
+            foreach ($this->txConnections as $conn) {
                 DB::connection($conn)->commit();
             }
 
@@ -156,17 +197,8 @@ trait UseCaseTrait
                 'trace' => $e->getTraceAsString(),
             ]);
 
-            // すべてをロールバック（シャード DB（log_* と PITR））
-            foreach ($connections as $conn) {
-                try {
-                    DB::connection($conn)->rollBack();
-                } catch (Exception $rollbackException) {
-                    \Log::emergency('Rollback failed', [
-                        'connection' => $conn,
-                        'error' => $rollbackException->getMessage(),
-                    ]);
-                }
-            }
+            // すべてをロールバック（シャード DB（log_* と PITR））。後追い BEGIN で増えた接続も戻す
+            $this->rollBackConnections();
 
             // ロールバックした分は、レスポンスに返さない
             $queryManager->discardUpdatedResources();
@@ -176,8 +208,11 @@ trait UseCaseTrait
             // QueryManager は scoped。この UseCase の監査設定を、次の処理に残さない
             // （入れ子・再入でも、外側の設定に戻す）
             if ($previousAudit !== null) {
-                $queryManager->setWriteScopeAudit($previousAudit['allowed'], $previousAudit['use_case']);
+                $queryManager->setWriteScopeAudit($previousAudit['allowed'], $previousAudit['use_case'], $previousAudit['on_outside']);
             }
+
+            $this->txConnections = $previousConnections;
+            $this->txNarrowed = $previousNarrowed;
         }
 
         $updatedResources = $queryManager->pullUpdatedResources();
@@ -201,18 +236,30 @@ trait UseCaseTrait
     }
 
     /**
-     * `detect` のとき、QueryManager に「絞った場合の BEGIN の対象」を渡して監査を始める
+     * `detect` / `narrow` のとき、QueryManager に「絞った場合の BEGIN の対象」を渡して監査を始める
      *
-     * BEGIN / COMMIT は変えない（全 shard のまま）。flush 側が、この対象に無い接続への書き込みを
-     * Log::warning に記録するだけ。`all`（既定）・`narrow`（未実装）では何もしない。
-     * 監査の準備で失敗しても業務を止めない（警告を残して監査をやめる）。監査を始めたら、始める前の状態を返す（終わりに戻す。始めなかったら null）。
-     * sign_up は detect で毎回警告になるのが期待挙動（設計 4.3）: BEGIN の時点では system のみが対象で、
-     * callback 内で割り当てた自分の shard への書き込みが対象外に見える。PR 3 の beginPlayerShard() で解消する。
+     * - detect: BEGIN / COMMIT は変えない（全 shard のまま）。flush 側が、この対象に無い接続への書き込みを
+     *   Log::warning に記録するだけ。監査の準備で失敗しても業務を止めない（警告を残して監査をやめる）。
+     *   sign_up は narrow なら beginPlayerShard() で警告が出ない（設計 4.3）。detect では毎回警告になる（既知）。
+     * - narrow: 対象外の接続への書き込みは、flush が DML を出す前に handleOutsideWrite() を呼ぶ（例外 or BEGIN を足して続行）。
+     *   narrow の準備の失敗は握らない（握ると対象外への書き込みが自動コミットされうる）。
+     * - all（既定）・narrow でも TiDB のときは何もしない。
      *
-     * @return array{allowed: array<int, string>|null, use_case: string}|null
+     * 監査を始めたら、始める前の状態を返す（終わりに戻す。始めなかったら null）。
+     *
+     * @return array{allowed: array<int, string>|null, use_case: string, on_outside: \Closure|null}|null
      */
     private function startWriteScopeAudit(QueryManagerInterface $queryManager): ?array
     {
+        if ($this->txNarrowed) {
+            // narrow の対象は BEGIN した集合そのもの（宣言・後追いも含む）
+            return $queryManager->setWriteScopeAudit(
+                $this->txConnections,
+                static::class,
+                fn (array $writes) => $this->handleOutsideWrite($writes),
+            );
+        }
+
         if (TransactionScope::fromConfig() !== TransactionScope::Detect) {
             return null;
         }
@@ -226,6 +273,110 @@ trait UseCaseTrait
             ]);
 
             return null;
+        }
+    }
+
+    /**
+     * narrow で BEGIN の対象外の接続へ書き込もうとしたとき（DML の前）の処理
+     *
+     * - 非本番（testing・local・staging など。`app()->isProduction()` でない環境）: LogicException。
+     *   宣言漏れをテスト・開発で見つける。例外は runTransaction() の catch で全接続をロールバックする（DML は 1 本も出ていない）。
+     * - 本番: Log::error ＋ その接続で BEGIN を足して続行（業務を止めない安全側。設計 9 節 4 の (a)）。
+     *   足した接続は COMMIT・ROLLBACK の対象になる。afterCommit のジョブの発火が最後の commit より前になりうる（設計 4.5 の (3a)。仮置き）。
+     *
+     * @param  array<string, array<int, string>>  $writes  接続名 → 「種類:テーブル」の一覧
+     *
+     * @throws LogicException 本番以外
+     */
+    private function handleOutsideWrite(array $writes): void
+    {
+        $message = static::class.' は executeWithTransaction() の BEGIN の対象外の接続へ書き込もうとしました（'
+            .implode(', ', array_keys($writes)).'）。'
+            .'他の shard へ書く必要があるなら、設計変更として扱い #[TransactionConnections] で宣言してください。';
+
+        if (! app()->isProduction()) {
+            throw new LogicException($message);
+        }
+
+        \Log::error($message, [
+            'use_case' => static::class,
+            'begun_connections' => $this->txConnections,
+            'outside_writes' => $writes,
+        ]);
+
+        foreach (array_keys($writes) as $connection) {
+            $this->beginAdditionalConnection($connection);
+        }
+    }
+
+    /**
+     * sign_up 用: 割り当てた自分の shard の接続で、BEGIN を足す（設計 4.3）
+     *
+     * 認証前・sign_up は BEGIN の時点でプレイヤーが不明（system のみ）。callback の中で shard を割り当て、
+     * ApiSession::setSysPlayerId() した直後にこれを呼ぶ。narrow でなければ（全接続を BEGIN 済みなので）何もしない。
+     * 割り当て前（ApiSession にプレイヤーが無い）に呼ぶと LogicException。
+     * この UseCase の通知（afterCommit）は後追い BEGIN の前に dispatch しないこと（設計 4.5）。
+     *
+     * @throws LogicException プレイヤーが未設定のとき
+     */
+    protected function beginPlayerShard(): void
+    {
+        if (! ApiSession::hasSysPlayerId()) {
+            throw new LogicException(static::class.': beginPlayerShard() は shard の割り当てと ApiSession::setSysPlayerId() の後に呼んでください。');
+        }
+
+        if (! $this->txNarrowed) {
+            return;
+        }
+
+        $this->beginAdditionalConnection(ApiSession::resolveConnectionName());
+    }
+
+    /**
+     * narrow で動いているか（フラグが narrow で、TiDB ではない）
+     *
+     * TiDB は常に shard1 の単一接続で絞る意味が無く、設計 9 節 9 が未決なので、安全側として all と同じ動きにする。
+     */
+    private function usesNarrowedScope(): bool
+    {
+        return TransactionScope::fromConfig() === TransactionScope::Narrow && ! TidbMode::isEnabled();
+    }
+
+    /**
+     * 接続で BEGIN し、BEGIN した接続として控える
+     */
+    private function beginConnection(string $connection): void
+    {
+        DB::connection($connection)->beginTransaction();
+        $this->txConnections[] = $connection;
+    }
+
+    /**
+     * 後追いで BEGIN を足す（BEGIN 済みなら何もしない）。QueryManager の監査の対象にも加える
+     */
+    private function beginAdditionalConnection(string $connection): void
+    {
+        if (! in_array($connection, $this->txConnections, true)) {
+            $this->beginConnection($connection);
+        }
+
+        app()->make(QueryManagerInterface::class)->allowWriteScopeConnection($connection);
+    }
+
+    /**
+     * BEGIN した全接続をロールバックする（1 本の失敗で他を止めない）
+     */
+    private function rollBackConnections(): void
+    {
+        foreach ($this->txConnections as $conn) {
+            try {
+                DB::connection($conn)->rollBack();
+            } catch (Exception $rollbackException) {
+                \Log::emergency('Rollback failed', [
+                    'connection' => $conn,
+                    'error' => $rollbackException->getMessage(),
+                ]);
+            }
         }
     }
 

@@ -199,11 +199,11 @@ api/app/Providers/AppServiceProvider                                 ← bind(�
 `App\Traits\UseCaseTrait::executeWithTransaction()`（`_BaseUseCase` が use）の流れ:
 
 ```
-1. sys と全シャード shard1..N で beginTransaction（N は config('database.pitr.active_shard_connections')）
+1. beginTransaction（対象は `transaction_scope` で決まる。下の「トランザクションの対象範囲」。既定 `all` は sys と全シャード shard1..N〔N は config('database.pitr.active_shard_connections')〕）
 2. callback 実行（読み取り + Repository へのキューイング）
 3. QueryManager::flush()       … INSERT / UPDATE / DELETE をバッチ実行し、trx の変更ログ（PITR）を書く
 4. QueryManager::execAllLogs() … log_* と課金ログを同じトランザクションで INSERT
-5. 全接続を commit。どこかで例外が出たら全接続を rollBack して再送出
+5. BEGIN した全接続を commit。どこかで例外が出たら BEGIN した全接続を rollBack して再送出
 ```
 
 - トランザクションは callback より前に開始する。callback 内の読み取りもトランザクション内で行われる
@@ -213,10 +213,26 @@ api/app/Providers/AppServiceProvider                                 ← bind(�
 - 使い分け:
   - 読み取りだけ → `executeReadOnly(fn () => ...)`。BEGIN/COMMIT を張らず（全接続の往復を省く）、callback の戻り値をそのまま返す。複数の SELECT のスナップショットは揃わないので、表示用の読み取りに使う
   - 書き込み・行ロック（`selectXxxForUpdate`）→ `executeWithTransaction()`
-  - 課金（`_BaseBuyUseCase`）のように別の仕組みでトランザクションを持つものは個別
+  - 課金（`_BaseBuyUseCase`）も、購入処理・VIP ポイント・課金ログを 1 つの `executeWithTransaction()` で包む（外部 API のレシート検証だけトランザクションの外）。別の仕組みは持たない。`WalletItemMigrator` は自前の `DB::connection()->transaction()` を張る（外側が BEGIN 済みの接続なら入れ子になる）
 - `executeReadOnly()` は誤用を検知する。callback の後で QueryManager に未実行の書き込みが積まれていたら（`QueryManagerInterface::hasPendingWrites()`）、キューを捨てたうえで、非本番は `LogicException`、本番は例外にせず `Log::error` を出す（`executeWithTransaction()` の updated_resources 返し忘れの検知と同じ環境判定）。callback が例外を投げた場合もキューを捨てて、例外はそのまま伝える。行ロックは、トランザクションが無いので `assertInTransactionForLock()` が例外にする
 - 検知できるのは QueryManager に積む書き込みだけ。`DB::table()` の直接書き込み・Eloquent の直接保存・Redis/Cache への書き込み・ジョブ/イベントの発行は検知しない。読み取り専用の中でこれらを呼ばない。例外時に書き込みが積まれていた場合も、捨てて `Log::warning` を 1 回出し、元の例外を再送出する
 - api-trace では `executeReadOnly()` は `transaction` 区間を作らない
+
+#### トランザクションの対象範囲（`transaction_scope`）
+
+`config('database.pitr.transaction_scope')`（環境変数 `PITR_TRANSACTION_SCOPE`。不正な値・未設定は `all`）で、`executeWithTransaction()` が BEGIN・COMMIT・ROLLBACK する接続を切り替える。設計は `docs/design/write-transaction-shard-narrowing.md`。
+
+| 値 | 動き |
+| --- | --- |
+| `all`（既定） | system と全 shard（従来どおり） |
+| `detect` | BEGIN は `all` と同じ。絞っていたら対象外になる書き込みを、flush の DML の前に `Log::warning`（`write_transaction_scope(detect)`）で記録するだけ。QA で宣言漏れを洗い出す用 |
+| `narrow` | system ＋ ApiSession にプレイヤーがいればその shard ＋ `#[TransactionConnections('shardN')]`（`App\Domain\TransactionConnections`。UseCase クラスに付ける）で宣言した接続。順序はこのとおりで、COMMIT・ROLLBACK も同じ順。プレイヤー不明（認証前・コンソール）は system のみ。TiDB のときは `all` と同じ動き |
+
+- `narrow` で宣言外の接続へ書こうとすると（`flush()` / `execAllLogs()` の DML の前に検出）: **非本番（`app()->isProduction()` が false。testing・local・staging）は `LogicException`**（全接続をロールバック。DML は出ない）。**本番は `Log::error` ＋ その接続で BEGIN を足して続行**（業務は止めない）。足した接続は COMMIT・ROLLBACK の対象になる。宣言が要る UseCase は、`LogicException` が出たら `#[TransactionConnections]` を付けるか、設計変更として直す（他プレイヤーの shard へ同期的に書くのは、まず別機能として設計する）
+- sign_up は BEGIN の時点でプレイヤーが不明なので、shard を割り当てて `ApiSession::setSysPlayerId()` した直後に `beginPlayerShard()`（`UseCaseTrait`）でその shard の BEGIN を足す。割り当て前に呼ぶと `LogicException`
+- 後追いで BEGIN した接続があると、`afterCommit()` のジョブ（通知など）の発火が最後の commit より前になりうる（Laravel は dispatch 時点で最後に BEGIN した接続の commit で発火する）。後追い BEGIN の前に dispatch したジョブが対象。通知を発行する UseCase は、宣言が要る接続を `#[TransactionConnections]` で先に宣言する（BEGIN が callback より前になる）。この扱いは設計 9 節 10 が未決（仮置き）
+- 検出できるのは `flush()` / `execAllLogs()` 経由の書き込みだけ。`DB::connection()` の直接書き込み・Eloquent の直接保存・通知ジョブ（afterCommit）の中の書き込みは検出しない
+- 他 shard の trx を `selectXxxForUpdate` すると、BEGIN の対象外なので `assertInTransactionForLock()` が `LogicException` にする。行ロックは、system か自分の shard に対して使う
 
 ### 行ロックの使い分け
 

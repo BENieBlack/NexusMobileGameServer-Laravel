@@ -1,6 +1,6 @@
 # 書き込みトランザクションの接続の絞り込み設計（`executeWithTransaction()` の BEGIN / COMMIT の対象）
 
-`App\Traits\UseCaseTrait::executeWithTransaction()` が、書き込みのたびに**全シャード**で BEGIN / COMMIT する現状を、「既定は system＋リクエストのプレイヤー自身の shard だけ」に絞る設計。**設計のみ**（コードは次の PR 以降）。1 本の判断文書なので 1 ファイル（他の `docs/design/*/` の api.md・db.md・sequence.md の構成は取らない。`docs/design/api-trace/design.md` と同じ扱い）。
+`App\Traits\UseCaseTrait::executeWithTransaction()` が、書き込みのたびに**全シャード**で BEGIN / COMMIT する現状を、「既定は system＋リクエストのプレイヤー自身の shard だけ」に絞る設計。実装は 7.1 の PR 1〜3（`narrow` はフラグで切り替え。既定は `all` のまま）。1 本の判断文書なので 1 ファイル（他の `docs/design/*/` の api.md・db.md・sequence.md の構成は取らない。`docs/design/api-trace/design.md` と同じ扱い）。
 
 - 根拠の数字は [docs/measurements/write-transaction-connections.md](../measurements/write-transaction-connections.md)（以下「計測」。マージ済み。再計測はしていない）から引く。節番号は計測の節。
 - 凡例: 「確認」= このリポジトリのコードを読んで確かめた。「計測」= 計測文書の数字。「推測」= 読んでも確かめていない見立て。「仮置き」= AI の既定案（人が決める。9 節に一覧）。
@@ -11,8 +11,11 @@
 | 項目 | 状態 |
 | --- | --- |
 | 案の選択（9 節 1） | **決定: 案 B で進める**（人が決定。2026-12-08） |
-| 実装 PR 1（`transaction_scope` と `detect`。7.1） | **マージ済み（#130）**。`narrow` は未実装（いまは `all` と同じ動き） |
-| 9 節の項目 2〜10 | **未決**（4.2 の宣言の形・フラグ名など、文中の「仮置き」は仮置きのまま） |
+| 実装 PR 1（`transaction_scope` と `detect`。7.1） | **マージ済み（#130）** |
+| 実装 PR 2（PITR ログを自分の shard に書く。P1） | **マージ済み（#132）** |
+| 実装 PR 3（`narrow` の実装。7.1） | **実装済み（PR 番号は未記入）**。既定は `all` のまま（PR 4 で変える）。9 節 10 は仮置きで実装した（決めたことにしない） |
+| 宣言外の書き込みの挙動（9 節 4） | **決定: 非本番は例外、本番は (a)**（人が決定。2026-12-08） |
+| 9 節の項目 2〜3・5〜10 | **未決**（4.2 の宣言の形・フラグ名など、文中の「仮置き」は仮置きのまま） |
 
 ## 1. 現状と問題
 
@@ -116,7 +119,7 @@
 1. 他プレイヤー・他 shard の業務テーブルへのトランザクション内 DML は 44 UseCase で 0 件。「自分の shard だけ」で足りる事実がある（計測 2.4）。
 2. BEGIN の 78% は接続確立で、それは shard の本数に比例する。絞ると**一定**になる。shard 追加のたびに全 API が遅くなる構造をなくせる。
 3. 案 C との差は小さく（3.3）、C だけが読み取りのスナップショットと FOR UPDATE のフックという大きなリスクを持つ。B は BEGIN の位置を変えない（callback より前）ので、トランザクション内の読み取りの意味が変わらない。
-4. 宣言外の検出は、報告の作法を `executeReadOnly()` に揃えられる（非本番は例外・本番はログ。2 節 e）。判定の中身（接続の突き合わせ）は新規実装。
+4. 宣言外の検出は、報告の作法を `executeReadOnly()` に揃えられる（**非本番は `LogicException`、本番は `Log::error` ＋ DML の前にその接続で BEGIN を足して続行**〔9 節 4 の (a)。人が決定〕。2 節 e）。判定の中身（接続の突き合わせ）は新規実装。非本番の判定は `app()->isProduction()`（`executeWithTransaction()` の updated_resources 返し忘れの検知と同じ）。`testing`・`local`・staging は例外側になる。
 
 **限界（明記）**: 3. の効果の見積もり（約 2 ms / リクエスト。N=3）は 1 台のマシンの値で、別ホストの本番では接続確立が大きくなるため、効果も大きいと思われる（推測。数字は無い）。逆に、シャード数が 2 本だけの運用なら削れるのは 1 本ぶんで、効果は小さい。**入れる前後に、本番相当（DB が別ホスト）の環境で BEGIN の内訳を測ること**を 7.3 に置く。
 
@@ -155,7 +158,7 @@ TiDB モード（`TidbMode`）は常に `shard1` で単一接続。この場合�
 確認: `DatabaseTransactionsManager::addCallback()`（`api/vendor/laravel/framework/src/Illuminate/Database/DatabaseTransactionsManager.php`）は、`afterCommit()` のコールバックを「保留中（pending）のトランザクション記録の**最後のもの**」、つまり**最後に BEGIN した接続の記録**に付ける。その接続が level 0 へ commit されたときに発火する。保留中の記録が無ければ即時に実行する。
 
 - 現状は、最後に BEGIN するのが最後の shardN で、COMMIT も同じ順で最後の shardN が最後なので、通知ジョブは**全接続の commit 後**に発火する（確認。`resolveActiveConnections()` の順と `runTransaction()` の commit ループ）。
-- 絞り込み後、**後追いで BEGIN する経路**（sign_up の `beginPlayerShard()`・4.3、4.1 の宣言外書き込みの安全側の動き〔9 節 4 の (a)〕）があると、後追い BEGIN の**前**に dispatch された `SendNotificationJob` / `SendGuildNotificationJob` は、その時点の最後の記録（先に BEGIN した接続）に付く。後追いの接続の commit より前にジョブが発火しうる（推測。実装時に再現テストで確かめる）。付く接続は経路で変わる。
+- 絞り込み後、**後追いで BEGIN する経路**（sign_up の `beginPlayerShard()`・4.3、4.1 の宣言外書き込みの安全側の動き〔9 節 4 の (a)〕）があると、後追い BEGIN の**前**に dispatch された `SendNotificationJob` / `SendGuildNotificationJob` は、その時点の最後の記録（先に BEGIN した接続）に付く。後追いの接続の commit より前にジョブが発火しうる（確認。PR 3 のテスト `WriteTransactionScopeNarrowTest` で再現。vendor の `DatabaseTransactionsManager` の読みとも一致）。付く接続は経路で変わる。
   - 認証済みの UseCase: BEGIN は system → 自分の shard の順なので、通知は**自分の shard** の記録に付く。宣言外の安全側 BEGIN（(a)）が flush 時に足されると、その接続の commit は通知の発火より後になりうる。
   - sign_up: system だけで BEGIN し、自分の shard は割り当て後の後追いなので、後追い前に dispatch したものがあれば**system** の記録に付く。ただし sign_up は通知を発行しない（確認: `SignUpUseCase`・`InitialGrantService` に dispatch / event が無い）ので、後追い BEGIN は安全。
 - Laravel の `addCallback()` は「dispatch した時点の pending の最後の記録」に付けるので、**commit の並べ方では後から BEGIN した接続にコールバックを付け替えられない**（commit のループが全 BEGIN の後になるのは構造上自明で、これ自体は対策にならない）。効く規則は、後追い BEGIN を**通知の dispatch より前に済ませる**ことだけで、flush 時の宣言外の安全側 BEGIN は必ず dispatch より後になる。
@@ -225,13 +228,13 @@ UseCase 単位では 12 本が使い、(i) だけが 4 本（Mailbox）、(ii) �
 
 ### 7.1 PR の分割（仮置き）
 
-PR 1 はマージ済み（#130）。PR 2（P1）は実装済み（PR 番号は未記入）。PR 3 以降は未着手。
+PR 1（#130）・PR 2（P1。#132）はマージ済み。PR 3 は実装済み（PR 番号は未記入）。PR 4 以降は未着手。
 
 | PR | 内容 | 挙動 |
 | --- | --- | --- |
 | 1（**マージ済み。#130**） | フラグ（`config('database.pitr.transaction_scope')`。値 `all` / `detect` / `narrow`。既定 `all`）と、「絞った場合の対象」の計算（自分の shard・宣言の読み取り）。`detect` では **BEGIN は全 shard のまま**、flush で「絞っていたら宣言外になる書き込み」を `Log::warning` で記録するだけ | 変化なし（`all` 既定）。QA で `detect` にして、宣言外の書き込みを洗い出す（テストが通らない分岐の確認） |
 | 2（**実装済み。P1。PR 番号は未記入**） | PITR ログの扱い（5 節の決定による。P1 なら `LogsChanges` の 3 か所の修正と既存データの扱い。P2 なら BEGIN の対象に shard1 を足す規則）。P1 で `LogsChanges` の 3 か所を `getConnection()` に変えた。既存の `log_change_trx` の行は触らない（バックフィル・移行コマンドは作らない。既存データの扱い a〜c は未決） | shard2 以降のプレイヤーの PITR ログが、自分の shard の `log_change_trx` に入る（本番へ出ると書き込み先が変わる。5.3・5.4）。`detect` の警告のうち、PITR ログの shard1 固定によるものは出なくなる |
-| 3 | `narrow` の実装（BEGIN・COMMIT・ROLLBACK を絞った集合で行う。後追い BEGIN で集合が増えたら ROLLBACK の対象も増えた集合にし、COMMIT の順序は現状どおり system → shard に保つ（4.5）。宣言外の検出: 非本番は `LogicException`・本番は `Log::error` ＋ **DML の前に、その接続で BEGIN を足して続行**、または例外。9 節 4）。sign_up の `beginPlayerShard()`（4.3） | フラグを `narrow` にしたときだけ変わる |
+| 3（**実装済み。PR 番号は未記入**） | `narrow` の実装（BEGIN・COMMIT・ROLLBACK を絞った集合で行う。後追い BEGIN で集合が増えたら ROLLBACK の対象も増えた集合にし、COMMIT の順序は現状どおり system → shard に保つ（4.5）。宣言外の検出: **非本番は `LogicException`・本番は `Log::error` ＋ DML の前に、その接続で BEGIN を足して続行**。9 節 4 で決定）。sign_up の `beginPlayerShard()`（4.3） | フラグを `narrow` にしたときだけ変わる |
 | 4 | 既定を `narrow` に変える（QA で `detect` に宣言外が出なくなってから） | 既定が変わる。`all` に戻せる |
 | 5 | 数週間運用して問題が無ければ、フラグと旧挙動を削除（`resolveActiveConnections()` の全 shard 版も削除）。`architecture.md` 7 節・`docs/trx_pitr_synchronized_transaction.md` の注記を直す | 旧挙動に戻せなくなる |
 
@@ -239,12 +242,23 @@ PR 1 はマージ済み（#130）。PR 2（P1）は実装済み（PR 番号は�
 
 #### PR 1 の実装で分かったこと（確認。#130）
 
-- 設定は `config('database.pitr.transaction_scope')`（環境変数 `PITR_TRANSACTION_SCOPE`）。不正な値・未設定は `all`。`narrow` は未実装で `all` と同じ。
+- 設定は `config('database.pitr.transaction_scope')`（環境変数 `PITR_TRANSACTION_SCOPE`）。不正な値・未設定は `all`。（`narrow` は PR 3 で実装。）
 - 宣言の属性は `App\Domain\TransactionConnections`（クラスに付ける。名前は仮置きのまま）。いまは `detect` の監査でだけ読まれる。
 - 絞った場合の対象は `UseCaseTrait` が求める（system ＋ `ApiSession` にプレイヤーがいれば自分の shard ＋ 宣言した接続。プレイヤー不明なら system のみ）。`QueryManager::setWriteScopeAudit()` で渡し、**設定する前の状態を返す**ので、`finally` で戻す（QueryManager は scoped。入れ子・再入でも外側の設定に戻る）。
 - 警告のログの形式: メッセージ `write_transaction_scope(detect): 絞っていたら BEGIN の対象外になる接続へ書き込みます`、コンテキストは `use_case`（UseCase のクラス名）・`allowed_connections`（絞った場合の対象）・`outside_writes`（接続名 → 「種類:テーブル」の一覧）。flush と通常ログ・PITR ログの書き込みで、それぞれ 1 回ずつ出る。記録するだけで、書き込みも BEGIN も変えない。監査の準備や実行に失敗したときは、別のメッセージ（`write_transaction_scope(detect): ...監査しません` / `...監査をやめます`）で警告を残し、業務は止めない。
 - **警告が出る見込み（期待挙動）**: (1) ~~shard2 以降のプレイヤーの PITR ログが shard1 固定で対象外に見える~~ は、PR 2（P1。5 節）で解消した（PITR ログは自分の shard に入る）。(2) sign_up では、BEGIN の時点で自分の shard が不明（system のみが対象）なので、callback 内で割り当てた shard への書き込みが対象外に見える（4.3。PR 3 の `beginPlayerShard()` で解消する）。これらは QA の洗い出しでは既知として除く。
 
+
+#### PR 3 の実装で分かったこと（確認）
+
+- `UseCaseTrait::runTransaction()` は、`transaction_scope=narrow`（かつ TiDB でない）のとき、BEGIN する接続を `resolveNarrowedConnections()`（system → 自分の shard → 宣言。重複排除済み）にする。BEGIN した接続は `$txConnections` に BEGIN した順で持ち、COMMIT・ROLLBACK はこの集合（後追い BEGIN で増えた分を含む）を同じ順で行う。`all`・`detect`・TiDB は従来どおり（`resolveActiveConnections()` の同名重複もそのまま。重複排除は独立 PR）。BEGIN の途中で失敗したときは、BEGIN 済みの分を ROLLBACK してから伝える（全モード共通の追加）。
+- 宣言外の検出は PR 1 の監査（`QueryManager::auditOperations()` など）を再利用する。`setWriteScopeAudit()` に `$onOutside`（Closure）を足し、渡されたときは警告ではなくそれを DML の前に呼ぶ。narrow では突き合わせの失敗も握らず伝える（握ると対象外への書き込みが自動コミットで確定するため）。`UseCaseTrait::handleOutsideWrite()` が、**非本番は `LogicException`（`runTransaction()` の catch が BEGIN 済みの全接続を ROLLBACK。DML は 1 本も出ない）、本番は `Log::error`（`use_case`・`begun_connections`・`outside_writes`）＋ `beginAdditionalConnection()`** をする。後追いの接続は `QueryManagerInterface::allowWriteScopeConnection()` で監査の対象に加わり、同じ接続への次の書き込みで再び呼ばれない。
+- `beginPlayerShard()`（`UseCaseTrait` の `protected`）は、narrow のとき割り当て済みの自分の shard を BEGIN に足す（すでに BEGIN 済みなら何もしない。narrow でなければ何もしない）。`ApiSession` にプレイヤーが無いときは `LogicException`。`SignUpUseCase` は `ApiSession::setSysPlayerId()` の直後に呼ぶ。sign_up の通知（`dispatch` / イベント）は無い（確認）ので、後追い BEGIN は afterCommit に影響しない。
+- 後追い BEGIN と afterCommit（4.5 の再現。テスト `WriteTransactionScopeNarrowTest`）: dispatch した `afterCommit` のジョブは、dispatch 時点で最後に BEGIN した接続の commit の中で発火する（`TransactionCommitted` イベントはコールバックの後に出る）。(i) 宣言外の接続を後追い BEGIN する前に dispatch すると、ジョブは自分の shard の commit で発火し、後追いの shard の commit より前になる（(3a)）。(ii) 宣言した接続（callback より前に BEGIN 済み）なら最後の接続の commit で発火する。
+- テストで BEGIN の集合を見る方法: 外側の `DatabaseTransactions` が全接続をラップするので `transactionLevel()` では見えず、BEGIN は SAVEPOINT になり `DB::listen` にも出ない。Laravel の `TransactionBeginning` / `TransactionCommitted` / `TransactionRolledBack` イベント（入れ子でも発火）で、BEGIN・COMMIT・ROLLBACK した接続名と順序を記録した。実 DB で START TRANSACTION か SAVEPOINT かは見えない。
+- TiDB は `narrow` でも `all` と同じ動き（安全側。9 節 9 は未決）。
+- FOR UPDATE の確認: shard（trx）の `selectXxxForUpdate` の呼び出しは Mailbox の UseCase 4 本（`Lock` / `Open` / `Receive` / `ReceiveAll`。ApiSession のプレイヤー = 自分の shard）と `DeleteExpiredCommand`（コンソール。`executeWithTransaction()` ではなく行ごとの自前トランザクション）、`WalletItemMigrator`（`DB::connection($connection)->transaction()` の自前トランザクション）だけで、他の shard を対象にする経路は見つからなかった。残りは system 接続。`narrow` の全テストでも `LogicException` は出なかった。**確かめていない範囲**: `WalletItemMigrator` を呼ぶ `ItemService` の `sysPlayerId` が常に ApiSession のプレイヤーか（自前トランザクションなので `LogicException` にはならないが、別 shard なら外側と別の確定になる。4.4）。
+- `narrow` で全テストを流した結果（`PITR_TRANSACTION_SCOPE=narrow`）: 落ちたのは `PitrLogOwnShardTest` の 2 件だけ。プレイヤー不明で `setConnection('shard1' / 'shard2')` した Repository を `executeWithTransaction()` で流すテストで、4.3 のとおり「コンソールは system のみ → shard への書き込みは宣言外」になった。実装の誤りではなく、テストが全 shard の BEGIN を前提にしていた。テストの UseCase に `#[TransactionConnections('shard1', 'shard2')]` を付けて直した（本物の `DeleteExpiredCommand` は `executeWithTransaction()` を使わないので影響しない）。
 
 ### 7.2 テスト方針
 
@@ -267,6 +281,12 @@ PR 1 はマージ済み（#130）。PR 2（P1）は実装済み（PR 番号は�
 
 計測 7 節 6. の「DB が別ホストの環境での BEGIN の内訳」を測り、`all` と `narrow` の差を実測する。測るのは api-latency の書き込みシナリオ（計測と同じ）。実装の PR に結果を載せる（仮置き）。
 
+#### PR 4（既定を `narrow` に変える）の前に洗う項目（QA の `detect`・コード確認）
+
+- **`narrow` でも検出できない書き込みがある。** 検出は `QueryManager` の `flush()` / `execAllLogs()` 経由だけ（3.2 の限界 (1)）。`DB::table()` や Eloquent の直書き、`afterCommit` のジョブ内の書き込みは、宣言外の shard へ出ても検出されず、BEGIN 外の自動コミットになる（原子性が崩れる）。テストの外側の `DatabaseTransactions` が全接続をラップするので、テストでも見えない。
+- 確認した範囲（PR 3 時点）: `RewardTrackMilestoneRepositoryAdapter` の直接書き込みは自分の shard、Chat 系は system。通知ジョブ（`SendNotificationJob` など）は受け手の shard へ書くが、`afterCommit` でリクエストのトランザクションの外のため対象外（4.2）。`DB::connection()` を直接使う全箇所を洗い切ってはいない（7.2 の静的な検査〔許可リスト〕は未実装）。
+- PR 4 の前にやること: (1) `app/Domain`・`app/Repositories` の `DB::connection()` / `DB::table()` / Eloquent 直書きを洗い、書き込み先が system か自分の shard であることを確かめる。他プレイヤーの shard へ書くものは、`#[TransactionConnections]` で宣言するか、トランザクション外の処理として扱う。(2) QA を `detect` で回し、`write_transaction_scope(detect)` の警告が出ないことを確かめる。
+
 ### 7.4 ロールバック手段
 
 - PR 4 までは、フラグ `transaction_scope` を `all` にすれば旧挙動に戻る（コードの再デプロイなしで、環境変数の変更と再起動のみ。FPM の再読み込みが要る。要確認）。
@@ -276,22 +296,22 @@ PR 1 はマージ済み（#130）。PR 2（P1）は実装済み（PR 番号は�
 ## 8. この文書を書くときに見つけたこと（計測・既存文書との食い違い）
 
 - 計測 2.4 の「`shardConnection: $this->connection` が 41・72・101 行」「`_BaseTrxRepository` の既定 `'shard1'`」は、コードと一致した（確認）。
-- `.claude/architecture.md` 7 節の「課金（`_BaseBuyUseCase`）のように別の仕組みでトランザクションを持つものは個別」は、現状のコードと食い違う（`_BaseBuyUseCase` は 113 行で `executeWithTransaction()` を呼ぶ。確認）。直すかは別 PR（この文書では直さない）。
+- `.claude/architecture.md` 7 節の「課金（`_BaseBuyUseCase`）のように別の仕組みでトランザクションを持つものは個別」は、現状のコードと食い違う（`_BaseBuyUseCase` は 113 行で `executeWithTransaction()` を呼ぶ。確認）。**PR 3 で直した**（architecture.md 7 節）。
 - sign_up は **callback の中で自分の shard が決まる**（確認）。計測 7 節 1.（「system＋プレイヤー自身の shard にする」）は、この UseCase の存在に触れていない。「BEGIN の前に自分の shard が分かる」という前提が、sign_up では成り立たない（4.3）。
-- `UseCaseTrait` の docblock の流れの説明（「sys, trx, log を同時に」「通常ログをトランザクション外で実行（コミット後）」の 5 番）は、現在の実装（通常ログも同一トランザクション内）と食い違う（確認）。この設計の実装 PR で併せて直す（仮置き）。
+- `UseCaseTrait` の docblock の流れの説明（「sys, trx, log を同時に」「通常ログをトランザクション外で実行（コミット後）」の 5 番）は、現在の実装（通常ログも同一トランザクション内）と食い違う（確認）。**PR 3 で直した**（`UseCaseTrait::executeWithTransaction()` の docblock）。
 
 ## 9. 人に決めてほしいこと
 
 1. **案の選択**: **決定: 案 B で進める**（人が決定。2026-12-08）。案 A（現状維持。重複排除だけやる）・案 C は採らない。
 
-以下の 2〜10 は**未決**（文中の仮置きは AI の既定案で、決まったものではない）。
+以下の 2〜3・5〜10 は**未決**（4 は下で決定済み）（文中の仮置きは AI の既定案で、決まったものではない）。
 
 2. **効果の確認を先にやるか**: 7.3 の本番相当（DB が別ホスト）の測定を、実装の前にやるか、PR 1（`detect`）の後でやるか。測った結果が小さければ、案 A に留める判断もありうる。
 3. **PITR ログ（5 節）**: P1（先に直す）・P2（shard1 を加える）・P3（連続して入れる）・P4（別設計）のどれにするか。P1・P3 のときは、既存の `log_change_trx` の扱い（5.4 の (a)(b)(c)）と、PITR ログの修正をフラグで戻せるようにするか。
-4. **宣言外の書き込みの本番の挙動**: 本番で検出したとき、(a) `Log::error` ＋ DML の前にその接続で BEGIN を足して続行（安全側。業務は止めない）、(b) 例外にして止める（厳格。誤りに気づきやすい）、(c) `executeReadOnly()` と同じく `Log::error` のみ（BEGIN は足さない）。(c) は原子性が崩れうるので非推奨（仮置きは (a)）。通知を発行する UseCase では (a) の安全側 BEGIN が通知の発火より後になるため、(3a) 許容するか (3b) 例外にするかを 10 で決める。
+4. **宣言外の書き込みの挙動**: **決定: 非本番は `LogicException`（例外）、本番は (a)**（人が決定。2026-12-08。7.1 の PR 3 の元の形のとおり。非本番は `app()->isProduction()` が false の環境で、`testing`・`local`・staging が例外側）。実装済み（PR 3）。以下は選んだときの選択肢（本番の挙動）: 本番で検出したとき、(a) `Log::error` ＋ DML の前にその接続で BEGIN を足して続行（安全側。業務は止めない）、(b) 例外にして止める（厳格。誤りに気づきやすい）、(c) `executeReadOnly()` と同じく `Log::error` のみ（BEGIN は足さない）。(c) は原子性が崩れうるので非推奨（仮置きは (a)）。通知を発行する UseCase では (a) の安全側 BEGIN が通知の発火より後になるため、(3a) 許容するか (3b) 例外にするかを 10 で決める（**未決**。PR 3 は (3a) の仮置きで実装した）。
 5. **宣言の名前・形**: 属性（`#[TransactionConnections(...)]` など）にするか、メソッドの引数にするか。「system だけ」の属性（4.2 の最後の行）を初回から入れるか（仮置き: 入れない）。
 6. **sign_up の自分の shard の BEGIN**: 割り当て直後の明示呼び出し（4.3。仮置き）でよいか。
 7. **楽観ロック（6 節）**: この設計と切り離して別設計にするか。するなら、(i) Mailbox のバッチとの競合を `player.lock` 側へ寄せる案と、(ii) Guild / Chat の楽観ロック化を、それぞれ別の課題として起こすか。
 8. **フラグの名前・既定・撤去の時期**: `transaction_scope`（`all` / `detect` / `narrow`）、PR 4 で既定を `narrow`、PR 5 で撤去、の段取りでよいか。
 9. **TiDB モード**: 絞り込みの対象外（常に shard1 の単一接続）として扱ってよいか。
-10. **BEGIN・COMMIT の順序規則（4.5）**: (1) BEGIN は system → 自分の shard → 宣言した接続、(2) COMMIT は現状どおり system → shard、(3) sign_up の後追い BEGIN は許す（通知なし）、宣言外の安全側 BEGIN は通知を発行する UseCase で (3a) 発火が最後の commit より前になりうることを許容する（仮置き）か (3b) 例外にする、(4) ROLLBACK は後追いで増えた集合、でよいか。
+10. **BEGIN・COMMIT の順序規則（4.5。未決。PR 3 は仮置きの (1)〜(4)・(3a) で実装した。決めたことにしない）**: (1) BEGIN は system → 自分の shard → 宣言した接続、(2) COMMIT は現状どおり system → shard、(3) sign_up の後追い BEGIN は許す（通知なし）、宣言外の安全側 BEGIN は通知を発行する UseCase で (3a) 発火が最後の commit より前になりうることを許容する（仮置き）か (3b) 例外にする、(4) ROLLBACK は後追いで増えた集合、でよいか。

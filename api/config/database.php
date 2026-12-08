@@ -249,7 +249,7 @@ return [
     | transaction_scope: 書き込みトランザクションの BEGIN の対象（docs/design/write-transaction-shard-narrowing.md）
     |   all: 全 shard（既定。従来どおり）
     |   detect: BEGIN は全 shard のまま。絞っていたら対象外になる書き込みを Log::warning で記録するだけ
-    |   narrow: system と自分の shard だけ（未実装。いまは all と同じ）
+    |   narrow: system ＋ 自分の shard ＋ #[TransactionConnections] の宣言だけ（宣言外の書き込みは非本番で例外、本番は BEGIN を足して続行。TiDB は all と同じ）
     |   （detect では sign_up が毎回警告になるのが期待挙動。BEGIN の時点で自分の shard が不明なため。設計 4.3）
     |   上記以外の値は all として扱う
     |

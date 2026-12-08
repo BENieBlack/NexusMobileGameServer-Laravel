@@ -10,7 +10,8 @@ namespace App\Persistence;
  * 設計: docs/design/write-transaction-shard-narrowing.md の 7.1。
  * - All: 全 shard（既定・従来どおり）
  * - Detect: BEGIN は全 shard のまま。絞っていたら対象外になる書き込みを Log::warning に記録するだけ
- * - Narrow: system と自分の shard だけ（未実装。いまは All と同じ動き）
+ * - Narrow: system ＋ 自分の shard ＋ #[TransactionConnections] の宣言だけ BEGIN する。宣言外の書き込みは
+ *   非本番で LogicException、本番で Log::error ＋ その接続で BEGIN を足して続行（TiDB のときは All と同じ動き）
  */
 enum TransactionScope: string
 {

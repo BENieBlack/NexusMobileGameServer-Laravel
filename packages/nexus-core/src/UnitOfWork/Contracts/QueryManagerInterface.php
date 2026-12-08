@@ -71,7 +71,18 @@ interface QueryManagerInterface
      *
      * @param  array<int, string>|null  $allowedConnections  「絞った場合の BEGIN の対象」の接続名
      * @param  string  $useCase  警告に載せる UseCase のクラス名
-     * @return array{allowed: array<int, string>|null, use_case: string} 設定する前の状態（入れ子・再入のとき、終わりに戻すため）
+     * @param  \Closure|null  $onOutside  narrow 用。null でなければ、警告の代わりに DML の前に
+     *                                    `$onOutside(array<string, array<int, string>> $writes)`（接続名 → 「種類:テーブル」の一覧）を呼ぶ。
+     *                                    例外を投げれば書き込みは止まる。戻れば、その接続を対象に加えて続行する。
+     *                                    この場合、突き合わせの失敗も握らず伝える
+     * @return array{allowed: array<int, string>|null, use_case: string, on_outside: \Closure|null} 設定する前の状態（入れ子・再入のとき、終わりに戻すため）
      */
-    public function setWriteScopeAudit(?array $allowedConnections, string $useCase = ''): array;
+    public function setWriteScopeAudit(?array $allowedConnections, string $useCase = '', ?\Closure $onOutside = null): array;
+
+    /**
+     * 監査の対象に接続を加える（監査していないときは何もしない）
+     *
+     * BEGIN を後から足した接続（sign_up の割り当て直後など）を、対象外として扱わないために使う。
+     */
+    public function allowWriteScopeConnection(string $connection): void;
 }
