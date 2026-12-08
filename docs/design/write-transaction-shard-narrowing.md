@@ -6,6 +6,14 @@
 - 凡例: 「確認」= このリポジトリのコードを読んで確かめた。「計測」= 計測文書の数字。「推測」= 読んでも確かめていない見立て。「仮置き」= AI の既定案（人が決める。9 節に一覧）。
 - 触るコード: `api/app/Traits/UseCaseTrait.php`、`packages/nexus-core/src/Pitr/`（`LogsChanges`・`TrxChangeLogger`・`ShardMapper`）、`packages/nexus-core/src/UnitOfWork/Persistence/QueryManager.php`、`api/app/Persistence/ApiSession.php`。
 
+## 決定の記録
+
+| 項目 | 状態 |
+| --- | --- |
+| 案の選択（9 節 1） | **決定: 案 B で進める**（人が決定。2026-12-08） |
+| 実装 PR 1（`transaction_scope` と `detect`。7.1） | **マージ済み（#130）**。`narrow` は未実装（いまは `all` と同じ動き） |
+| 9 節の項目 2〜10 | **未決**（4.2 の宣言の形・フラグ名など、文中の「仮置き」は仮置きのまま） |
+
 ## 1. 現状と問題
 
 ### 1.1 現状（確認）
@@ -101,7 +109,7 @@
 
 ## 4. 推奨案と例外の宣言
 
-### 4.1 推奨: 案 B（仮置き。人が決める。9 節 1）
+### 4.1 採用: 案 B（人が決定。2026-12-08。9 節 1）
 
 根拠（計測に基づく）:
 
@@ -212,15 +220,26 @@ UseCase 単位では 12 本が使い、(i) だけが 4 本（Mailbox）、(ii) �
 
 ### 7.1 PR の分割（仮置き）
 
+PR 1 はマージ済み（#130）。PR 2 以降は未着手。
+
 | PR | 内容 | 挙動 |
 | --- | --- | --- |
-| 1 | フラグ（`config('database.pitr.transaction_scope')`。値 `all` / `detect` / `narrow`。既定 `all`）と、「絞った場合の対象」の計算（自分の shard・宣言の読み取り）。`detect` では **BEGIN は全 shard のまま**、flush で「絞っていたら宣言外になる書き込み」を `Log::warning` で記録するだけ | 変化なし（`all` 既定）。QA で `detect` にして、宣言外の書き込みを洗い出す（テストが通らない分岐の確認） |
+| 1（**マージ済み。#130**） | フラグ（`config('database.pitr.transaction_scope')`。値 `all` / `detect` / `narrow`。既定 `all`）と、「絞った場合の対象」の計算（自分の shard・宣言の読み取り）。`detect` では **BEGIN は全 shard のまま**、flush で「絞っていたら宣言外になる書き込み」を `Log::warning` で記録するだけ | 変化なし（`all` 既定）。QA で `detect` にして、宣言外の書き込みを洗い出す（テストが通らない分岐の確認） |
 | 2 | PITR ログの扱い（5 節の決定による。P1 なら `LogsChanges` の 3 か所の修正と既存データの扱い。P2 なら BEGIN の対象に shard1 を足す規則） | 5 節の決定による |
 | 3 | `narrow` の実装（BEGIN・COMMIT・ROLLBACK を絞った集合で行う。後追い BEGIN で集合が増えたら ROLLBACK の対象も増えた集合にし、COMMIT の順序は現状どおり system → shard に保つ（4.5）。宣言外の検出: 非本番は `LogicException`・本番は `Log::error` ＋ **DML の前に、その接続で BEGIN を足して続行**、または例外。9 節 4）。sign_up の `beginPlayerShard()`（4.3） | フラグを `narrow` にしたときだけ変わる |
 | 4 | 既定を `narrow` に変える（QA で `detect` に宣言外が出なくなってから） | 既定が変わる。`all` に戻せる |
 | 5 | 数週間運用して問題が無ければ、フラグと旧挙動を削除（`resolveActiveConnections()` の全 shard 版も削除）。`architecture.md` 7 節・`docs/trx_pitr_synchronized_transaction.md` の注記を直す | 旧挙動に戻せなくなる |
 
 （`resolveActiveConnections()` の同名重複の排除（3.1 の付記）は、PR 1 に含めるか独立の PR にするか、どちらでもよい。）
+
+#### PR 1 の実装で分かったこと（確認。#130）
+
+- 設定は `config('database.pitr.transaction_scope')`（環境変数 `PITR_TRANSACTION_SCOPE`）。不正な値・未設定は `all`。`narrow` は未実装で `all` と同じ。
+- 宣言の属性は `App\Domain\TransactionConnections`（クラスに付ける。名前は仮置きのまま）。いまは `detect` の監査でだけ読まれる。
+- 絞った場合の対象は `UseCaseTrait` が求める（system ＋ `ApiSession` にプレイヤーがいれば自分の shard ＋ 宣言した接続。プレイヤー不明なら system のみ）。`QueryManager::setWriteScopeAudit()` で渡し、**設定する前の状態を返す**ので、`finally` で戻す（QueryManager は scoped。入れ子・再入でも外側の設定に戻る）。
+- 警告のログの形式: メッセージ `write_transaction_scope(detect): 絞っていたら BEGIN の対象外になる接続へ書き込みます`、コンテキストは `use_case`（UseCase のクラス名）・`allowed_connections`（絞った場合の対象）・`outside_writes`（接続名 → 「種類:テーブル」の一覧）。flush と通常ログ・PITR ログの書き込みで、それぞれ 1 回ずつ出る。記録するだけで、書き込みも BEGIN も変えない。監査の準備や実行に失敗したときは、別のメッセージ（`write_transaction_scope(detect): ...監査しません` / `...監査をやめます`）で警告を残し、業務は止めない。
+- **警告が必ず出る見込み（期待挙動）**: (1) shard2 以降のプレイヤーでは、PITR ログ（`log_change_trx`。5 節）が shard1 固定のため、自分の shard が shard1 でなければ対象外に見える。(2) sign_up では、BEGIN の時点で自分の shard が不明（system のみが対象）なので、callback 内で割り当てた shard への書き込みが対象外に見える（4.3。PR 3 の `beginPlayerShard()` で解消する）。これらは QA の洗い出しでは既知として除く。
+
 
 ### 7.2 テスト方針
 
@@ -258,7 +277,10 @@ UseCase 単位では 12 本が使い、(i) だけが 4 本（Mailbox）、(ii) �
 
 ## 9. 人に決めてほしいこと
 
-1. **案の選択**: 案 B（推奨・仮置き）、案 A（現状維持。重複排除だけやる）、案 C のどれにするか。
+1. **案の選択**: **決定: 案 B で進める**（人が決定。2026-12-08）。案 A（現状維持。重複排除だけやる）・案 C は採らない。
+
+以下の 2〜10 は**未決**（文中の仮置きは AI の既定案で、決まったものではない）。
+
 2. **効果の確認を先にやるか**: 7.3 の本番相当（DB が別ホスト）の測定を、実装の前にやるか、PR 1（`detect`）の後でやるか。測った結果が小さければ、案 A に留める判断もありうる。
 3. **PITR ログ（5 節）**: P1（先に直す）・P2（shard1 を加える）・P3（連続して入れる）・P4（別設計）のどれにするか。P1・P3 のときは、既存の `log_change_trx` の扱い（5.4 の (a)(b)(c)）と、PITR ログの修正をフラグで戻せるようにするか。
 4. **宣言外の書き込みの本番の挙動**: 本番で検出したとき、(a) `Log::error` ＋ DML の前にその接続で BEGIN を足して続行（安全側。業務は止めない）、(b) 例外にして止める（厳格。誤りに気づきやすい）、(c) `executeReadOnly()` と同じく `Log::error` のみ（BEGIN は足さない）。(c) は原子性が崩れうるので非推奨（仮置きは (a)）。通知を発行する UseCase では (a) の安全側 BEGIN が通知の発火より後になるため、(3a) 許容するか (3b) 例外にするかを 10 で決める。
