@@ -289,10 +289,12 @@ api/app/Providers/AppServiceProvider                                 ← bind(�
 
 ### レスポンスへの変換
 
-- `GameException` → HTTP **299** + `{"error_code": int, "message": string}`（`Nexus\Core\ValueObjects\ErrorResponse::businessError()`）。`_BaseController::execute()` が捕まえる。`execute()` の外で投げられた分は `bootstrap/app.php` の `withExceptions` が同じ形で返す
+変換の規則は `App\Exceptions\ApiExceptionRenderer` の1か所にだけ書く。`_BaseController::execute()`（`handleException()`）と `bootstrap/app.php` の `withExceptions`（`GameException` だけ。`execute()` の外で投げられた分）の両方がこれを呼ぶ。変換を変えるときはこのクラスだけを直す。それ以外の例外（バリデーション・認証・404 等）が `execute()` の外で出たときは Laravel 標準の描画になる。
+
+- `GameException` → HTTP **299** + `{"error_code": int, "message": string}`（`Nexus\Core\ValueObjects\ErrorResponse::businessError()`）。`execute()` の中も外も同じ形で返す
 - それ以外の例外 → システムエラー。`getCode()` が100-599ならそれをHTTPステータスに、それ以外は500。`error_code` は `getCode()`（0なら `InfraErrorCode::UNKNOWN_ERROR`）
 - 本番（`app.env=production`）ではメッセージを固定文言に置き換える（`maskForProduction()`）
-- どちらもログに残し Slack に通知する（除外コードは `AppServiceProvider::boot()` の `security.slack_ignore_error_codes`）
+- どちらもログ（`trace` 付き）に残し Slack に通知する（除外コードは `AppServiceProvider::boot()` の `security.slack_ignore_error_codes`）
 - 例外: `ClientImplementationError`（目印のインターフェース）を実装した `GameException`（例: 購入の body の platform と X-Platform の不一致 `PlatformMismatchException`）は、クライアントの実装の誤りなので Slack に通知せず、本番でもメッセージをマスクしない（ログには残す）。HTTP 299 と `error_code` は同じ
 
 ### パッケージ例外の変換

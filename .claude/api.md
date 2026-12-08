@@ -72,8 +72,8 @@
 
 | 種類 | HTTP | ボディ | 出どころ |
 |---|---|---|---|
-| 業務エラー（`GameException` 系） | 299 | `{"error_code": int, "message": string}` | `_BaseController::execute()`。execute の外で投げた場合は `bootstrap/app.php` の例外ハンドラ |
-| その他の例外（execute 内） | 例外コードが100〜599ならその値、それ以外は500 | 同上 | `_BaseController::handleException()` |
+| 業務エラー（`GameException` 系） | 299 | `{"error_code": int, "message": string}` | `_BaseController::execute()`。execute の外で投げた場合は `bootstrap/app.php` の例外ハンドラ。どちらも実処理は `App\Exceptions\ApiExceptionRenderer` |
+| その他の例外（execute 内） | 例外コードが100〜599ならその値、それ以外は500 | 同上 | `_BaseController::handleException()`（実処理は `App\Exceptions\ApiExceptionRenderer`） |
 | バリデーション失敗 | 422 | Laravel 標準（`message`, `errors`） | FormRequest（上書きしていない） |
 | トークン不正 | 401 | `{"error": string}` | `auth.token` |
 | 署名不正 | 401 | `{"error": string, "message": string}` | `client.signature` |
