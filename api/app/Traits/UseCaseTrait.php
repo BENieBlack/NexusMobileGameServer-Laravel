@@ -4,6 +4,9 @@ namespace App\Traits;
 
 use App\Domain\DoesNotReturnUpdatedResources;
 use App\Domain\ReturnsUpdatedResources;
+use App\Domain\TransactionConnections;
+use App\Persistence\ApiSession;
+use App\Persistence\TransactionScope;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -123,6 +126,9 @@ trait UseCaseTrait
 
         $queryManager = app()->make(QueryManagerInterface::class);
 
+        // detect のときだけ、flush で突き合わせる「絞った場合の対象」を渡す（all では何もしない）
+        $previousAudit = $this->startWriteScopeAudit($queryManager);
+
         try {
             // コールバックを実行（クエリはQueryManagerにキューイングされる）
             $result = $callback();
@@ -166,6 +172,12 @@ trait UseCaseTrait
             $queryManager->discardUpdatedResources();
 
             throw $e;
+        } finally {
+            // QueryManager は scoped。この UseCase の監査設定を、次の処理に残さない
+            // （入れ子・再入でも、外側の設定に戻す）
+            if ($previousAudit !== null) {
+                $queryManager->setWriteScopeAudit($previousAudit['allowed'], $previousAudit['use_case']);
+            }
         }
 
         $updatedResources = $queryManager->pullUpdatedResources();
@@ -186,6 +198,61 @@ trait UseCaseTrait
         }
 
         return $result;
+    }
+
+    /**
+     * `detect` のとき、QueryManager に「絞った場合の BEGIN の対象」を渡して監査を始める
+     *
+     * BEGIN / COMMIT は変えない（全 shard のまま）。flush 側が、この対象に無い接続への書き込みを
+     * Log::warning に記録するだけ。`all`（既定）・`narrow`（未実装）では何もしない。
+     * 監査の準備で失敗しても業務を止めない（警告を残して監査をやめる）。監査を始めたら、始める前の状態を返す（終わりに戻す。始めなかったら null）。
+     * sign_up は detect で毎回警告になるのが期待挙動（設計 4.3）: BEGIN の時点では system のみが対象で、
+     * callback 内で割り当てた自分の shard への書き込みが対象外に見える。PR 3 の beginPlayerShard() で解消する。
+     *
+     * @return array{allowed: array<int, string>|null, use_case: string}|null
+     */
+    private function startWriteScopeAudit(QueryManagerInterface $queryManager): ?array
+    {
+        if (TransactionScope::fromConfig() !== TransactionScope::Detect) {
+            return null;
+        }
+
+        try {
+            return $queryManager->setWriteScopeAudit($this->resolveNarrowedConnections(), static::class);
+        } catch (Throwable $e) {
+            \Log::warning('write_transaction_scope(detect): 絞った場合の対象を求められなかったため、監査しません', [
+                'use_case' => static::class,
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
+    /**
+     * 絞った場合の BEGIN の対象（system ＋ 自分の shard ＋ UseCase が宣言した接続）
+     *
+     * プレイヤーが不明なとき（認証前・コンソール・sign_up の割り当て前。ApiSession に未設定）は
+     * 自分の shard が無いので system のみ（設計 4.3）。
+     * 順序は設計 4.5 の規則 (1)（system → 自分の shard → 宣言した接続）に合わせる。
+     *
+     * @return array<int, string>
+     */
+    private function resolveNarrowedConnections(): array
+    {
+        $connections = ['system'];
+
+        if (ApiSession::hasSysPlayerId()) {
+            $connections[] = ApiSession::resolveConnectionName();
+        }
+
+        foreach ((new ReflectionClass(static::class))->getAttributes(TransactionConnections::class) as $attribute) {
+            foreach ($attribute->newInstance()->connections as $declared) {
+                $connections[] = $declared;
+            }
+        }
+
+        return array_values(array_unique($connections));
     }
 
     /**

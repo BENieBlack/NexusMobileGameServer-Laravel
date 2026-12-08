@@ -246,6 +246,12 @@ return [
     | シャード DB 故障時のポイントインタイムリカバリー設定
     | shard_count: シャード DB（log_* を含む）のシャード数（DB_SHARD_COUNTと同期）
     | active_shard_connections: トランザクションで使用するシャード DB 接続のリスト
+    | transaction_scope: 書き込みトランザクションの BEGIN の対象（docs/design/write-transaction-shard-narrowing.md）
+    |   all: 全 shard（既定。従来どおり）
+    |   detect: BEGIN は全 shard のまま。絞っていたら対象外になる書き込みを Log::warning で記録するだけ
+    |   narrow: system と自分の shard だけ（未実装。いまは all と同じ）
+    |   （detect では sign_up が毎回警告になるのが期待挙動。BEGIN の時点で自分の shard が不明なため。設計 4.3）
+    |   上記以外の値は all として扱う
     |
     */
     'pitr' => [
@@ -259,6 +265,7 @@ return [
 
             return $connections;
         })(),
+        'transaction_scope' => env('PITR_TRANSACTION_SCOPE', 'all'),
         'batch_size' => env('PITR_BATCH_SIZE', 1000),
         'enable_compression' => env('PITR_ENABLE_COMPRESSION', false),
     ],
