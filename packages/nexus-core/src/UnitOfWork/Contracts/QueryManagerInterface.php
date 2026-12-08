@@ -61,4 +61,17 @@ interface QueryManagerInterface
      * @return void
      */
     public function clear(): void;
+
+    /**
+     * 書き込み先の接続の監査（書き込みトランザクションの絞り込み設計の `detect`）を設定する
+     *
+     * 設定すると、flush() / execAllLogs() が DML を出す前に、書き込み先の接続を $allowedConnections と突き合わせ、
+     * 含まれない接続への書き込みを Log::warning で記録する（記録するだけで、書き込みも例外も変えない）。
+     * null を渡すと監査をやめる（既定。何もしない）。
+     *
+     * @param  array<int, string>|null  $allowedConnections  「絞った場合の BEGIN の対象」の接続名
+     * @param  string  $useCase  警告に載せる UseCase のクラス名
+     * @return array{allowed: array<int, string>|null, use_case: string} 設定する前の状態（入れ子・再入のとき、終わりに戻すため）
+     */
+    public function setWriteScopeAudit(?array $allowedConnections, string $useCase = ''): array;
 }

@@ -3,6 +3,8 @@
 namespace Nexus\Core\UnitOfWork\Persistence;
 
 use Nexus\Core\Models\Shard\_BaseLog;
+use Nexus\Core\Pitr\DataTransferObjects\ChangeLog;
+use Nexus\Core\Pitr\Logger\ShardMapper;
 use Nexus\Core\Pitr\Logger\TrxChangeLogger;
 use Nexus\Core\Repositories\_BaseRepositoryInterface;
 use Nexus\Core\Repositories\Shard\_BaseLogRepository;
@@ -47,6 +49,15 @@ class QueryManager implements QueryManagerInterface
 
     private BatchExecutor $batchExecutor;
 
+    /**
+     * 書き込み先の監査で許す接続（null なら監査しない）。setWriteScopeAudit() を参照
+     *
+     * @var array<int, string>|null
+     */
+    private ?array $auditAllowedConnections = null;
+
+    private string $auditUseCase = '';
+
     public function __construct()
     {
         $this->operationCollector = new OperationCollector;
@@ -82,6 +93,9 @@ class QueryManager implements QueryManagerInterface
      * 課金関連のログのみを実行する
      * トランザクション内で呼び出される
      *
+     * write_transaction_scope の監査（detect）の対象外。app からの呼び出しは無く（テストのみ）、
+     * runTransaction() の外で呼ばれる経路。課金ログは execAllLogs() でも監査される
+     *
      * @return void
      *
      * @throws \Exception
@@ -112,6 +126,9 @@ class QueryManager implements QueryManagerInterface
     {
         // 操作を収集
         $operations = $this->operationCollector->collect($this->repositories);
+
+        // detect: DML を出す前に、絞っていたら対象外になる書き込み先を記録する（監査しないときは何もしない）
+        $this->runAuditSafely(fn () => $this->auditOperations($operations));
 
         // 各操作を実行（ログ以外）
         $this->batchExecutor->executeInserts($operations['inserts']);
@@ -175,6 +192,7 @@ class QueryManager implements QueryManagerInterface
 
             // シャード DB にバッチ記録（同一トランザクション内）
             if (! empty($allPitrLogs)) {
+                $this->runAuditSafely(fn () => $this->auditPitrLogs($allPitrLogs));
                 $trxChangeLogger->logBatch($allPitrLogs);
             }
 
@@ -218,6 +236,9 @@ class QueryManager implements QueryManagerInterface
             // 課金ログRepositoryから収集
             $purchaseLogInserts = $this->operationCollector->collectLogs($this->purchaseLogRepositories);
 
+            // detect: DML を出す前に、絞っていたら対象外になる書き込み先を記録する
+            $this->runAuditSafely(fn () => $this->auditLogInserts([...$logInserts, ...$purchaseLogInserts]));
+
             // 両方を実行
             $this->batchExecutor->executeLogInserts($logInserts);
             $this->batchExecutor->executeLogInserts($purchaseLogInserts);
@@ -244,6 +265,142 @@ class QueryManager implements QueryManagerInterface
 
             throw $e;
         }
+    }
+
+    public function setWriteScopeAudit(?array $allowedConnections, string $useCase = ''): array
+    {
+        $previous = ['allowed' => $this->auditAllowedConnections, 'use_case' => $this->auditUseCase];
+
+        $this->auditAllowedConnections = $allowedConnections;
+        $this->auditUseCase = $useCase;
+
+        return $previous;
+    }
+
+    /**
+     * 監査の処理を、失敗しても業務を止めない形で呼ぶ
+     *
+     * detect は「記録するだけ」の約束なので、突き合わせやログ書き込みの失敗は握って監査を諦める
+     * （この処理の残りの監査を止める）。握ったことは最小限に記録するが、その記録の失敗も投げない。
+     */
+    private function runAuditSafely(callable $audit): void
+    {
+        try {
+            $audit();
+        } catch (\Throwable $e) {
+            $this->auditAllowedConnections = null;
+
+            try {
+                \Log::warning('write_transaction_scope(detect): 監査に失敗したため、この処理の監査をやめます', [
+                    'use_case' => $this->auditUseCase,
+                    'error' => $e->getMessage(),
+                ]);
+            } catch (\Throwable) {
+                // ログの書き込みに失敗しても、業務は止めない
+            }
+        }
+    }
+
+    /**
+     * INSERT / UPDATE / DELETE の書き込み先を監査する
+     *
+     * @param  array{inserts: array<string, array{connection: string, table: string}>, updates: array<int, array{connection: string, table: string}>, deletes: array<int, array{connection: string, table: string}>}  $operations
+     */
+    private function auditOperations(array $operations): void
+    {
+        if ($this->auditAllowedConnections === null) {
+            return;
+        }
+
+        $outside = [];
+        foreach (['insert' => $operations['inserts'], 'update' => $operations['updates'], 'delete' => $operations['deletes']] as $kind => $items) {
+            foreach ($items as $item) {
+                $this->collectOutside($outside, $item['connection'], $kind, $item['table']);
+            }
+        }
+
+        $this->warnOutside($outside);
+    }
+
+    /**
+     * 通常ログ・課金ログの INSERT の書き込み先を監査する
+     *
+     * @param  array<int|string, array{connection: string, table: string}>  $logInserts
+     */
+    private function auditLogInserts(array $logInserts): void
+    {
+        if ($this->auditAllowedConnections === null) {
+            return;
+        }
+
+        $outside = [];
+        foreach ($logInserts as $item) {
+            $this->collectOutside($outside, $item['connection'], 'log', $item['table']);
+        }
+
+        $this->warnOutside($outside);
+    }
+
+    /**
+     * PITR ログの書き込み先を監査する（書き込み先は TrxChangeLogger と同じく ShardMapper で解決する）
+     *
+     * @param  array<int, ChangeLog>  $pitrLogs
+     */
+    private function auditPitrLogs(array $pitrLogs): void
+    {
+        if ($this->auditAllowedConnections === null) {
+            return;
+        }
+
+        $outside = [];
+        foreach ($pitrLogs as $dto) {
+            try {
+                $connection = ShardMapper::resolveLogConnection($dto->getShardConnection());
+            } catch (\InvalidArgumentException) {
+                // 不正な接続名は logBatch() が弾くので、ここでは数えない
+                continue;
+            }
+            $this->collectOutside($outside, $connection, 'pitr_log', 'log_change_trx');
+        }
+
+        $this->warnOutside($outside);
+    }
+
+    /**
+     * 許可外の接続なら、接続ごとに「種類:テーブル」を控える
+     *
+     * @param  array<string, array<string, true>>  $outside
+     */
+    private function collectOutside(array &$outside, string $connection, string $kind, string $table): void
+    {
+        if (in_array($connection, $this->auditAllowedConnections ?? [], true)) {
+            return;
+        }
+
+        $outside[$connection]["{$kind}:{$table}"] = true;
+    }
+
+    /**
+     * 許可外の書き込みがあれば Log::warning を 1 回出す（例外にしない。書き込みも止めない）
+     *
+     * @param  array<string, array<string, true>>  $outside
+     */
+    private function warnOutside(array $outside): void
+    {
+        if ($outside === []) {
+            return;
+        }
+
+        $writes = [];
+        foreach ($outside as $connection => $targets) {
+            $writes[$connection] = array_keys($targets);
+        }
+
+        \Log::warning('write_transaction_scope(detect): 絞っていたら BEGIN の対象外になる接続へ書き込みます', [
+            'use_case' => $this->auditUseCase,
+            'allowed_connections' => $this->auditAllowedConnections,
+            'outside_writes' => $writes,
+        ]);
     }
 
     /**
