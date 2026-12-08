@@ -186,7 +186,7 @@ sequenceDiagram
 | 事象 | 結果 |
 | --- | --- |
 | 端末が既に登録済み | 10004。書き込みなしでロールバック。初期データは付与されない（二重付与なし） |
-| 付与の途中で例外（Coin・ダイヤ・アイテム・スタミナの直接呼びが投げる。**level 1 の `mst_player_level` が無いときも例外**） | 例外は `executeWithTransaction` まで届き、全接続をロールバック。`sys_player` を含め何も残らない。HTTP ステータスは `_BaseController::determineStatusCode` による: 例外の `getCode()` が 100〜599 ならその値、0 や文字列は 500（読んだ。未確認: 実行）。テストは「200 でないこと」の検査に留める。クライアントは sign_up をやり直せる（device_id の行が残らないため。端末ごとのレート制限 1 時間 3 回に数えられる）。level 1 のマスターが無い（配信前・未投入）ときは、既定値を使わず sign_up を失敗させ、デプロイの不備として検出する |
+| 付与の途中で例外（Coin・ダイヤ・アイテム・スタミナの直接呼びが投げる。**level 1 の `mst_player_level` が無いときも例外**） | 例外は `executeWithTransaction` まで届き、全接続をロールバック。`sys_player` を含め何も残らない。HTTP ステータスは `ApiExceptionRenderer`（`_BaseController::handleException` 経由）による: 例外の `getCode()` が 100〜599 ならその値、0 や文字列は 500（読んだ。未確認: 実行）。テストは「200 でないこと」の検査に留める。クライアントは sign_up をやり直せる（device_id の行が残らないため。端末ごとのレート制限 1 時間 3 回に数えられる）。level 1 のマスターが無い（配信前・未投入）ときは、既定値を使わず sign_up を失敗させ、デプロイの不備として検出する |
 | （採らない案）付与を `ResourceDeliveryService` で行う | `execDeliveryIteration` が例外を `catch (\Throwable)` でログに出すだけで続行する（読んだ）ので、**付与が失敗しても sign_up は 200 で成功し、初期データの無いプレイヤーが残る**。このため直接呼びを採る |
 | flush 中に trx への INSERT が失敗 | `executeWithTransaction` が全接続をロールバック。何も残らない |
 | コミットの途中で失敗（`sys` のコミット後に trx のコミットが失敗） | **窓が残る**: プレイヤーと端末は登録済みだが初期データが無い。2PC ではなく、接続を順にコミットする既存の性質。再 sign_up は 10004、sign_in は成功するので、`trx_*_list` が空のプレイヤーになる。許容する（Q18 の login 補填案を採らない場合）。発生頻度は低い想定で、頻度は未確認 |

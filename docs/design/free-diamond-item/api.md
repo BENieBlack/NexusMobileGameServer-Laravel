@@ -126,7 +126,7 @@
 | 条件 | body の `platform` ≠ `X-Platform`（`ApiSession::getPlatform()`） |
 | 応答 | HTTP 299 ＋ `{"error_code": 99003, "message": "..."}`。`GameErrorCode::INVALID_PLATFORM`（99003）を流用し、**メッセージで区別**する。メッセージの案: `platform in body does not match X-Platform` |
 | 副作用 | **なし**。レシート検証（外部 API）の前に拒否する。購入履歴・有償・無償の加算・VIP ポイント・課金ログ・購入失敗ログのいずれも行わない（sequence.md 4 節） |
-| Slack 通知 | **出さない**（人の決定）。`_BaseController::execute()` は `GameException` を `notifySlack` するので、通知を避ける形（`ErrorResponse` を直接返す等）にする。手段は S3（sequence.md 8 節 U-Q3） |
+| Slack 通知 | **出さない**（人の決定）。`ApiExceptionRenderer`（`_BaseController::handleException` 経由）は通常の `GameException` を Slack に通知する。`ClientImplementationError` 付きの `GameException` は通知しない（実装は `PlatformMismatchException`）。設計時は `_BaseController::notifySlack` を指して「通知を避ける形（`ErrorResponse` を直接返す等）」としていた（#123 で `ApiExceptionRenderer` に移った）。手段は S3（sequence.md 8 節 U-Q3） |
 | 位置 | `_BaseBuyUseCase::handle` の最初（Diamond・Pack・Pass の 3 UseCase に共通）。Controller は値を取り出して渡すだけ（変更なし）。`BuyRequest` のバリデーション（422 になる）では扱わない（業務エラーは 299 で返す規約） |
 | 欠落・不正との区別 | `X-Platform` の欠落・不正は `ResolvePlatform` が先に `INVALID_PLATFORM` を返す（`X-Platform header is required.` など。既存）。クライアントは `error_code` では同じで、**メッセージで見分ける**（人の決定 Q19） |
 
