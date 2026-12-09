@@ -6,6 +6,7 @@ use App\Domain\DoesNotReturnUpdatedResources;
 use App\Domain\ReturnsUpdatedResources;
 use App\Domain\TransactionConnections;
 use App\Persistence\ApiSession;
+use App\Persistence\DirectWriteGuard;
 use App\Persistence\TransactionScope;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -164,12 +165,16 @@ trait UseCaseTrait
 
         // 監査の設定を始める前の状態（try の中で設定する。finally で戻す。始めなかったら null）
         $previousAudit = null;
+        $guardEntered = false;
 
         try {
             // detect / narrow のとき、flush で突き合わせる「絞った場合の対象」を渡す（all では何もしない）。
             // BEGIN の後の処理なので、失敗しても BEGIN 済みの接続が漏れないよう try の内側に置く
             // （失敗すれば catch が BEGIN 済みの全接続を ROLLBACK する）
             $previousAudit = $this->startWriteScopeAudit($queryManager);
+
+            // QueryManager を通らない直接書き込み（DB::table() など）の検査も始める（detect / narrow のみ）
+            $guardEntered = $this->startDirectWriteGuard();
 
             // コールバックを実行（クエリはQueryManagerにキューイングされる）
             $result = $callback();
@@ -184,10 +189,16 @@ trait UseCaseTrait
             // （ビジネスデータとログの整合性を保証し、片方だけ残る状態を防ぐ）
             $queryManager->execAllLogs();
 
-            // すべてを同時にコミット（完全な整合性保証）。後追い BEGIN を含む、BEGIN した順
-            foreach ($this->txConnections as $conn) {
-                DB::connection($conn)->commit();
-            }
+            // すべてを同時にコミット（完全な整合性保証）。後追い BEGIN を含む、BEGIN した順。
+            // COMMIT のコールバック（afterCommit の sync ジョブなど）の書き込みは、この UseCase の書き込みではないので、
+            // 直接書き込みの検査を止めて通す。
+            // 止めるのは COMMIT の間だけ。afterRollBack のコールバックの書き込みは検査の対象のまま
+            // （違反なら本番は Log::error のみ。ROLLBACK は catch 節で行い、ここでは止めない）
+            app()->make(DirectWriteGuard::class)->suspended(function (): void {
+                foreach ($this->txConnections as $conn) {
+                    DB::connection($conn)->commit();
+                }
+            });
 
         } catch (Throwable $e) {
             \Log::error('Transaction failed in UseCase', [
@@ -207,6 +218,10 @@ trait UseCaseTrait
         } finally {
             // QueryManager は scoped。この UseCase の監査設定を、次の処理に残さない
             // （入れ子・再入でも、外側の設定に戻す）
+            if ($guardEntered) {
+                app()->make(DirectWriteGuard::class)->leave();
+            }
+
             if ($previousAudit !== null) {
                 $queryManager->setWriteScopeAudit($previousAudit['allowed'], $previousAudit['use_case'], $previousAudit['on_outside']);
             }
@@ -274,6 +289,42 @@ trait UseCaseTrait
 
             return null;
         }
+    }
+
+    /**
+     * `detect` / `narrow` のとき、QueryManager を通らない直接書き込みの検査（DB::listen）を始める
+     *
+     * - narrow: 「BEGIN した接続の集合」（後追い BEGIN を含む実際の集合）に無い system・shard への書き込みを違反とする。
+     *   非本番は LogicException、本番は Log::error（SQL 実行後の検出。後追い BEGIN はしない）。
+     * - detect: 「絞っていたら対象外になる接続」（resolveNarrowedConnections()）に無い接続への書き込みを Log::warning する。
+     * - all（既定）・TiDB の narrow は何もしない。detect の準備の失敗は、業務を止めず検査をやめる。
+     *
+     * 始めたら true（finally で DirectWriteGuard::leave() する）。仕組みと限界は DirectWriteGuard を参照。
+     */
+    private function startDirectWriteGuard(): bool
+    {
+        $guard = app()->make(DirectWriteGuard::class);
+
+        if ($this->txNarrowed) {
+            $guard->enter(static::class, fn (): array => $this->txConnections, true);
+
+            return true;
+        }
+
+        if (TransactionScope::fromConfig() !== TransactionScope::Detect) {
+            return false;
+        }
+
+        try {
+            $allowed = $this->resolveNarrowedConnections();
+        } catch (Throwable) {
+            // QueryManager 側の監査が警告を出す。ここでは検査をやめる
+            return false;
+        }
+
+        $guard->enter(static::class, static fn (): array => $allowed, false);
+
+        return true;
     }
 
     /**

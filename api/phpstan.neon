@@ -69,5 +69,6 @@ parameters:
 
 rules:
     - App\PHPStan\Rules\NoDirectEloquentSaveInServiceRule
+    - App\PHPStan\Rules\NoDirectDatabaseWriteInDomainRule
     - App\PHPStan\Rules\NoGetAttributeOutsideModelsRule
     - App\PHPStan\Rules\NoModelColumnPropertyAccessRule
