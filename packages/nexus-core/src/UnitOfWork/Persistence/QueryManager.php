@@ -66,6 +66,11 @@ class QueryManager implements QueryManagerInterface
      */
     private ?\Closure $auditOnOutside = null;
 
+    /**
+     * flush() / execAllLogs() / execPurchaseQuery() の実行中の深さ（0 なら実行中でない）
+     */
+    private int $batchDepth = 0;
+
     public function __construct()
     {
         $this->operationCollector = new OperationCollector;
@@ -110,16 +115,37 @@ class QueryManager implements QueryManagerInterface
      */
     public function execPurchaseQuery(): void
     {
-        // 課金ログのバッチINSERTを実行
-        $logInserts = $this->operationCollector->collectLogs($this->purchaseLogRepositories);
-        $this->batchExecutor->executeLogInserts($logInserts);
+        $this->whileExecutingBatch(function (): void {
+            // 課金ログのバッチINSERTを実行
+            $logInserts = $this->operationCollector->collectLogs($this->purchaseLogRepositories);
+            $this->batchExecutor->executeLogInserts($logInserts);
 
-        // 課金ログRepositoryのキューをクリア
-        foreach ($this->purchaseLogRepositories as $repository) {
-            $repository->clearQueue();
+            // 課金ログRepositoryのキューをクリア
+            foreach ($this->purchaseLogRepositories as $repository) {
+                $repository->clearQueue();
+            }
+
+            $this->purchaseLogRepositories = [];
+        });
+    }
+
+    public function isExecutingBatch(): bool
+    {
+        return $this->batchDepth > 0;
+    }
+
+    /**
+     * QueryManager が DML を出している間だけ isExecutingBatch() を true にする（例外・入れ子でも戻す）
+     */
+    private function whileExecutingBatch(callable $execute): void
+    {
+        $this->batchDepth++;
+
+        try {
+            $execute();
+        } finally {
+            $this->batchDepth--;
         }
-
-        $this->purchaseLogRepositories = [];
     }
 
     /**
@@ -131,6 +157,11 @@ class QueryManager implements QueryManagerInterface
      * @throws \Exception
      */
     public function execAllQuery(): void
+    {
+        $this->whileExecutingBatch(fn () => $this->execAllQueryBody());
+    }
+
+    private function execAllQueryBody(): void
     {
         // 操作を収集
         $operations = $this->operationCollector->collect($this->repositories);
@@ -235,6 +266,11 @@ class QueryManager implements QueryManagerInterface
      * @throws \Throwable
      */
     public function execAllLogs(): void
+    {
+        $this->whileExecutingBatch(fn () => $this->execAllLogsBody());
+    }
+
+    private function execAllLogsBody(): void
     {
         try {
             // 通常ログRepositoryから収集

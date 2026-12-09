@@ -85,4 +85,12 @@ interface QueryManagerInterface
      * BEGIN を後から足した接続（sign_up の割り当て直後など）を、対象外として扱わないために使う。
      */
     public function allowWriteScopeConnection(string $connection): void;
+
+    /**
+     * flush() / execAllLogs() / execPurchaseQuery() が DML を出している最中か
+     *
+     * 直接書き込みの検査（DB::listen）が、QueryManager 経由の書き込みを二重に数えないために使う。
+     * QueryManager 経由の書き込みの接続は、上の write scope の監査が DML の前に見ている。
+     */
+    public function isExecutingBatch(): bool;
 }

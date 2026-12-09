@@ -48,6 +48,7 @@ use App\Domain\Unit\Services\UnitLevelService;
 use App\Exceptions\GameErrorCode;
 use App\Persistence\ApiSession;
 use App\Persistence\CurrentMasterVersion;
+use App\Persistence\DirectWriteGuard;
 use App\Repositories\Master\AlbumCatalogRepositoryAdapter;
 use App\Repositories\Master\EventMasterRepositoryAdapter;
 use App\Repositories\Master\LoginBonusRepositoryAdapter;
@@ -260,6 +261,9 @@ class AppServiceProvider extends ServiceProvider
         // Repository interfaces
         // リクエスト頭で固定した「いまの版」（リクエスト単位。db.md 8.1）
         $this->app->scoped(CurrentMasterVersion::class);
+
+        // 直接書き込みの検査（detect / narrow）の状態。リクエストごとに空から始めるので scoped
+        $this->app->scoped(DirectWriteGuard::class);
         $this->app->bind(DeployRepositoryInterface::class, DeployRepositoryAdapter::class);
         $this->app->bind(MaintenanceRepositoryInterface::class, SysMaintenanceRepository::class);
 
