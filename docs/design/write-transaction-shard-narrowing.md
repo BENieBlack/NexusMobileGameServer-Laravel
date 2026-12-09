@@ -13,9 +13,11 @@
 | 案の選択（9 節 1） | **決定: 案 B で進める**（人が決定。2026-12-08） |
 | 実装 PR 1（`transaction_scope` と `detect`。7.1） | **マージ済み（#130）** |
 | 実装 PR 2（PITR ログを自分の shard に書く。P1） | **マージ済み（#132）** |
-| 実装 PR 3（`narrow` の実装。7.1） | **実装済み（PR 番号は未記入）**。既定は `all` のまま（PR 4 で変える）。9 節 10 は仮置きで実装した（決めたことにしない） |
+| 実装 PR 3（`narrow` の実装。7.1） | **マージ済み（#133）**。既定は `all` のまま（PR 4 で変える）。9 節 10 は仮置きで実装した（決めたことにしない） |
+| 直接書き込みの実行時の検査（#134。7.1） | **マージ済み（#134）**。挙動は仮置きで、人の決定ではない（9 節 11〜13 は人の確認待ち） |
+| 直接書き込みの静的な検査（#135。7.2） | **マージ済み（#135）**。ルールの範囲と許可リストは仮置き（9 節 11・12 は人の確認待ち） |
 | 宣言外の書き込みの挙動（9 節 4） | **決定: 非本番は例外、本番は (a)**（人が決定。2026-12-08） |
-| 9 節の項目 2〜3・5〜10 | **未決**（4.2 の宣言の形・フラグ名など、文中の「仮置き」は仮置きのまま） |
+| 9 節の項目 2〜3・5〜13 | **未決**（4.2 の宣言の形・フラグ名など、文中の「仮置き」は仮置きのまま） |
 
 ## 1. 現状と問題
 
@@ -80,7 +82,7 @@
 - 仕組み: `runTransaction()` が BEGIN の対象を「`system`＋（プレイヤーが分かるなら）自分の shard＋UseCase が宣言した接続」にする。`QueryManager::flush()` / `execAllLogs()` が、実行する操作の接続（2 節 c）と PITR ログの接続を、BEGIN 済みの接続の集合と突き合わせる。**集合に無い接続への書き込みは、その DML を出す前に検出する**（DML を出してしまうと自動コミットで確定し、戻せない）。
 - コスト: 接続数が shard 数に依らず一定（system＋1 本）。BEGIN は計測の cold（接続確立 0.7 ms 前後＋START TRANSACTION 0.09 ms）が自分の shard の 1 本だけ。1 シャードあたり 0.9〜1.0 ms（計測 7 節 3.）が shard N−1 本ぶん減る見積もり（開発 N=3 で約 2 ms。推測。省いた形での応答時間は測っていない）。ただし**自分の shard に SQL が出ない UseCase（system だけに書く 24 / 44 本。テスト N=2 の値で、本番の比率ではない。自分の shard だけ 14・両方 6）でも自分の shard へ接続する**（接続確立 0.7 ms ぶんは残る）。
 - リスク: 
-  - 宣言漏れ。flush 時の検出の根拠（確認）: `QueryManager` の `flush()` / `execAllLogs()` が使う `BatchExecutor` の各操作は `connection` を持ち、PITR ログも `TrxChangeLogger::logBatch()` が接続ごとにグループ化してから書くので、DML を出す**前**に BEGIN 済みの集合と突き合わせられる。**限界**: (1) 検出できるのは `flush()` / `execAllLogs()` 経由の書き込みだけ。Eloquent 直書き（通知ジョブなど）や `WalletItemMigrator` の `DB::connection()->transaction()` は見えない。(2) 接続は `getConnection()` が**実行時に**解決するので、静的な検査（7.2 の architecture テスト）では洗えない。(3) `executeReadOnly()` は `hasPendingWrites()` でキューの有無を見るだけで接続の突き合わせはしていない。つまり「`executeReadOnly()` と同じ作法」は報告の作法（非本番は例外・本番はログ）の話で、**判定の中身（接続の突き合わせ）は新規実装**。BEGIN 外の接続への直接書き込みは自動コミットで確定する（原子性が崩れる）。
+  - 宣言漏れ。flush 時の検出の根拠（確認）: `QueryManager` の `flush()` / `execAllLogs()` が使う `BatchExecutor` の各操作は `connection` を持ち、PITR ログも `TrxChangeLogger::logBatch()` が接続ごとにグループ化してから書くので、DML を出す**前**に BEGIN 済みの集合と突き合わせられる。**限界**: (1) 検出できるのは `flush()` / `execAllLogs()` 経由の書き込みだけ（PR 3 までの `QueryManager` の監査の話。**直接書き込みは、実行時の検査〔#134。挙動は仮置き〕で SQL 実行後に検出する。詳細は 7.1**）。Eloquent 直書き（通知ジョブなど）や `WalletItemMigrator` の `DB::connection()->transaction()` は見えない。(2) 接続は `getConnection()` が**実行時に**解決するので、静的な検査（7.2 の architecture テスト）では洗えない。(3) `executeReadOnly()` は `hasPendingWrites()` でキューの有無を見るだけで接続の突き合わせはしていない。つまり「`executeReadOnly()` と同じ作法」は報告の作法（非本番は例外・本番はログ）の話で、**判定の中身（接続の突き合わせ）は新規実装**。BEGIN 外の接続への直接書き込みは自動コミットで確定する（原子性が崩れる）。
   - 読み取り・行ロック（絞ると他 shard の SELECT は BEGIN 外になる）。`_BaseTrxRepository::selectForUpdate()`（`api/app/Repositories/Shard/_BaseTrxRepository.php` 73〜80 行）は `getConnection()` の接続で `assertInTransactionForLock()` を呼ぶので、**他 shard の trx を FOR UPDATE する UseCase があれば `LogicException`** になる。現状の FOR UPDATE の trx は自分の shard（計測 4.2 の (i)。Mailbox・`WalletItemMigrator`）だけで影響は出ない見込みだが、「他 shard を読む・ロックする UseCase が無いこと」を確認事項に入れる（7.2）。他 shard の普通の SELECT は自動コミットの読み取りになる。
   - 認証前の UseCase・sign_up は自分の shard が BEGIN 時点で不明（2 節 b。4.3）。
   - PITR ログの shard1 固定（5 節）。放置すると、shard2 以降のプレイヤーの書き込みはすべて「宣言外」に見える。
@@ -228,13 +230,14 @@ UseCase 単位では 12 本が使い、(i) だけが 4 本（Mailbox）、(ii) �
 
 ### 7.1 PR の分割（仮置き）
 
-PR 1（#130）・PR 2（P1。#132）はマージ済み。PR 3 は実装済み（PR 番号は未記入）。PR 4 以降は未着手。
+PR 1（#130）・PR 2（P1。#132）・PR 3（#133）はマージ済み。直接書き込みの検査は #134（実行時）と #135（静的）もマージ済み。PR 4 以降は未着手。
 
 | PR | 内容 | 挙動 |
 | --- | --- | --- |
 | 1（**マージ済み。#130**） | フラグ（`config('database.pitr.transaction_scope')`。値 `all` / `detect` / `narrow`。既定 `all`）と、「絞った場合の対象」の計算（自分の shard・宣言の読み取り）。`detect` では **BEGIN は全 shard のまま**、flush で「絞っていたら宣言外になる書き込み」を `Log::warning` で記録するだけ | 変化なし（`all` 既定）。QA で `detect` にして、宣言外の書き込みを洗い出す（テストが通らない分岐の確認） |
-| 2（**実装済み。P1。PR 番号は未記入**） | PITR ログの扱い（5 節の決定による。P1 なら `LogsChanges` の 3 か所の修正と既存データの扱い。P2 なら BEGIN の対象に shard1 を足す規則）。P1 で `LogsChanges` の 3 か所を `getConnection()` に変えた。既存の `log_change_trx` の行は触らない（バックフィル・移行コマンドは作らない。既存データの扱い a〜c は未決） | shard2 以降のプレイヤーの PITR ログが、自分の shard の `log_change_trx` に入る（本番へ出ると書き込み先が変わる。5.3・5.4）。`detect` の警告のうち、PITR ログの shard1 固定によるものは出なくなる |
-| 3（**実装済み。PR 番号は未記入**） | `narrow` の実装（BEGIN・COMMIT・ROLLBACK を絞った集合で行う。後追い BEGIN で集合が増えたら ROLLBACK の対象も増えた集合にし、COMMIT の順序は現状どおり system → shard に保つ（4.5）。宣言外の検出: **非本番は `LogicException`・本番は `Log::error` ＋ DML の前に、その接続で BEGIN を足して続行**。9 節 4 で決定）。sign_up の `beginPlayerShard()`（4.3） | フラグを `narrow` にしたときだけ変わる |
+| 2（**マージ済み。P1。#132**） | PITR ログの扱い（5 節の決定による。P1 なら `LogsChanges` の 3 か所の修正と既存データの扱い。P2 なら BEGIN の対象に shard1 を足す規則）。P1 で `LogsChanges` の 3 か所を `getConnection()` に変えた。既存の `log_change_trx` の行は触らない（バックフィル・移行コマンドは作らない。既存データの扱い a〜c は未決） | shard2 以降のプレイヤーの PITR ログが、自分の shard の `log_change_trx` に入る（本番へ出ると書き込み先が変わる。5.3・5.4）。`detect` の警告のうち、PITR ログの shard1 固定によるものは出なくなる |
+| 3（**マージ済み。#133**） | `narrow` の実装（BEGIN・COMMIT・ROLLBACK を絞った集合で行う。後追い BEGIN で集合が増えたら ROLLBACK の対象も増えた集合にし、COMMIT の順序は現状どおり system → shard に保つ（4.5）。宣言外の検出: **非本番は `LogicException`・本番は `Log::error` ＋ DML の前に、その接続で BEGIN を足して続行**。9 節 4 で決定）。sign_up の `beginPlayerShard()`（4.3） | フラグを `narrow` にしたときだけ変わる |
+| 検査（**マージ済み。#134・#135。挙動は仮置き**） | 直接書き込みの実行時の検査（`DirectWriteGuard`）と静的な検査（PHPStan ルール）。下の「直接書き込みの検査の実装で分かったこと」 | 既定の挙動は変わらない（`all` 既定。検査は `narrow`・`detect` のときだけ） |
 | 4 | 既定を `narrow` に変える（QA で `detect` に宣言外が出なくなってから） | 既定が変わる。`all` に戻せる |
 | 5 | 数週間運用して問題が無ければ、フラグと旧挙動を削除（`resolveActiveConnections()` の全 shard 版も削除）。`architecture.md` 7 節・`docs/trx_pitr_synchronized_transaction.md` の注記を直す | 旧挙動に戻せなくなる |
 
@@ -260,6 +263,31 @@ PR 1（#130）・PR 2（P1。#132）はマージ済み。PR 3 は実装済み（
 - FOR UPDATE の確認: shard（trx）の `selectXxxForUpdate` の呼び出しは Mailbox の UseCase 4 本（`Lock` / `Open` / `Receive` / `ReceiveAll`。ApiSession のプレイヤー = 自分の shard）と `DeleteExpiredCommand`（コンソール。`executeWithTransaction()` ではなく行ごとの自前トランザクション）、`WalletItemMigrator`（`DB::connection($connection)->transaction()` の自前トランザクション）だけで、他の shard を対象にする経路は見つからなかった。残りは system 接続。`narrow` の全テストでも `LogicException` は出なかった。**確かめていない範囲**: `WalletItemMigrator` を呼ぶ `ItemService` の `sysPlayerId` が常に ApiSession のプレイヤーか（自前トランザクションなので `LogicException` にはならないが、別 shard なら外側と別の確定になる。4.4）。
 - `narrow` で全テストを流した結果（`PITR_TRANSACTION_SCOPE=narrow`）: 落ちたのは `PitrLogOwnShardTest` の 2 件だけ。プレイヤー不明で `setConnection('shard1' / 'shard2')` した Repository を `executeWithTransaction()` で流すテストで、4.3 のとおり「コンソールは system のみ → shard への書き込みは宣言外」になった。実装の誤りではなく、テストが全 shard の BEGIN を前提にしていた。テストの UseCase に `#[TransactionConnections('shard1', 'shard2')]` を付けて直した（本物の `DeleteExpiredCommand` は `executeWithTransaction()` を使わないので影響しない）。
 
+#### 直接書き込みの検査の実装で分かったこと（#134・#135。**仮置き。人の決定ではない。どちらもマージ済み。挙動の選び方は人の確認待ち**）
+
+`QueryManager` を通らない書き込み（`DB::table()` など。3.2 の限界 (1)）への手当てとして、実行時と静的の 2 つの検査を実装した。内容はコードと PR で確認した。挙動の選び方（例外にするか・本番でどうするか・ルールの範囲）は AI の既定案で、9 節 11〜13 で人が決める。
+
+**実行時の検査（#134。確認）**
+
+- `App\Persistence\DirectWriteGuard`。`DB::listen` で書き込み SQL（先頭の動詞が insert / replace / update / delete）を見る。対象の接続は system と shard だけ（master・admin は見ない）。SELECT・SAVEPOINT・BEGIN / COMMIT・`DB::pretend()` 中は数えない。
+- `narrow`: 「BEGIN した接続の集合（後追い BEGIN を含む、そのときの実際の集合）」に無い system・shard への書き込みを違反とする。
+  - 非本番: SQL 実行**後**に `LogicException`。`runTransaction()` の catch が BEGIN 済みの全接続を ROLLBACK する。ただし**違反の SQL 自体は BEGIN 外の自動コミットで、例外の時点で既に確定している可能性がある**（SQL の実行後に検出するため、ROLLBACK では戻らない見込み。確定の有無そのものは実 DB では確かめていない）。
+  - 本番: `Log::error` のみ。**後追い BEGIN はしない**（SQL 実行後なので間に合わない）。
+- `detect`: 絞っていたら対象外になる接続への書き込みを `Log::warning`（枠ごとに 1 回）。判定の準備（`resolveNarrowedConnections()`）に失敗したら、業務を止めず検査をやめる。
+- `all`（既定）と TiDB の `narrow` は何もしない。
+- COMMIT のコールバック（`afterCommit` の sync ジョブなど）の中の書き込みは、検査を止めて通す。`afterRollBack` のコールバックは対象のまま。
+- `QueryManager` 経由の書き込み（`flush()` / `execAllLogs()` / `execPurchaseQuery()`）は、既存の write scope の監査が DML の前に見ているので、二重に数えない（`QueryManagerInterface::isExecutingBatch()` を追加）。
+- **食い違い（仮置き・人の確認待ち。9 節 13）**: 9 節 4 の (a) は QueryManager 経由の宣言外書き込みを「本番は `Log::error` ＋ DML の前に BEGIN を足して続行」としている。直接書き込みは SQL 実行後の検出なので、同じ (a) にならず、本番は `Log::error` のみ（9 節 4 の (c) 相当）。非本番は例外だが、例外にした時点で違反の SQL は確定している可能性があり、QueryManager 経由の「DML が 1 本も出ない」例外とは意味が違う。
+- 3.2 の限界 (1)（直書きは検出できない）は、この検査（#134）で SQL 実行後に検出できるようになった（ただし防げない）。
+
+**静的な検査（#135。確認）**
+
+- PHPStan ルール `NoDirectDatabaseWriteInDomainRule`。UseCase / Service / Support の直接書き込み（`DB::table()`・`DB::connection()`・`DB::transaction()`、Model の静的な insert など、Builder の update / delete / increment など）を禁じる。`DB::table()` と `DB::connection()` は**読み取りだけの使用も禁じる**（読み取りだけの `PlayerShardLocatorService` が許可リストに入っているのはこのため）。対象は `app/Domain/<コンテキスト>/{UseCases,Services,Support}` と `packages/nexus-*/src/{UseCases,Services}`。
+- 許可リスト `ALLOWED_CLASSES`（理由つき）は `ShardAssignmentService`・`PlayerShardLocatorService`・`WalletItemMigrator` の 3 件（仮置き。理由が妥当かは人が決める。9 節 12）。
+- **食い違い（人の確認待ち。9 節 11）**: 7.2 の記述は「`DB::connection()` を直接使っていないこと（許可リスト）」。ルールは `DB::table()`（読み取りだけの使用を含む）と書き込み系の Model・Builder の呼び出しも対象で、7.2 より広い。
+
+**限界（推測を含む）**: どちらも「洗い切った」ことの証明にはならない。実行時の検査は実際に通った経路だけ、静的な検査は Domain の UseCase / Service / Support だけを見る（対象は `app/Domain/<コンテキスト>/{UseCases,Services,Support}` と `packages/nexus-*/src/{UseCases,Services}`。`Repositories/` と `Console/` は対象外。ルールのコメントと `isTargetFile()` で確認）。テストの外側の `DatabaseTransactions` が全接続をラップする下で、実行時の検査がどう見えるかは未確認。
+
 ### 7.2 テスト方針
 
 - **既存テストが通ること**: `php artisan test` の全体（計測時点で 3146 件成功・1 件スキップ。`make test-quiet`）。`phpunit.xml` は `DB_SHARD_COUNT=2` に固定されているので、`narrow` でも「自分が shard2 のプレイヤー」の経路が通る（shard3 は通らない）。
@@ -274,7 +302,7 @@ PR 1（#130）・PR 2（P1。#132）はマージ済み。PR 3 は実装済み（
 - **プレイヤー不明のコンソール実行（新規）**: `ApiSession` 未設定で `executeWithTransaction()` を呼ぶ `MigrateVersionsCommand` が、`narrow` で system のみ BEGIN して従来どおり動くこと（自分の shard を引こうとして例外にならないこと）。
 - **他 shard を読む・ロックする UseCase が無いこと（確認事項）**: `narrow` で他 shard の trx を `selectXxxForUpdate` する経路があれば `LogicException` になる（3.2）。外側の `DatabaseTransactions` が全接続をラップするため、テストでは `transactionLevel()` が 0 にならず**この例外はテストでは見えない**。実装時に、FOR UPDATE を呼ぶ全 UseCase の接続を一覧し（現状は自分の shard か system のみの見込み）、`detect` の QA で確かめる。
 - **BEGIN の対象そのものを観測するテスト**: テストは外側の `DatabaseTransactions` が全接続をラップしているので、`transactionLevel()` の絶対値では見えない（計測 6 節。BEGIN が SAVEPOINT になる）。`DB::listen` で、callback の間に自分の shard 以外へ START TRANSACTION / SAVEPOINT が出ていないことを確かめる、など観測の仕方は実装時に決める（要確認）。
-- **静的な検査（architecture テスト）**: `api/app/Domain` の UseCase / Service が `DB::connection()` を直接使っていないこと（今ある例外は `WalletItemMigrator`・`ApiSession`・`PlayerShardLocatorService` など。許可リストで管理）。直接書き込みが検出をすり抜けることへの手当て。
+- **静的な検査**: 当初の想定は、`api/app/Domain` の UseCase / Service が `DB::connection()` を直接使っていないこと（許可リストで管理）を architecture テストで見る形。**実装は PHPStan ルール `NoDirectDatabaseWriteInDomainRule`（PR #135。マージ済み）**で、対象は上の想定より広い（`DB::table()` と書き込み系の Model・Builder も。許可リストは 3 件。上の「直接書き込みの検査の実装で分かったこと」）。範囲と許可リストは人の確認待ち（9 節 11・12）。直接書き込みが検出をすり抜けることへの手当て。
 - **QA（`detect`）**: テストが通らない分岐の宣言外の書き込みを、`Log::warning` で洗い出す。
 
 ### 7.3 本番相当の測定（入れる前後）
@@ -283,9 +311,10 @@ PR 1（#130）・PR 2（P1。#132）はマージ済み。PR 3 は実装済み（
 
 #### PR 4（既定を `narrow` に変える）の前に洗う項目（QA の `detect`・コード確認）
 
-- **`narrow` でも検出できない書き込みがある。** 検出は `QueryManager` の `flush()` / `execAllLogs()` 経由だけ（3.2 の限界 (1)）。`DB::table()` や Eloquent の直書き、`afterCommit` のジョブ内の書き込みは、宣言外の shard へ出ても検出されず、BEGIN 外の自動コミットになる（原子性が崩れる）。テストの外側の `DatabaseTransactions` が全接続をラップするので、テストでも見えない。
-- 確認した範囲（PR 3 時点）: `RewardTrackMilestoneRepositoryAdapter` の直接書き込みは自分の shard、Chat 系は system。通知ジョブ（`SendNotificationJob` など）は受け手の shard へ書くが、`afterCommit` でリクエストのトランザクションの外のため対象外（4.2）。`DB::connection()` を直接使う全箇所を洗い切ってはいない（7.2 の静的な検査〔許可リスト〕は未実装）。
+- **`narrow` でも、`QueryManager` の検出（DML の前）では見えない書き込みがある。** 3.2 の限界 (1) の直書きは、実行時の検査（#134）で SQL 実行後に `Log::warning` / `Log::error` / 例外として見えるようになった（仮置き）だが、防げず、`narrow` では、違反の SQL は自動コミットで確定している可能性がある（`detect` は全 shard を BEGIN 済みなので自動コミットにならない。実 DB では確かめていない）。以下は、検査が入る前の整理。`DB::table()` や Eloquent の直書き、`afterCommit` のジョブ内の書き込みは、宣言外の shard へ出ても検出されず、BEGIN 外の自動コミットになる（原子性が崩れる）。テストの外側の `DatabaseTransactions` が全接続をラップするので、テストでも見えない。
+- 確認した範囲（PR 3 時点）: `RewardTrackMilestoneRepositoryAdapter` の直接書き込みは自分の shard、Chat 系は system。通知ジョブ（`SendNotificationJob` など）は受け手の shard へ書くが、`afterCommit` でリクエストのトランザクションの外のため対象外（4.2）。`DB::connection()` を直接使う全箇所を洗い切ってはいない（7.2 の静的な検査〔許可リスト〕は PR #135 でレビュー待ち。マージ前）。
 - PR 4 の前にやること: (1) `app/Domain`・`app/Repositories` の `DB::connection()` / `DB::table()` / Eloquent 直書きを洗い、書き込み先が system か自分の shard であることを確かめる。他プレイヤーの shard へ書くものは、`#[TransactionConnections]` で宣言するか、トランザクション外の処理として扱う。(2) QA を `detect` で回し、`write_transaction_scope(detect)` の警告が出ないことを確かめる。
+- 直接書き込みの検査（#134 の実行時・#135 の静的）で (1) の一部は機械的に見られるようになる（静的は許可リスト外の直接書き込みの有無、実行時は通った経路の違反）。ただし**洗い切りの代わりにはならない**（実行時は通らない分岐を見ず、静的は対象のクラスだけ。許可リストの 3 件は人の確認が要る）。
 
 ### 7.4 ロールバック手段
 
@@ -304,7 +333,7 @@ PR 1（#130）・PR 2（P1。#132）はマージ済み。PR 3 は実装済み（
 
 1. **案の選択**: **決定: 案 B で進める**（人が決定。2026-12-08）。案 A（現状維持。重複排除だけやる）・案 C は採らない。
 
-以下の 2〜3・5〜10 は**未決**（4 は下で決定済み）（文中の仮置きは AI の既定案で、決まったものではない）。
+以下の 2〜3・5〜13 は**未決**（4 は下で決定済み）（文中の仮置きは AI の既定案で、決まったものではない）。
 
 2. **効果の確認を先にやるか**: 7.3 の本番相当（DB が別ホスト）の測定を、実装の前にやるか、PR 1（`detect`）の後でやるか。測った結果が小さければ、案 A に留める判断もありうる。
 3. **PITR ログ（5 節）**: P1（先に直す）・P2（shard1 を加える）・P3（連続して入れる）・P4（別設計）のどれにするか。P1・P3 のときは、既存の `log_change_trx` の扱い（5.4 の (a)(b)(c)）と、PITR ログの修正をフラグで戻せるようにするか。
@@ -315,3 +344,6 @@ PR 1（#130）・PR 2（P1。#132）はマージ済み。PR 3 は実装済み（
 8. **フラグの名前・既定・撤去の時期**: `transaction_scope`（`all` / `detect` / `narrow`）、PR 4 で既定を `narrow`、PR 5 で撤去、の段取りでよいか。
 9. **TiDB モード**: 絞り込みの対象外（常に shard1 の単一接続）として扱ってよいか。
 10. **BEGIN・COMMIT の順序規則（4.5。未決。PR 3 は仮置きの (1)〜(4)・(3a) で実装した。決めたことにしない）**: (1) BEGIN は system → 自分の shard → 宣言した接続、(2) COMMIT は現状どおり system → shard、(3) sign_up の後追い BEGIN は許す（通知なし）、宣言外の安全側 BEGIN は通知を発行する UseCase で (3a) 発火が最後の commit より前になりうることを許容する（仮置き）か (3b) 例外にする、(4) ROLLBACK は後追いで増えた集合、でよいか。
+11. **静的な検査（#135。仮置き）のルールの範囲**: 7.2 の元の記述は `DB::connection()` の直接使用だけだったが、ルールは `DB::table()` と書き込み系の Model・Builder も禁じている。この広さでよいか（広げたことで誤検知が増えないか。UseCase / Service / Support 以外〔Repository など〕を対象にするか）。
+12. **静的な検査の許可リスト（仮置き）**: `ShardAssignmentService`・`PlayerShardLocatorService`・`WalletItemMigrator` の 3 件と、それぞれの理由が妥当か。ほかに足す・外すものがあるか。
+13. **実行時の検査（#134。仮置き）の、非本番の例外化と本番の挙動の差**: 非本番は SQL 実行後に `LogicException`（ただし違反の SQL は確定している可能性がある）、本番は `Log::error` のみで後追い BEGIN はしない。9 節 4 の (a)（QueryManager 経由は本番で BEGIN を足して続行）と揃わないが、これでよいか。揃えるなら、直接書き込みの本番も例外にする（(b)）か、検査を `detect` 相当の警告だけにするか。
