@@ -1,0 +1,176 @@
+<?php
+
+namespace Tests\Feature\Repositories\Shard;
+
+use App\Models\Shard\TrxStamina;
+use App\Persistence\ApiSession;
+use App\Repositories\Shard\TrxStaminaRepository;
+use Illuminate\Support\Facades\DB;
+use NexusStamina\Constants\StaminaConst;
+use PHPUnit\Framework\Attributes\Test;
+use Tests\RefreshMultipleDatabases;
+use Tests\TestCase;
+
+/**
+ * TrxStaminaRepository のテスト
+ *
+ * タイプ別の取得、他プレイヤーを引くときのセッション差し替えと復元、
+ * 新規行をキューに積む insertStamina を確かめる。
+ *
+ * 行は RefreshMultipleDatabases のトランザクションに包まれ、テスト後にロールバックされる。
+ * サインアップの初期付与の行は、空のプレイヤーを前提にするため最初に外す。
+ */
+class TrxStaminaRepositoryTest extends TestCase
+{
+    use RefreshMultipleDatabases;
+
+    private int $sysPlayerId;
+
+    private int $otherPlayerId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        ['player' => $player] = $this->signUpPlayer();
+        ['player' => $other] = $this->signUpPlayer();
+        $this->sysPlayerId = $player->id;
+        $this->otherPlayerId = $other->id;
+
+        // 2人を同じシャードに置く。ApiSession は接続名を最初のプレイヤーで掴んだままになるため、
+        // 別のシャードにいると selectByPlayerAndType の検証が接続の食い違いに左右される
+        $this->assignShard($this->otherPlayerId, 1);
+        foreach ([$this->sysPlayerId, $this->otherPlayerId] as $id) {
+            DB::connection($this->playerConnection($id))->table('trx_stamina')->where('sys_player_id', $id)->delete();
+        }
+
+        // サインアップの初期付与が Repository のキャッシュ（リクエストスコープ）に行を載せているので捨てる
+        $this->app->forgetScopedInstances();
+        $this->useSessionPlayer($this->sysPlayerId, 1);
+    }
+
+    protected function tearDown(): void
+    {
+        ApiSession::clearForTest();
+
+        parent::tearDown();
+    }
+
+    #[Test]
+    public function タイプを指定して自分のスタミナを引ける(): void
+    {
+        $this->insertRow($this->sysPlayerId, StaminaConst::TYPE_NORMAL, 40);
+        $this->insertRow($this->sysPlayerId, StaminaConst::TYPE_RAID, 3);
+
+        $repository = app(TrxStaminaRepository::class);
+
+        $this->assertSame(40, $repository->selectByType(StaminaConst::TYPE_NORMAL)?->getCurrentStamina());
+        $this->assertSame(3, $repository->selectByType(StaminaConst::TYPE_RAID)?->getCurrentStamina());
+        $this->assertSame(StaminaConst::TYPE_RAID, $repository->selectByType(StaminaConst::TYPE_RAID)->getType());
+    }
+
+    #[Test]
+    public function 行の無いタイプはnullで返る(): void
+    {
+        $this->insertRow($this->sysPlayerId, StaminaConst::TYPE_NORMAL, 40);
+
+        $this->assertNull(app(TrxStaminaRepository::class)->selectByType(StaminaConst::TYPE_PVP));
+    }
+
+    #[Test]
+    public function 自分の全タイプを返し_他人の行は含めない(): void
+    {
+        $this->insertRow($this->sysPlayerId, StaminaConst::TYPE_NORMAL, 40);
+        $this->insertRow($this->sysPlayerId, StaminaConst::TYPE_RAID, 3);
+        $this->insertRow($this->otherPlayerId, StaminaConst::TYPE_PVP, 9);
+
+        $all = app(TrxStaminaRepository::class)->selectAllByPlayer();
+
+        $this->assertCount(2, $all);
+        $this->assertEqualsCanonicalizing(
+            [StaminaConst::TYPE_NORMAL, StaminaConst::TYPE_RAID],
+            $all->map(fn (TrxStamina $row) => $row->getType())->values()->all()
+        );
+    }
+
+    #[Test]
+    public function 他のプレイヤーのスタミナを引いても_セッションは元のプレイヤーに戻る(): void
+    {
+        $this->insertRow($this->sysPlayerId, StaminaConst::TYPE_NORMAL, 40);
+        $this->insertRow($this->otherPlayerId, StaminaConst::TYPE_NORMAL, 7);
+        $repository = app(TrxStaminaRepository::class);
+
+        $other = $repository->selectByPlayerAndType($this->otherPlayerId, StaminaConst::TYPE_NORMAL);
+
+        $this->assertSame(7, $other?->getCurrentStamina());
+        $this->assertSame($this->sysPlayerId, app(ApiSession::class)->getPlayerId(), 'セッションを元に戻す');
+        // 戻した後は自分の行を引く（他人のキャッシュを返さない）
+        $this->assertSame(40, $repository->selectByType(StaminaConst::TYPE_NORMAL)?->getCurrentStamina());
+    }
+
+    #[Test]
+    public function 他のプレイヤーに行が無ければnullで返る(): void
+    {
+        $this->insertRow($this->sysPlayerId, StaminaConst::TYPE_NORMAL, 40);
+
+        $this->assertNull(app(TrxStaminaRepository::class)->selectByPlayerAndType($this->otherPlayerId, StaminaConst::TYPE_NORMAL));
+        $this->assertSame($this->sysPlayerId, app(ApiSession::class)->getPlayerId());
+    }
+
+    #[Test]
+    public function セッションが未設定のときは差し替えたまま_例外にならず引ける(): void
+    {
+        $this->insertRow($this->otherPlayerId, StaminaConst::TYPE_NORMAL, 7);
+        ApiSession::clearForTest();
+        $this->app->forgetScopedInstances();
+        $this->assertFalse(app(ApiSession::class)->hasPlayerId());
+        $repository = app(TrxStaminaRepository::class);
+
+        $found = $repository->selectByPlayerAndType($this->otherPlayerId, StaminaConst::TYPE_NORMAL);
+
+        $this->assertSame(7, $found?->getCurrentStamina());
+        // 元のプレイヤーが無かったので、復元はせず引いた相手のまま
+        $this->assertSame($this->otherPlayerId, app(ApiSession::class)->getPlayerId());
+    }
+
+    #[Test]
+    public function 新規のスタミナ行をキューに積む(): void
+    {
+        $repository = app(TrxStaminaRepository::class);
+        // 読み取りでキャッシュを作ってから、新規行を積む（通常の流れ）
+        $this->assertCount(0, $repository->selectAllByPlayer());
+
+        $stamina = $repository->insertStamina(
+            $this->sysPlayerId,
+            StaminaConst::TYPE_EVENT,
+            25,
+            1.5,
+            '2026-03-15 12:00:00'
+        );
+
+        $this->assertFalse($stamina->exists, '新規行として積む');
+        $this->assertSame(StaminaConst::TYPE_EVENT, $stamina->getType());
+        $this->assertSame(25, $stamina->getCurrentStamina());
+        $this->assertSame(1.5, $stamina->getRecoveryRateMultiplier());
+        $this->assertSame($stamina, $repository->selectByType(StaminaConst::TYPE_EVENT), '積んだ行をそのまま引ける');
+
+        $this->flushQueue();
+
+        $this->assertDatabaseHas('trx_stamina', [
+            'sys_player_id' => $this->sysPlayerId,
+            'type' => StaminaConst::TYPE_EVENT,
+            'current_stamina' => 25,
+            'recovery_rate_multiplier' => 1.5,
+        ], $this->playerConnection($this->sysPlayerId));
+    }
+
+    private function insertRow(int $sysPlayerId, string $type, int $currentStamina): void
+    {
+        DB::connection($this->playerConnection($sysPlayerId))->table('trx_stamina')->insert([
+            'sys_player_id' => $sysPlayerId,
+            'type' => $type,
+            'current_stamina' => $currentStamina,
+            'last_recovery_at' => '2026-03-15 12:00:00',
+        ]);
+    }
+}
