@@ -1,0 +1,25 @@
+# 本番イメージ（docker/api-prod）のビルドコンテキストはリポジトリのルート。
+# 必要なものだけを許可する（開発の .env・テスト・ドキュメント・tool は入れない）。
+*
+!api
+!packages
+!docker/api-prod
+!docker/api-php/zz-production.ini
+
+**/vendor
+**/node_modules
+**/.git
+**/.DS_Store
+**/.env*
+**/.phpunit*
+api/bootstrap/cache/*.php
+# storage は丸ごと入れない（開発の DB・ログ・キャッシュが混ざる）。必要なディレクトリは Dockerfile が作る
+api/storage
+api/tests
+api/public/*.bak
+api/docs
+api/scripts
+api/phpstan
+api/phpstan.neon
+api/phpunit.xml
+packages/*/tests
