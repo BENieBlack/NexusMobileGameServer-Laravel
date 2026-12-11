@@ -1,0 +1,20 @@
+# 本番イメージ（docker/api-prod）のビルドコンテキストはリポジトリのルート。
+# 必要なものだけを許可する（開発の .env・テスト・ドキュメント・tool は入れない）。
+*
+!api
+!packages
+!docker/api-prod
+!docker/api-php/zz-production.ini
+
+**/vendor
+**/node_modules
+**/.git
+api/.env*
+api/storage/logs/*
+api/storage/framework/cache/data/*
+api/storage/framework/sessions/*
+api/storage/framework/views/*
+api/bootstrap/cache/*.php
+api/storage/coverage
+api/tests
+packages/*/tests

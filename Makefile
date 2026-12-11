@@ -1,4 +1,4 @@
-.PHONY: help packages-standalone up down ps logs test test-fresh test-unit test-feature test-quiet coverage coverage-html phpstan check check-quiet migrate migrate-fresh seed seed-recording seed-recording-one seed-recording-reset seed-recording-clear-cache shell tinker clean install pint pint-dirty pint-test tool-check tool-test-db audit
+.PHONY: help packages-standalone up down ps logs test test-fresh test-unit test-feature test-quiet coverage coverage-html phpstan check check-quiet migrate migrate-fresh seed seed-recording seed-recording-one seed-recording-reset seed-recording-clear-cache shell tinker clean install pint pint-dirty pint-test tool-check tool-test-db audit api-image
 
 # Compose v2 (docker compose) を優先し、無ければ v1 (docker-compose) にフォールバック
 DOCKER_COMPOSE := $(shell docker compose version > /dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
@@ -26,6 +26,9 @@ endef
 
 help: ## ヘルプを表示
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
+
+api-image: ## 本番用の api イメージをビルド（nginx + php-fpm 同梱。TAG=タグ。詳細は docker/api-prod/README.md）
+	docker build -f docker/api-prod/Dockerfile -t nexus-api:$(or $(TAG),local) .
 
 up: ## Docker環境を起動（Dockerfileの変更があればイメージも作り直す）
 	# --build を付けないと、Dockerfileに拡張を足してもイメージが古いままになる。
