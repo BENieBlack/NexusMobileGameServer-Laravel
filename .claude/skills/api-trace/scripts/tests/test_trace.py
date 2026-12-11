@@ -87,7 +87,7 @@ class SanitizeTest(unittest.TestCase):
 
     def test_absolute_caller_dropped(self):
         raw = sample()
-        raw["calls"][0]["caller"] = "/Users/someone/repo/app/X.php:1"
+        raw["calls"][0]["caller"] = "/Users/someone/repo/app/X.php:1"  # private-info:allow（テスト入力の例示。実在のパスではない）
         raw["calls"][0]["stack"] = ["/var/www/html/app/Y.php:2", "app/Z.php:3"]
         t = model.sanitize_trace(raw)
         self.assertIsNone(t["calls"][0]["caller"])
@@ -215,7 +215,7 @@ class SpansSchemaTest(unittest.TestCase):
 
     def test_label_charset_normalized(self):
         raw = sample_spans()
-        labels = ["/Users/someone/repo/app/X.php", "foo:123", "throttle:60,1", "C:\\Users\\x", "class@anonymous\x00/a",
+        labels = ["/Users/someone/repo/app/X.php", "foo:123", "throttle:60,1", "C:\\Users\\x", "class@anonymous\x00/a",  # private-info:allow（テスト入力の例示。実在のパスではない）
                   "Domain\\Player\\User123456789012345678901234567890::x", "123e4567-e89b-12d3-a456-426614174000",
                   "{closure}", "(anonymous)", "auth.token", "Illuminate…", ""]
         raw["spans"] = [{"id": i + 1, "parent": None, "kind": "custom", "label": lb, "start_ms": float(i), "ms": 1.0}
@@ -232,7 +232,7 @@ class SpansSchemaTest(unittest.TestCase):
 
     def test_unknown_span_keys_dropped_and_kind_falls_back(self):
         raw = sample_spans()
-        raw["spans"][0].update(file="/Users/x/a.php", caller="app/A.php:1", args=["secret-xyz"], kind="future_kind")
+        raw["spans"][0].update(file="/Users/x/a.php", caller="app/A.php:1", args=["secret-xyz"], kind="future_kind")  # private-info:allow（テスト入力の例示。実在のパスではない）
         t = model.sanitize_trace(raw)
         self.assertEqual(set(t["spans"][0]), {"id", "parent", "kind", "label", "start_ms", "ms"})
         self.assertEqual(t["spans"][0]["kind"], "custom")
@@ -271,7 +271,7 @@ class SpansSchemaTest(unittest.TestCase):
 
     def test_sanitize_absolute_path_and_values_in_schema2(self):
         raw = sample_spans()
-        raw["calls"][0]["caller"] = "/Users/someone/repo/app/X.php:1"
+        raw["calls"][0]["caller"] = "/Users/someone/repo/app/X.php:1"  # private-info:allow（テスト入力の例示。実在のパスではない）
         raw["calls"][0]["bindings"] = ["secret-xyz"]
         raw["calls"][3]["label"] = "select * from `t` where `id` = 12345"
         t = model.sanitize_trace(raw)
@@ -435,7 +435,7 @@ class SvgTest(unittest.TestCase):
     def test_no_secret_or_absolute_path(self):
         raw = sample()
         raw["calls"][0]["bindings"] = ["secret-xyz"]
-        raw["calls"][1]["caller"] = "/Users/someone/app/X.php:1"
+        raw["calls"][1]["caller"] = "/Users/someone/app/X.php:1"  # private-info:allow（テスト入力の例示。実在のパスではない）
         ts = [model.sanitize_trace(raw)] * 3
         s = svg_trace.trace_svg(model.build_trace_json(SPEC, ts))
         for w in ("secret-xyz", "/Users/", "Bearer", "127.0.0.1", "localhost"):
