@@ -272,8 +272,12 @@ jobs:
           php-version: '8.5'
           extensions: pdo_mysql, redis, bcmath, zip
           # カバレッジ計測。pcov.directoryを絞らないとpackagesが計測対象から外れる
+          # memory_limit: カバレッジのレポート出力（php-code-coverage の Serializer）で、テスト本体が通った後に
+          # 512M を使い切って落ちた（2026-12-11）。Docker 上でも 512M では通ったり落ちたりする境界
+          # （実行時のピークは約 430MB）で、テストとコードが増えると超える。余裕を見て 1G にする。
+          # CI は pcov.directory がワークスペース全体で、手元より計測範囲が広い。足りなければ 2G に上げる
           coverage: pcov
-          ini-values: pcov.directory=${{ github.workspace }}, memory_limit=512M
+          ini-values: pcov.directory=${{ github.workspace }}, memory_limit=1G
 
       # vendor ではなく Composer のダウンロードキャッシュを持つ。vendor を前方一致で復元すると、
       # 別の lock 時代の vendor から composer install がパッケージを削除し、その途中で
