@@ -177,7 +177,7 @@ class SpanRecorderTest extends TestCase
     public function ラベルは正規化される(): void
     {
         $recorder = $this->recorder();
-        $leave = $recorder->enter('custom', '/Users/someone/x.php');
+        $leave = $recorder->enter('custom', '/Users/someone/x.php'); // private-info:allow（テスト入力の例示。実在のパスではない）
         $this->advanceMs(1.0);
         $leave();
 

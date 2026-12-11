@@ -25,7 +25,7 @@ class SpanLabelNormalizerTest extends TestCase
             '無名クラス' => ["class@anonymous\0/Users/someone/app/Foo.php:12\$0::handle", '(anonymous)'],
             '無名クラス（名前空間付き）' => ["App\\Domain\\Foo@anonymous\0/srv/app/Foo.php:3\$1::handle", '(anonymous)'],
             'closure' => ['{closure}', '{closure}'],
-            '絶対パス' => ['/Users/someone/app/Foo.php', '…'],
+            '絶対パス' => ['/Users/someone/app/Foo.php', '…'], // private-info:allow（テスト入力の例示。実在のパスではない）
             'パスを含む' => ['App\\Foo::bar in /srv/app/Foo.php', '…'],
             '値を含む' => ['foo:123', '…'],
             'パラメータ' => ['throttle:60,1', '…'],
