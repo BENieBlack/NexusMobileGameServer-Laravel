@@ -5,6 +5,7 @@ namespace Tests\Feature\Repositories\Shard;
 use App\Models\Shard\TrxStamina;
 use App\Persistence\ApiSession;
 use App\Repositories\Shard\TrxStaminaRepository;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use NexusStamina\Constants\StaminaConst;
 use PHPUnit\Framework\Attributes\Test;
@@ -37,8 +38,7 @@ class TrxStaminaRepositoryTest extends TestCase
         $this->sysPlayerId = $player->id;
         $this->otherPlayerId = $other->id;
 
-        // 2人を同じシャードに置く。ApiSession は接続名を最初のプレイヤーで掴んだままになるため、
-        // 別のシャードにいると selectByPlayerAndType の検証が接続の食い違いに左右される
+        // 基本は2人を同じシャードに置く（別シャードの場合は専用のテストで確かめる）
         $this->assignShard($this->otherPlayerId, 1);
         foreach ([$this->sysPlayerId, $this->otherPlayerId] as $id) {
             DB::connection($this->playerConnection($id))->table('trx_stamina')->where('sys_player_id', $id)->delete();
@@ -51,6 +51,8 @@ class TrxStaminaRepositoryTest extends TestCase
 
     protected function tearDown(): void
     {
+        // 別シャードのテストが Redis に載せた接続名を、失敗時も残さない
+        Cache::forget("shard:player:{$this->otherPlayerId}");
         ApiSession::clearForTest();
 
         parent::tearDown();
@@ -106,6 +108,25 @@ class TrxStaminaRepositoryTest extends TestCase
         $this->assertSame($this->sysPlayerId, app(ApiSession::class)->getPlayerId(), 'セッションを元に戻す');
         // 戻した後は自分の行を引く（他人のキャッシュを返さない）
         $this->assertSame(40, $repository->selectByType(StaminaConst::TYPE_NORMAL)?->getCurrentStamina());
+    }
+
+    #[Test]
+    public function 別のシャードにいる他のプレイヤーの行も引け_終われば自分のシャードに戻る(): void
+    {
+        $this->insertRow($this->sysPlayerId, StaminaConst::TYPE_NORMAL, 40);
+        // 相手をシャード2へ移す（接続名は Redis にも載るので捨てる）
+        $this->assignShard($this->otherPlayerId, 2);
+        Cache::forget("shard:player:{$this->otherPlayerId}");
+        // サインアップの初期付与がシャード2に載っていることがあるので、相手の行だけ外してから入れる
+        DB::connection('shard2')->table('trx_stamina')->where('sys_player_id', $this->otherPlayerId)->delete();
+        $this->insertRow($this->otherPlayerId, StaminaConst::TYPE_NORMAL, 7);
+        $repository = app(TrxStaminaRepository::class);
+
+        $other = $repository->selectByPlayerAndType($this->otherPlayerId, StaminaConst::TYPE_NORMAL);
+
+        $this->assertSame(7, $other?->getCurrentStamina());
+        $this->assertSame($this->sysPlayerId, app(ApiSession::class)->getPlayerId());
+        $this->assertSame('shard1', app(ApiSession::class)->resolveConnectionNameValue(), '自分のシャードの接続名に戻る');
     }
 
     #[Test]

@@ -367,8 +367,8 @@ abstract class TestCase extends BaseTestCase
     {
         $this->assignShard($sysPlayerId, $nodeNo);
 
-        // 接続名はApiSessionのインスタンスに載る。プレイヤーを差し替えるだけでは
-        // 前のプレイヤーのシャードを掴んだままになるため、いったん捨ててから入れ直す
+        // セッションの状態（時刻・言語・platform を含む）を初期化してから入れ直し、前のテストを持ち越さない
+        // （プレイヤーが変われば接続名は ApiSession が捨てる）
         ApiSession::clearForTest();
         ApiSession::setSysPlayerId($sysPlayerId);
     }
