@@ -30,8 +30,14 @@ class TransferByCodeUseCase extends _BaseUseCase
      */
     public function handle(string $transferCode, string $password, string $deviceId, array $deviceInfo): TransferByCodeResponse
     {
-        $result = $this->executeWithTransaction(function () use ($transferCode, $password, $deviceId, $deviceInfo) {
-            $sysPlayerTransferCode = $this->sysPlayerTransferCodeRepository->selectByTransferCode(strtoupper($transferCode));
+        $transferCode = strtoupper($transferCode);
+
+        // パスワードの照合は約 350 ms かかる。全接続の BEGIN を開いたまま待たないよう、トランザクションの前に済ませる。
+        // 照合した相手のハッシュ（$checkedHash）を覚えておき、トランザクションの中で読み直した行と同じときだけ結果を使う
+        [$checkedHash, $passwordMatches] = $this->verifyBeforeTransaction($transferCode, $password);
+
+        $result = $this->executeWithTransaction(function () use ($transferCode, $deviceId, $deviceInfo, $checkedHash, $passwordMatches) {
+            $sysPlayerTransferCode = $this->sysPlayerTransferCodeRepository->selectByTransferCode($transferCode);
 
             if ($sysPlayerTransferCode === null) {
                 throw new GameException(GameErrorCode::TRANSFER_CODE_INVALID, 'Transfer code or password is invalid');
@@ -48,7 +54,12 @@ class TransferByCodeUseCase extends _BaseUseCase
                 throw new GameException(GameErrorCode::TRANSFER_CODE_EXPIRED, 'Transfer code has expired');
             }
 
-            if (! password_verify($password, $sysPlayerTransferCode->getPasswordHash())) {
+            // 照合した後に、コードが発行し直された・ロックや期限の状態が変わったときは、照合の結果を使わず無効にする
+            if ($checkedHash === null || $sysPlayerTransferCode->getPasswordHash() !== $checkedHash) {
+                return null;
+            }
+
+            if (! $passwordMatches) {
                 // 間違えた回数は残したいので、例外で巻き戻さずにコミットしてから知らせる
                 $this->sysPlayerTransferCodeRepository->recordFailure(
                     $sysPlayerTransferCode,
@@ -80,5 +91,34 @@ class TransferByCodeUseCase extends _BaseUseCase
         }
 
         return TransferByCodeResponse::from($result);
+    }
+
+    /**
+     * トランザクションの前に、コードの有無・ロック・期限を見て、照合できるときだけパスワードを照合する
+     *
+     * @return array{0: string|null, 1: bool} 照合した相手のハッシュ（照合しなかったときは null）、一致したか
+     */
+    private function verifyBeforeTransaction(string $transferCode, string $password): array
+    {
+        $sysPlayerTransferCode = $this->sysPlayerTransferCodeRepository->selectByTransferCode($transferCode);
+
+        if ($sysPlayerTransferCode === null
+            || ClockUtility::isFuture($sysPlayerTransferCode->getLockedUntil())
+            || ClockUtility::isPast($sysPlayerTransferCode->getExpiresAt())) {
+            // ここでは照合しない。トランザクションの中で読み直して、同じ判定（無い・ロック中・期限切れ）を返す
+            return [null, false];
+        }
+
+        $hash = $sysPlayerTransferCode->getPasswordHash();
+
+        return [$hash, $this->verifyPassword($password, $hash)];
+    }
+
+    /**
+     * パスワードを照合する（重い処理。トランザクションの外で呼ぶ）
+     */
+    protected function verifyPassword(string $password, string $hash): bool
+    {
+        return password_verify($password, $hash);
     }
 }

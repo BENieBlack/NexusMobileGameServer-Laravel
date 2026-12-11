@@ -36,7 +36,10 @@ class IssueTransferCodeUseCase extends _BaseUseCase
      */
     public function handle(int $sysPlayerId, string $password): IssueTransferCodeResponse
     {
-        return $this->executeWithTransaction(function () use ($sysPlayerId, $password) {
+        // ハッシュは約 350 ms かかる。全接続の BEGIN を開いたまま待たないよう、トランザクションの前に計算する
+        $passwordHash = $this->hashPassword($password);
+
+        return $this->executeWithTransaction(function () use ($sysPlayerId, $passwordHash) {
             $expiresAt = ApiSession::getNow()
                 ->addDays((int) config('account_transfer.transfer_code.expire_days'))
                 ->format('Y-m-d H:i:s');
@@ -44,7 +47,7 @@ class IssueTransferCodeUseCase extends _BaseUseCase
             $sysPlayerTransferCode = $this->sysPlayerTransferCodeRepository->upsertTransferCode(
                 sysPlayerId: $sysPlayerId,
                 transferCode: $this->generateUniqueCode(),
-                passwordHash: password_hash($password, PASSWORD_DEFAULT),
+                passwordHash: $passwordHash,
                 expiresAt: $expiresAt,
             );
 
@@ -53,6 +56,14 @@ class IssueTransferCodeUseCase extends _BaseUseCase
                 expiresAt: $sysPlayerTransferCode->getExpiresAt(),
             );
         });
+    }
+
+    /**
+     * パスワードをハッシュにする（重い処理。トランザクションの外で呼ぶ）
+     */
+    protected function hashPassword(string $password): string
+    {
+        return password_hash($password, PASSWORD_DEFAULT);
     }
 
     /**
