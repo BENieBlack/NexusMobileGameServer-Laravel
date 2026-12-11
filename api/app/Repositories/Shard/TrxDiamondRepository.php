@@ -69,7 +69,7 @@ class TrxDiamondRepository extends _BaseTrxRepository
         // そのままmergeすると混ざるので、どちらも値だけに詰め直してから重複を排除する。
         return $fromMemory->values()
             ->merge($fromDb->values()->all())
-            ->unique('id')
+            ->unique(fn (TrxDiamond $diamond) => $diamond->getPlatform())
             ->values();
     }
 }

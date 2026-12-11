@@ -126,11 +126,6 @@ class TrxDiamondRepositoryTest extends TestCase
     #[Test]
     public function プレイヤーの全プラットフォームを返す(): void
     {
-        // 本体の不備: selectByPlayerId() が unique('id') で重複を除いているが、trx_diamond に id 列は無く、
-        // 全行の id が null なので複数プラットフォームの行が1件に潰れる（DiamondRepositoryAdapter が合計に使う）。
-        // 本体を直したら、この skip を外す
-        $this->markTestSkipped('本体の不備: 複数プラットフォームの行が1件に潰れる（TrxDiamondRepository::selectByPlayerId）');
-
         $this->insertRow('Apple', 120);
         $this->insertRow('Google', 30);
 

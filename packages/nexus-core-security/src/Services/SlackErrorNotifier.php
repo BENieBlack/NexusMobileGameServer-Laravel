@@ -3,6 +3,8 @@
 namespace NexusSecurity\Services;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
@@ -26,6 +28,11 @@ use Throwable;
  */
 class SlackErrorNotifier
 {
+    private const SLACK_POST_URL = 'https://slack.com/api/chat.postMessage';
+
+    /** ボディ・URL のクエリでマスクするフィールド名（小文字） */
+    private const SENSITIVE_FIELDS = ['password', 'token', 'secret', 'refresh_token', 'access_token'];
+
     /**
      * エラー通知を送信する
      *
@@ -78,21 +85,25 @@ class SlackErrorNotifier
      */
     private function post(string $token, array $payload): void
     {
-        $ch = curl_init('https://slack.com/api/chat.postMessage');
+        // 通知の失敗で本来のエラー応答を壊さないよう、例外は出さずログに残す（トークン・本文は残さない）
+        try {
+            $response = Http::withToken($token)
+                ->timeout(5)
+                ->asJson()
+                ->post(self::SLACK_POST_URL, $payload);
 
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => (string) json_encode($payload),
-            CURLOPT_HTTPHEADER => [
-                'Content-Type: application/json; charset=utf-8',
-                "Authorization: Bearer {$token}",
-            ],
-            CURLOPT_TIMEOUT => 5,
-        ]);
-
-        curl_exec($ch);
-        curl_close($ch);
+            if (! $response->successful() || $response->json('ok') !== true) {
+                Log::warning('Slack へのエラー通知に失敗しました', [
+                    'status' => $response->status(),
+                    'slack_error' => $response->json('error'),
+                ]);
+            }
+        } catch (Throwable $e) {
+            Log::warning('Slack へのエラー通知で例外が出ました', [
+                'exception' => $e::class,
+                'message' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
@@ -106,7 +117,7 @@ class SlackErrorNotifier
      */
     private function buildPayload(Throwable $e, Request $request, int $errorCode, string $channel): array
     {
-        $url = $request->fullUrl();
+        $url = $this->maskedUrl($request);
         $message = $e->getMessage();
         $traceLines = $this->formatStackTrace($e, 10);
         $headers = $this->formatHeaders($request);
@@ -216,14 +227,7 @@ class SlackErrorNotifier
             return '(POST以外のリクエスト)';
         }
 
-        $sensitiveFields = ['password', 'token', 'secret', 'refresh_token', 'access_token'];
-        $body = $request->all();
-
-        array_walk_recursive($body, function (mixed &$value, string $key) use ($sensitiveFields): void {
-            if (in_array(strtolower($key), $sensitiveFields, true)) {
-                $value = '***MASKED***';
-            }
-        });
+        $body = $this->maskSensitive($request->all());
 
         $json = (string) json_encode($body, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
 
@@ -233,5 +237,39 @@ class SlackErrorNotifier
         }
 
         return $json;
+    }
+
+    /**
+     * クエリ文字列の機密フィールドをマスクした URL を返す
+     */
+    private function maskedUrl(Request $request): string
+    {
+        $query = $request->query();
+
+        if ($query === []) {
+            return $request->url();
+        }
+
+        return $request->url().'?'.http_build_query($this->maskSensitive($query));
+    }
+
+    /**
+     * 機密フィールド名の値を再帰的にマスクする
+     *
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    private function maskSensitive(array $data): array
+    {
+        foreach ($data as $key => $value) {
+            if (in_array(strtolower((string) $key), self::SENSITIVE_FIELDS, true)) {
+                // 値が配列（password[]=x など）でも、中身ごとマスクする
+                $data[$key] = '***MASKED***';
+            } elseif (is_array($value)) {
+                $data[$key] = $this->maskSensitive($value);
+            }
+        }
+
+        return $data;
     }
 }

@@ -2,7 +2,11 @@
 
 namespace Tests\Unit\Services;
 
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use NexusSecurity\Services\SlackErrorNotifier;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionMethod;
@@ -12,8 +16,8 @@ use Tests\TestCase;
 /**
  * SlackErrorNotifier のユニットテスト
  *
- * 送信（post）は curl を直接呼ぶため Http::fake では止められず、実行すると slack.com へ出てしまう。
- * そのため送信に至らない分岐（設定が無効・無視するエラーコード）は notify() を通し、
+ * 送信は Http ファサード経由なので、Http::fake で実際の slack.com へは出さない。
+ * 送信の分岐（成功・失敗・例外）と、送信に至らない分岐（設定が無効・無視するエラーコード）は notify() を通して固定し、
  * 送信内容の組み立て（buildPayload とマスク）は private メソッドを直接呼んで固定する。
  */
 class SlackErrorNotifierTest extends TestCase
@@ -48,28 +52,29 @@ class SlackErrorNotifierTest extends TestCase
     #[Test]
     public function チャンネルが未設定なら何もせず戻る(): void
     {
+        Http::fake();
         config(['security.slack_error_channel' => null, 'security.slack_bot_token' => 'xoxb-dummy']);
 
         (new SlackErrorNotifier)->notify(new RuntimeException('boom'), $this->postRequest(), 10001);
 
-        // 注意: post() が curl 直呼びで差し替えられないため、ガードが外れても落ちない（外へ出るだけ）。
-        // 送信を Http ファサードに替えれば Http::assertNothingSent() で固定できる（SA4 の報告に記載）
-        $this->addToAssertionCount(1);
+        Http::assertNothingSent();
     }
 
     #[Test]
     public function トークンが空なら何もせず戻る(): void
     {
+        Http::fake();
         config(['security.slack_error_channel' => 'C123', 'security.slack_bot_token' => '']);
 
         (new SlackErrorNotifier)->notify(new RuntimeException('boom'), $this->postRequest(), 10001);
 
-        $this->addToAssertionCount(1);
+        Http::assertNothingSent();
     }
 
     #[Test]
     public function 無視するエラーコードなら送らずに戻る(): void
     {
+        Http::fake();
         config([
             'security.slack_error_channel' => 'C123',
             'security.slack_bot_token' => 'xoxb-dummy',
@@ -78,7 +83,7 @@ class SlackErrorNotifierTest extends TestCase
 
         (new SlackErrorNotifier)->notify(new RuntimeException('boom'), $this->postRequest(), 10002);
 
-        $this->addToAssertionCount(1);
+        Http::assertNothingSent();
     }
 
     #[Test]
@@ -137,8 +142,8 @@ class SlackErrorNotifierTest extends TestCase
 
         $this->assertStringContainsString('(POST以外のリクエスト)', $payload['blocks'][2]['text']['text']);
         $this->assertStringContainsString('(POST以外のリクエスト)', $payload['blocks'][3]['text']['text']);
-        // 注: GET のクエリ文字列は URL としてそのまま載る（マスクされない。本体の課題として報告済み）
-        $this->assertStringNotContainsString('pw-secret', $payload['blocks'][3]['text']['text']);
+        // クエリ文字列の機密は URL でもマスクされる
+        $this->assertStringNotContainsString('pw-secret', json_encode($payload, JSON_UNESCAPED_UNICODE));
     }
 
     #[Test]
@@ -158,5 +163,118 @@ class SlackErrorNotifierTest extends TestCase
         $trace = $this->callPrivate('formatStackTrace', [new RuntimeException('boom'), 3]);
 
         $this->assertCount(3, explode("\n", $trace));
+    }
+
+    // =========================================================
+    // URL のクエリのマスク
+    // =========================================================
+
+    #[Test]
+    public function urlのクエリの機密フィールドはマスクし他は残す(): void
+    {
+        $request = Request::create('/api/test?password=pw-secret&page=2&nested[access_token]=tok-secret', 'GET');
+
+        /** @var array<string, mixed> $payload */
+        $payload = $this->callPrivate('buildPayload', [new RuntimeException('boom'), $request, 10001, 'C123']);
+
+        $json = (string) json_encode($payload, JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('pw-secret', $json);
+        $this->assertStringNotContainsString('tok-secret', $json);
+        $this->assertStringContainsString('page=2', $payload['blocks'][0]['text']['text']);
+        $this->assertStringContainsString('MASKED', $payload['blocks'][0]['text']['text']);
+    }
+
+    #[Test]
+    public function 機密名のキーの値が配列でも中身ごとマスクする(): void
+    {
+        $request = Request::create('/api/test?password[]=pw-secret&token[a]=tok-secret', 'POST', ['secret' => ['x' => 'sec-secret']]);
+
+        /** @var array<string, mixed> $payload */
+        $payload = $this->callPrivate('buildPayload', [new RuntimeException('boom'), $request, 10001, 'C123']);
+
+        $json = (string) json_encode($payload, JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString('pw-secret', $json);
+        $this->assertStringNotContainsString('tok-secret', $json);
+        $this->assertStringNotContainsString('sec-secret', $json);
+    }
+
+    #[Test]
+    public function クエリが無いurlはそのまま載る(): void
+    {
+        $request = Request::create('/api/test', 'GET');
+
+        /** @var array<string, mixed> $payload */
+        $payload = $this->callPrivate('buildPayload', [new RuntimeException('boom'), $request, 10001, 'C123']);
+
+        $this->assertStringContainsString('http://localhost/api/test`', $payload['blocks'][0]['text']['text']);
+    }
+
+    // =========================================================
+    // notify: 送信
+    // =========================================================
+
+    private function enableSlack(): void
+    {
+        config(['security.slack_error_channel' => 'C123', 'security.slack_bot_token' => 'xoxb-dummy', 'security.slack_ignore_error_codes' => []]);
+    }
+
+    #[Test]
+    public function 送信はbotトークンつきでslackのpostmessageに1回だけ出る(): void
+    {
+        Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+        $this->enableSlack();
+
+        (new SlackErrorNotifier)->notify(new RuntimeException('boom'), $this->postRequest(), 10001);
+
+        Http::assertSentCount(1);
+        Http::assertSent(function (ClientRequest $request): bool {
+            return $request->url() === 'https://slack.com/api/chat.postMessage'
+                && $request->hasHeader('Authorization', 'Bearer xoxb-dummy')
+                && $request['channel'] === 'C123'
+                && str_contains((string) $request['text'], '10001');
+        });
+    }
+
+    #[Test]
+    public function slackがokでないと返しても例外を出さず警告を残す(): void
+    {
+        Http::fake(['slack.com/*' => Http::response(['ok' => false, 'error' => 'channel_not_found'])]);
+        $this->enableSlack();
+        Log::shouldReceive('warning')->once()->withArgs(
+            fn (string $message, array $context): bool => ($context['slack_error'] ?? null) === 'channel_not_found'
+        );
+
+        (new SlackErrorNotifier)->notify(new RuntimeException('boom'), $this->postRequest(), 10001);
+
+        Http::assertSentCount(1);
+    }
+
+    #[Test]
+    public function httpエラーでも例外を出さず警告を残す(): void
+    {
+        Http::fake(['slack.com/*' => Http::response('error', 500)]);
+        $this->enableSlack();
+        Log::shouldReceive('warning')->once()->withArgs(
+            fn (string $message, array $context): bool => ($context['status'] ?? null) === 500
+        );
+
+        (new SlackErrorNotifier)->notify(new RuntimeException('boom'), $this->postRequest(), 10001);
+
+        Http::assertSentCount(1);
+    }
+
+    #[Test]
+    public function 接続できなくても例外を出さず警告を残す(): void
+    {
+        Http::fake(['slack.com/*' => fn () => throw new ConnectionException('timeout')]);
+        $this->enableSlack();
+        Log::shouldReceive('warning')->once()->withArgs(
+            fn (string $message, array $context): bool => ($context['exception'] ?? null) === ConnectionException::class
+        );
+
+        (new SlackErrorNotifier)->notify(new RuntimeException('boom'), $this->postRequest(), 10001);
+
+        // 例外が出ずにここへ戻ること。警告ログの 1 回は上の shouldReceive が終了時に検証する
+        $this->addToAssertionCount(1);
     }
 }
