@@ -53,9 +53,6 @@ abstract class _BaseLogRepository extends _BaseRepository implements _BaseLogRep
     }
 
     /**
-     * 課金ログかどうか
-     */
-    /**
      * 課金関連のログか
      *
      * 注意: この値はサブクラスが宣言するだけで、現状どこからも読まれていない。
@@ -65,14 +62,10 @@ abstract class _BaseLogRepository extends _BaseRepository implements _BaseLogRep
     protected bool $isPurchaseLog = false;
 
     /**
-     * 検索キー（通常は 'sys_player_id'）
-     *
-     * @var string
-     */
-    /**
-     * @var list<string> 自分の行を絞り込むカラム名。Repositoryで明示する場合のみ設定する
-     *
+     * 検索キー（通常は 'sys_player_id'）。自分の行を絞り込むカラム名。Repositoryで明示する場合のみ設定する
      * 空ならModelの宣言に従う。
+     *
+     * @var list<string>
      */
     protected array $selectKeys = [];
 
@@ -110,16 +103,6 @@ abstract class _BaseLogRepository extends _BaseRepository implements _BaseLogRep
     }
 
     /**
-     * データベースまたはメモリキャッシュからログデータを取得
-     * キャッシュがなければsys_player_idで検索してキャッシュに保存
-     * キャッシュがあればキャッシュを返す
-     * プレイヤーIDはPlayerSessionResolverから自動的に取得される
-     *
-     * @return CustomCollection<int, T>
-     *
-     * @throws \RuntimeException プレイヤーIDが取得できない場合
-     */
-    /**
      * {@inheritDoc}
      *
      * どのプレイヤー向けのキャッシュだったかも忘れる
@@ -130,6 +113,16 @@ abstract class _BaseLogRepository extends _BaseRepository implements _BaseLogRep
         $this->cachedForSysPlayerId = null;
     }
 
+    /**
+     * データベースまたはメモリキャッシュからログデータを取得
+     * キャッシュがなければsys_player_idで検索してキャッシュに保存
+     * キャッシュがあればキャッシュを返す
+     * プレイヤーIDはPlayerSessionResolverから自動的に取得される
+     *
+     * @return CustomCollection<int, T>
+     *
+     * @throws \RuntimeException プレイヤーIDが取得できない場合
+     */
     public function queryOrMemory(): CustomCollection
     {
         // プレイヤーIDを先に解決する（キャッシュが誰のものかの判定に使う）

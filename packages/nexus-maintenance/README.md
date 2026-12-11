@@ -43,7 +43,7 @@ php artisan vendor:publish --provider="LaravelMaintenance\MaintenanceServiceProv
 ```env
 # Maintenance Configuration
 MAINTENANCE_ENABLED=true
-MAINTENANCE_DRIVER=dynamodb  # dynamodb or tablestore
+MAINTENANCE_DRIVER=database  # database（既定）, dynamodb or tablestore
 MAINTENANCE_CACHE_TTL=60
 MAINTENANCE_EXCLUDED_IPS=192.168.1.1,10.0.0.1
 

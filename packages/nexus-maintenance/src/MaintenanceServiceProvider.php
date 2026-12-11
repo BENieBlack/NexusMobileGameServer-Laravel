@@ -28,7 +28,7 @@ class MaintenanceServiceProvider extends ServiceProvider
 
         // ストレージ実装のバインド
         $this->app->singleton(MaintenanceStorageInterface::class, function ($app) {
-            $driver = config('maintenance.driver', 'dynamodb');
+            $driver = config('maintenance.driver', 'database');
 
             return match ($driver) {
                 'database' => $this->createDatabaseStorage(),
