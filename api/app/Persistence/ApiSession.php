@@ -74,6 +74,11 @@ class ApiSession implements PlayerSessionInterface, PlayerSessionResolverInterfa
      */
     public function setPlayerIdInstance(int $sysPlayerId): void
     {
+        // プレイヤーが変わるとシャードも変わりうるので、前のプレイヤーの接続名を持ち越さない
+        if ($this->sysPlayerId !== $sysPlayerId) {
+            $this->connectionName = null;
+        }
+
         $this->sysPlayerId = $sysPlayerId;
     }
 
