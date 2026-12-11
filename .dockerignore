@@ -9,12 +9,16 @@
 **/vendor
 **/node_modules
 **/.git
-api/.env*
-api/storage/logs/*
-api/storage/framework/cache/data/*
-api/storage/framework/sessions/*
-api/storage/framework/views/*
+**/.DS_Store
+**/.env*
+**/.phpunit*
 api/bootstrap/cache/*.php
-api/storage/coverage
+# storage は丸ごと入れない（開発の DB・ログ・キャッシュが混ざる）。必要なディレクトリは Dockerfile が作る
+api/storage
 api/tests
+api/docs
+api/scripts
+api/phpstan
+api/phpstan.neon
+api/phpunit.xml
 packages/*/tests

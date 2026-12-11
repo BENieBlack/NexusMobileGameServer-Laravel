@@ -7,16 +7,22 @@ if [ "${1:-web}" != "web" ]; then
     exec "$@"
 fi
 
-# nginx と php-fpm を並べて動かす。どちらかが終了したら、もう片方も止めてコンテナごと終了する
-# （オーケストレーター = ECS などに作り直させる）。SIGTERM（デプロイ・スケールイン）は両方へ渡す
+# nginx と php-fpm を並べて動かす。
+# - SIGTERM / SIGINT / SIGQUIT（デプロイ・スケールイン）: 処理中のリクエストを終えてから止める（SIGQUIT）。終了コードは 0
+# - どちらかが勝手に終了した: もう片方も止め、終了コード 1 でコンテナごと終了する（オーケストレーターに作り直させる）
 php-fpm --nodaemonize &
 fpm_pid=$!
 nginx -g 'daemon off;' &
 nginx_pid=$!
 
-trap 'kill -TERM "$fpm_pid" "$nginx_pid" 2>/dev/null || true' TERM INT
+stopping=0
+trap 'stopping=1; kill -QUIT "$fpm_pid" "$nginx_pid" 2>/dev/null || true' TERM INT QUIT
 
 wait -n "$fpm_pid" "$nginx_pid" || true
-kill -TERM "$fpm_pid" "$nginx_pid" 2>/dev/null || true
-wait || true
+if [ "$stopping" -eq 0 ]; then
+    kill -TERM "$fpm_pid" "$nginx_pid" 2>/dev/null || true
+fi
+wait "$fpm_pid" "$nginx_pid" 2>/dev/null || true
+
+[ "$stopping" -eq 1 ] && exit 0
 exit 1
