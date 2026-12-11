@@ -16,6 +16,7 @@ api/bootstrap/cache/*.php
 # storage は丸ごと入れない（開発の DB・ログ・キャッシュが混ざる）。必要なディレクトリは Dockerfile が作る
 api/storage
 api/tests
+api/public/*.bak
 api/docs
 api/scripts
 api/phpstan

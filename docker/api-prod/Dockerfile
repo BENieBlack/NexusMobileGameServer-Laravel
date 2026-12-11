@@ -22,6 +22,7 @@ COPY --from=composer:2.8 /usr/bin/composer /usr/bin/composer
 # 例外のトレースに関数の引数を出さない（開発の Dockerfile は APP_ENV=production のビルドだけに入れる設定。
 # このイメージは本番専用なので常に入れる）
 COPY docker/api-php/zz-production.ini /usr/local/etc/php/conf.d/zz-production.ini
+COPY docker/api-prod/php.ini /usr/local/etc/php/conf.d/zz-nexus.ini
 
 COPY docker/api-prod/nginx.conf /etc/nginx/nginx.conf
 COPY docker/api-prod/php-fpm.conf /usr/local/etc/php-fpm.d/zz-nexus.conf

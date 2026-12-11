@@ -31,6 +31,14 @@ make api-image TAG=<タグ>     # nexus-api:<タグ> ができる。TAG を省�
 
 `.env` は入れない。DB・Redis・`APP_KEY`・`CLIENT_SECRET`・`REVERB_*` などは、実行時に環境変数で渡す（`.env.example` の項目）。足りないとアプリの起動時に失敗する。
 
+## 運用の目安（要チューニング）
+
+- **php-fpm の同時処理数**: 環境変数 `PHP_FPM_MAX_CHILDREN`（既定 10）。タスクのメモリ ÷ 1 プロセスのメモリ（目安 50〜100MB）で決める。nginx のワーカーは 2 に固定している。
+- **停止の猶予**: 停止（SIGTERM）で、API は処理中のリクエストを終えてから止まる。猶予（ECS の `stopTimeout`・Cloud Run の終了猶予）より長い処理は SIGKILL で切られる。ロードバランサーの切り離しが済む前に止まらないよう、deregistration delay より猶予を長く取る。
+- **キューのワーカー**: `queue:work` は SIGTERM で実行中のジョブを終えてから止まる。ジョブの最長時間より猶予を長くし、メモリの膨張を防ぐため `--max-time=3600 --memory=256` などを起動コマンドに足すことを検討する（値は運用で決める。現状のインフラの定義は `--tries=3 --backoff=5` のみ）。
+- **Reverb**: 1 プロセスで扱える同時接続は約 1,000 で頭打ちになる（PHP の `stream_select`）。それ以上は台数を増やし、Redis でスケールさせる設定が要る（未検討）。
+- **PHP の設定**: `docker/api-prod/php.ini`（`expose_php` と `display_errors` を切り、`memory_limit` は 256M）。nginx の `client_max_body_size`（既定 1MB）と `fastcgi_read_timeout`（既定 60 秒）は、APIの要件に合わせて必要なら変える。
+
 ## 注意
 
 - 例外のトレースに引数を出さない設定（`zz-production.ini`）が入っている。
