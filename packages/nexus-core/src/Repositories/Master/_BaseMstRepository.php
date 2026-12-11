@@ -5,10 +5,12 @@ namespace Nexus\Core\Repositories\Master;
 use Illuminate\Cache\RedisStore;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Nexus\Core\Models\Master\_BaseMst;
 use Nexus\Core\Repositories\_BaseRepository;
 use Nexus\Core\Support\CustomCollection;
 use Nexus\Core\Tracing\SpanProbe;
+use Throwable;
 
 /**
  * _BaseMstRepository
@@ -64,30 +66,7 @@ abstract class _BaseMstRepository extends _BaseRepository implements _BaseMstRep
             $cacheKey = $this->buildCacheKey($tableName);
 
             // Laravel Cacheを使ってキャッシュから取得、なければDBから取得してキャッシュに保存
-            $cached = Cache::store($this->cacheDriver)->remember(
-                $cacheKey,
-                $this->cacheTtl,
-                function () {
-                    // ユニークキーの連結をキーにする。
-                    // 'id' 決め打ちにすると、複合主キーで id 列を持たない
-                    // マスター（mst_vip_level_reward など）が
-                    // 全行同じキーに潰れて1件しか読めなくなる
-                    $uniqueKeys = $this->getUniqueKeys();
-                    $keyed = [];
-
-                    foreach ($this->modelClass::all() as $record) {
-                        $key = [];
-
-                        foreach ($uniqueKeys as $uniqueKey) {
-                            $key[] = $record->{$uniqueKey};
-                        }
-
-                        $keyed[implode(':', $key)] = $record;
-                    }
-
-                    return $keyed; // 配列として保存
-                }
-            );
+            $cached = $this->rememberOrLoad($cacheKey);
 
             // CustomCollectionとして保存
             /** @var CustomCollection<int|string, T> $models */
@@ -98,6 +77,74 @@ abstract class _BaseMstRepository extends _BaseRepository implements _BaseMstRep
         } finally {
             SpanProbe::leave($leave);
         }
+    }
+
+    /**
+     * Redis のキャッシュから取得する。キャッシュが使えないとき（Redis 障害）は DB から直接読む
+     *
+     * 読み込みのクロージャ自身の例外（DB 障害など）は握りつぶさずそのまま投げる。
+     *
+     * @return array<int|string, T>
+     */
+    private function rememberOrLoad(string $cacheKey): array
+    {
+        $state = new \stdClass;
+        $state->built = null;
+        $state->loaderFailed = false;
+
+        $load = function () use ($state): array {
+            try {
+                return $state->built = $this->loadKeyedRecords();
+            } catch (Throwable $e) {
+                $state->loaderFailed = true;
+
+                throw $e;
+            }
+        };
+
+        try {
+            return Cache::store($this->cacheDriver)->remember($cacheKey, $this->cacheTtl, $load);
+        } catch (Throwable $e) {
+            if ($state->loaderFailed) {
+                throw $e;
+            }
+
+            Log::warning('マスターキャッシュが使えないため DB から直接読みます', [
+                'cache_key' => $cacheKey,
+                'exception' => $e::class,
+                'message' => $e->getMessage(),
+            ]);
+
+            // 読み込み済み（保存だけ失敗）ならそれを使う
+            return $state->built ?? $this->loadKeyedRecords();
+        }
+    }
+
+    /**
+     * 全行をユニークキーの連結をキーにして読む
+     *
+     * @return array<int|string, T>
+     */
+    private function loadKeyedRecords(): array
+    {
+        // ユニークキーの連結をキーにする。
+        // 'id' 決め打ちにすると、複合主キーで id 列を持たない
+        // マスター（mst_vip_level_reward など）が
+        // 全行同じキーに潰れて1件しか読めなくなる
+        $uniqueKeys = $this->getUniqueKeys();
+        $keyed = [];
+
+        foreach ($this->modelClass::all() as $record) {
+            $key = [];
+
+            foreach ($uniqueKeys as $uniqueKey) {
+                $key[] = $record->{$uniqueKey};
+            }
+
+            $keyed[implode(':', $key)] = $record;
+        }
+
+        return $keyed;
     }
 
     /**
