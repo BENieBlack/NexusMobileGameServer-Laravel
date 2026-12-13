@@ -31,7 +31,7 @@ DB名は `nexus-{APP_ENV}-{接尾辞}`（ローカルは sys が `nexus-local-sy
 **必ず確認する点**
 
 1. **日跨ぎ判定** — カレンダー日ではなく `DAY_START_TIME`（`.env` 未設定時 `00:00:00`）基準。`ClockUtility::calcGameDayStart()` / `isSameGameDay()` を通した値で判断する。ユーザーの申告時刻をそのまま日付比較すると誤判定する
-2. **戦略の優先度** — `api/app/Providers/AppServiceProvider.php` の `boot()` で `LoginBonusOrchestrator` に登録。カムバック(200) > VIP(150) > 通常(100)。優先度が高い戦略が成立すると下位の挙動が変わるので、「通常のが来ない」はカムバック/VIPが先に成立していないか見る
+2. **戦略の優先度** — `api/app/Providers/DomainServiceProvider.php` の `boot()` で `LoginBonusOrchestrator` に登録。カムバック(200) > VIP(150) > 通常(100)。優先度が高い戦略が成立すると下位の挙動が変わるので、「通常のが来ない」はカムバック/VIPが先に成立していないか見る
 3. **戦略ごとの挙動差** — 通常とVIPはループ有・スキップなし、カムバックはループなし・スキップあり
 4. **VIPレベル** — `sys_player.vip_level` は `vip_point` から動的計算。問い合わせ時点とボーナス受取時点でレベルが違う可能性がある（`trx<N>.log_action_vip_point_change` で変動を追う）
 

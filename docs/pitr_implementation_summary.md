@@ -123,6 +123,8 @@ PITR_ENABLE_COMPRESSION=false
 ```
 
 ### After（PITR実装後）
+
+> 以下の `DB::connection('log')` は廃止された旧設計。現在は `log_*` も `shardN` の同じトランザクションに入る（[write-transaction-shard-narrowing.md](design/write-transaction-shard-narrowing.md)）。
 ```
 1. DB::connection('system')->beginTransaction()
 2. DB::connection('shard1')->beginTransaction()

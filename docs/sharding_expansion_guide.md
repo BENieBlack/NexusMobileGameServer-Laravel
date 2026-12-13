@@ -1,7 +1,7 @@
 # シャード増設手順ガイド
 
 > **⚠️ 過去の設計資料です（2026-11-03 注記）**
-> 現在のコードと食い違う箇所があります: ログ専用DB（`log1`〜）は廃止され、`log_*` は `trxN` に同居する。増設手順のうちログDBに関する部分は当てはまらない。
+> 現在のコードと食い違う箇所があります: ログ専用DB（`log1`〜）は廃止され、`log_*` は `shardN` に同居する（接続名は `trxN` ではなく `shardN`）。増設手順のうちログDBに関する部分は当てはまらない。
 > 現行の仕組みは [CLAUDE.md](../CLAUDE.md) と `.claude/`（[database.md](../.claude/database.md)・[architecture.md](../.claude/architecture.md)）を参照してください。
 
 
