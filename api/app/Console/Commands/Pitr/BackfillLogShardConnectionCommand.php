@@ -129,7 +129,7 @@ class BackfillLogShardConnectionCommand extends Command
         }
 
         if ($unknownTotal > 0) {
-            $this->warn("sys_player_id が無い・割り当てが見つからないためスキップ: {$unknownTotal} 件");
+            $this->info("sys_player_id が無い・割り当てが見つからないためスキップ: {$unknownTotal} 件");
         }
 
         $this->info("既に正しい: {$unchangedTotal} 件");
