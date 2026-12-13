@@ -79,7 +79,7 @@ WHERE p.sys_player_id = <プレイヤーID>;
 `node_no` が接続名 `trx<N>`（コンテナ `db-shard<N>`）に対応します。`log_*` も同じシャードのDBに入っています。以降のクエリは必ずそのシャードに対して投げること。
 
 ```bash
-docker exec db-shard<N> mysql -uroot -proot nexus-local-shard -e "SELECT ... FROM trx_item WHERE ..."
+docker compose exec db-shard<N> mysql -uroot -proot nexus-local-shard -e "SELECT ... FROM trx_item WHERE ..."
 ```
 
 ### 4. 症状から調査先を決める
