@@ -77,7 +77,9 @@ Http/
   Requests/{Context}/     _BaseRequest を継承
 Models/{Master,System,Shard}/ Eloquent モデル（基底は nexus-core の _BaseMst 等）
 Persistence/ApiSession.php
-Providers/AppServiceProvider.php   パッケージ契約・公開APIのバインド、イベント登録
+Providers/AppServiceProvider.php        基盤（認証・版・セッション・共通設定）
+Providers/RepositoryServiceProvider.php  Repository の bind
+Providers/DomainServiceProvider.php      パッケージ契約・公開APIのバインド、イベント登録
 Repositories/{Master,System,Shard}/    *Repository と、パッケージ契約を実装する *RepositoryAdapter
 Traits/                   UseCaseTrait, CompositePrimaryKeyTrait, RequiresAuthenticationTrait
 ```
@@ -120,7 +122,7 @@ Traits/                   UseCaseTrait, CompositePrimaryKeyTrait, RequiresAuthen
 | `Unit\Contracts\UnitExperienceInterface` | `UnitLevelService` | 経験値の配布 |
 
 - 公開APIには、他のモジュールが実際に使うメソッドだけを載せる
-- 実装との対応は `AppServiceProvider::register()` で `bind` する
+- 実装との対応は `DomainServiceProvider::register()`（Repository は `RepositoryServiceProvider`） で `bind` する
 - 結果を待たずに「起きたこと」を伝えるだけなら、次のドメインイベントを使う
 
 ## 5. ドメインイベント
@@ -129,7 +131,7 @@ Traits/                   UseCaseTrait, CompositePrimaryKeyTrait, RequiresAuthen
 
 - イベントクラスは発行側のパッケージの `Events/` に置き、`public readonly` の値だけを持つ（例: `NexusLevel\Events\PlayerLeveledUp`）
 - 発行側は `Illuminate\Contracts\Events\Dispatcher` をコンストラクタで受け取り `dispatch()` する。`event()` ヘルパーやFacadeは使わない（パッケージのテストで差し替えられなくなる）
-- 受け手は受け手側コンテキストの `app/Domain/{Context}/Listeners/` に置き、`AppServiceProvider::boot()` で `Event::listen()` する
+- 受け手は受け手側コンテキストの `app/Domain/{Context}/Listeners/` に置き、`DomainServiceProvider::boot()` で `Event::listen()` する
 - 受け手は同期で処理する（`ShouldQueue` にしない）。発行元と同じUnitOfWorkに書き込み、同じトランザクションで確定させるため
 - 例外は**ログイン中プレイヤー以外の行を書く**受け手（通知の受け手など）。相手のシャードは発行元のトランザクションに含まれないため、受け手は同期で受けて、書き込みは `afterCommit()` を付けたキューのジョブへ渡す（`app/Domain/Notification/Listeners/` → `app/Domain/Notification/Jobs/`）。ロールバックされた操作の通知は送られない。相手のシャードは `ApiSession::resolveConnectionNameForPlayer()` で引く
 
@@ -151,7 +153,7 @@ packages から `App\` を参照しない（`PackageIndependenceTest`）。永�
 packages/nexus-guild/src/Repositories/GuildRepositoryInterface      ← 契約（パッケージ）
 api/app/Repositories/System/GuildRepositoryAdapter                      ← 実装（System/Master/Shard の該当ディレクトリ）
 api/app/Adapters/Guild/GuildAdapter::toDto()                         ← Model → パッケージDTO の変換
-api/app/Providers/AppServiceProvider                                 ← bind(契約, 実装)
+api/app/Providers/{Repository,Domain}ServiceProvider                               ← bind(契約, 実装)
 ```
 
 - 契約の置き場所はパッケージにより `Repositories/*RepositoryInterface` か `Contracts/*Interface`
