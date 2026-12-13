@@ -6,6 +6,7 @@ use App\Models\Master\MstPlayerLevel;
 use App\Models\System\SysPlayer;
 use App\Persistence\ApiSession;
 use App\Repositories\Master\_BaseMstRepository;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -67,7 +68,48 @@ abstract class TestCase extends BaseTestCase
 
         // 接続を閉じる前に消す（トランザクションで包むテストでは巻き戻しと同じ結果になる）
         $this->beforeApplicationDestroyed(fn () => $this->deleteSignedUpPlayers());
+        $this->beforeApplicationDestroyed(fn () => $this->deleteCommittedPitrLogs());
         $this->beforeApplicationDestroyed(fn () => $this->releaseDatabaseConnections());
+    }
+
+    /**
+     * トランザクションで包まないテストがコミットした PITR ログ（log_change_trx）を消す
+     *
+     * 実際にコミットする経路（UseCase・QueryManager::execAllQuery など）は、業務データと一緒に
+     * shard の log_change_trx へ行を書く。トランザクションで包むテストは巻き戻されるが、包まないテストは
+     * 各自の tearDown が trx 表だけ消して log_change_trx を忘れがちで、テスト用 DB に残り続ける。
+     * 残ると sys_player_id=1 などの決め打ち・採番の値と衝突して、実行順で他のテストが落ちる。
+     * テスト用 DB を空に戻すだけなので、トランザクションを持たない shard の接続だけを対象にする。
+     */
+    private function deleteCommittedPitrLogs(): void
+    {
+        $database = $this->app['db'];
+
+        if ($database instanceof MockInterface) {
+            return;
+        }
+
+        foreach ($database->getConnections() as $name => $connection) {
+            if (preg_match('/^shard\d+$/', (string) $name) !== 1 || ! $connection->getRawPdo() instanceof \PDO) {
+                continue;
+            }
+
+            // 包むテストは、先に登録された巻き戻しと切断が済んでいて、上の判定で除外される。
+            // ここに残るのは、トランザクションを開いたまま残した接続だけなので触らない
+            if ($connection->transactionLevel() > 0) {
+                continue;
+            }
+
+            try {
+                $connection->table('log_change_trx')->delete();
+            } catch (QueryException $e) {
+                // マイグレーション前などでテーブルが無いとき（SQLSTATE 42S02）だけ無視する。
+                // ロック待ちなど他の失敗を握ると、残骸が残って原因が見えなくなる
+                if (($e->errorInfo[0] ?? null) !== '42S02') {
+                    throw $e;
+                }
+            }
+        }
     }
 
     /**
@@ -380,6 +422,7 @@ abstract class TestCase extends BaseTestCase
      * 前提が崩れる。テストDBのAUTO_INCREMENTは行を消しても戻らないため、
      * 実行を重ねるほど決め打ちの値へ近づく（実際 sys_player は1200番台まで進んでいた）。
      * 現在の最大値の次であれば、その時点で必ず存在しない。
+     * 見るのは指定した表だけで、shard のログ表（log_change_trx など）は見ない。
      */
     protected function nonExistentId(string $table, string $connection = 'system', string $column = 'id'): int
     {
