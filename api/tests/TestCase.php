@@ -130,6 +130,11 @@ abstract class TestCase extends BaseTestCase
         foreach (['trx_diamond', 'trx_wallet', 'trx_wallet_balance', 'trx_item', 'trx_stamina'] as $table) {
             DB::connection($connection)->table($table)->where('sys_player_id', $sysPlayerId)->delete();
         }
+
+        // PITR ログも消しておく。残すと、消した sys_player_id が後続テストの
+        // nonExistentSysPlayerId()（max(id)+1）で再利用されたときに、孤立した
+        // log_change_trx の行と衝突する（SA13 で見つかった）
+        DB::connection($connection)->table('log_change_trx')->where('sys_player_id', $sysPlayerId)->delete();
     }
 
     /**
