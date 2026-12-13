@@ -154,10 +154,10 @@ READY_TIMEOUT=180
 for target in "${DB_TARGETS[@]}"; do
   container="${target%%:*}"
   waited=0
-  until docker exec "$container" mysqladmin ping -uroot -p"${MYSQL_ROOT_PASSWORD}" --silent > /dev/null 2>&1; do
+  until "${COMPOSE[@]}" exec -T "$container" mysqladmin ping -uroot -p"${MYSQL_ROOT_PASSWORD}" --silent > /dev/null 2>&1; do
     if [ "$waited" -ge "$READY_TIMEOUT" ]; then
       error_message "${container} が ${READY_TIMEOUT} 秒以内に起動しませんでした。"
-      error_message "docker logs ${container} で原因を確認してください。"
+      error_message "${COMPOSE[*]} logs ${container} で原因を確認してください。"
       exit 1
     fi
     sleep 2
@@ -176,7 +176,7 @@ success_message "All MySQL containers are ready."
 function assert_database_exists() {
   local container=$1
   local database=$2
-  if ! docker exec "$container" mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" \
+  if ! "${COMPOSE[@]}" exec -T "$container" mysql -uroot -p"${MYSQL_ROOT_PASSWORD}" \
     -e "USE \`${database}\`;" > /dev/null 2>&1; then
     error_message "データベース ${database} が ${container} に存在しません。"
     error_message "ボリュームが古い可能性があります。次を実行してから再試行してください:"

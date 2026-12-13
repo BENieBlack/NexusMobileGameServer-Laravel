@@ -200,13 +200,13 @@ make seed
 
 ```bash
 # APIプロジェクト - シャードDB（すべてのシャード: shard1, shard2, ...。trx と log のテーブルを両方作る）
-docker exec api-php php artisan shard:migrate
+docker compose exec -T api-php php artisan shard:migrate
 
 # Toolプロジェクト - 管理者DB（接続名は admin、マイグレーションのパスは admin）
-docker exec tool-php php artisan migrate --database=admin --path=database/migrations/admin
+docker compose exec -T tool-php php artisan migrate --database=admin --path=database/migrations/admin
 
 # Toolプロジェクト - 運営ツールDB（接続名は tool、マイグレーションのパスは tool）
-docker exec tool-php php artisan migrate --database=tool --path=database/migrations/tool
+docker compose exec -T tool-php php artisan migrate --database=tool --path=database/migrations/tool
 ```
 
 **シャーディング対応マイグレーション:**
@@ -221,8 +221,8 @@ docker exec tool-php php artisan migrate --database=tool --path=database/migrati
 
 ```bash
 # 割り当ての無いプレイヤーへ割り当てを作る（まずは --dry-run で確認）
-docker exec api-php php artisan sharding:assign-players --dry-run
-docker exec api-php php artisan sharding:assign-players
+docker compose exec -T api-php php artisan sharding:assign-players --dry-run
+docker compose exec -T api-php php artisan sharding:assign-players
 ```
 
 既にデータがあるプレイヤーは、そのデータが入っているシャードへ寄せます
@@ -338,8 +338,8 @@ docker compose down --volumes --remove-orphans
 docker ps | grep db-
 
 # ログ確認
-docker logs db-system
-docker logs db-master
+docker compose logs db-system
+docker compose logs db-master
 ```
 
 ### マイグレーションエラー
