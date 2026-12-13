@@ -10,17 +10,17 @@ DB 接続・マイグレーションの置き場所は [database.md](./database.
 | コンテナ | ホスト側ポート | 役割 |
 |---|---|---|
 | api-php | - | API（PHP 8.5）。`./api` を `/var/www/html`、`./packages` を `/var/www/packages` にマウント |
-| api-web | 8090 | API の nginx |
-| api-reverb | 8080 | WebSocket（Laravel Reverb）。通知をクライアントへ流す |
+| api-web | `${PORT_PREFIX}8090` | API の nginx |
+| api-reverb | `${PORT_PREFIX}8080` | WebSocket（Laravel Reverb）。通知をクライアントへ流す |
 | api-queue | - | キューのワーカー（`queue:work`、Redis）。通知の保存と Reverb へのブロードキャストを処理する。止まっていると通知が届かない |
 | tool-php | - | 運営ツール（PHP） |
-| tool-web | 8091 | 運営ツールの nginx |
-| db-admin | 63060 | `{APP_NAME}-{APP_ENV}-admin` と `nexus-testing-admin`（tool のテスト用） |
-| db-tool | 63061 | `{APP_NAME}-{APP_ENV}-tool` |
-| db-system | 63062 | `-system` と `nexus-testing-system`、`nexus-testing-tool-system`（tool のテスト用） |
-| db-master | 63063 | `-master` と `nexus-testing-master`、`nexus-testing-tool-master`（tool のテスト用）、`nexus-testing-master-2026010101-0000000000000000`（版の切り替えのテスト用の 2 つ目の master DB） |
-| db-shard1〜3 | 63161〜63163 | `-shard` と `nexus-testing-shard`（DB名は全シャード共通）。shard1・2 には `nexus-testing-tool-shard`（tool のテスト用）も |
-| redis | 63790 | キャッシュ（`CACHE_STORE=redis`）。冪等キーやシャード割当のキャッシュもここに入る |
+| tool-web | `${PORT_PREFIX}8091` | 運営ツールの nginx |
+| db-admin | `${PORT_PREFIX:-6}3060` | `{APP_NAME}-{APP_ENV}-admin` と `nexus-testing-admin`（tool のテスト用） |
+| db-tool | `${PORT_PREFIX:-6}3061` | `{APP_NAME}-{APP_ENV}-tool` |
+| db-system | `${PORT_PREFIX:-6}3062` | `-system` と `nexus-testing-system`、`nexus-testing-tool-system`（tool のテスト用） |
+| db-master | `${PORT_PREFIX:-6}3063` | `-master` と `nexus-testing-master`、`nexus-testing-tool-master`（tool のテスト用）、`nexus-testing-master-2026010101-0000000000000000`（版の切り替えのテスト用の 2 つ目の master DB） |
+| db-shard1〜3 | `${PORT_PREFIX:-6}3161`〜`${PORT_PREFIX:-6}3163` | `-shard` と `nexus-testing-shard`（DB名は全シャード共通）。shard1・2 には `nexus-testing-tool-shard`（tool のテスト用）も |
+| redis | `${PORT_PREFIX:-6}3790` | キャッシュ（`CACHE_STORE=redis`）。冪等キーやシャード割当のキャッシュもここに入る |
 
 - MySQL の root パスワードは `MYSQL_ROOT_PASSWORD`（既定 `root`）。DB はコンテナ初回起動時に `docker/mysql/init/` のスクリプトが `DB_NAMES` から作る
 - 環境変数はリポジトリ直下の `.env` 1つを api と tool が共有する（`.env.example` から作る）。コンテナには読み取り専用でマウントされる
@@ -33,23 +33,15 @@ DB 接続・マイグレーションの置き場所は [database.md](./database.
 （例: `~/Github/Nexus/NexusMobileGameServer-Laravel/` と `~/Github/Nexus-Claude/NexusMobileGameServer-Laravel/`）。
 
 - コンテナ名・ネットワーク名・ボリューム名は、Docker Compose のプロジェクト名（既定は `docker-compose.yml` があるディレクトリの名前）を前置して自動生成される。**チェックアウト先の末尾ディレクトリ名が同じ**（上の例のように親ディレクトリだけが違う）と、既定のプロジェクト名も同じになり衝突する。`COMPOSE_PROJECT_NAME` を `.env` でチェックアウトごとに別の値に設定し、衝突を避ける
-- **ホスト側のポートも明示的にずらす必要がある**。上の「Docker のプロジェクト名・ホスト側ポート」の環境変数（`API_WEB_PORT` など）を、チェックアウトごとに別の `.env` で異なる値に設定する
+- **ホスト側のポートも明示的にずらす必要がある**。`PORT_PREFIX`（1つの環境変数）を、チェックアウトごとに別の `.env` で異なる値に設定する
 
 ```bash
-# 2つ目のチェックアウト側の .env に追記する例（1つ目は既定値のまま使う。ポート番号は0〜65535に収める必要がある）
+# 2つ目のチェックアウト側の .env に追記する例（1つ目は既定値のまま使う）
 COMPOSE_PROJECT_NAME=nexus-server-2
-API_WEB_PORT=18090
-TOOL_WEB_PORT=18091
-REVERB_PORT=18080
-DB_ADMIN_PORT=33060
-DB_TOOL_PORT=33061
-DB_SYSTEM_PORT=33062
-DB_MASTER_PORT=33063
-DB_SHARD1_PORT=33161
-DB_SHARD2_PORT=33162
-DB_SHARD3_PORT=33163
-REDIS_PORT=33790
+PORT_PREFIX=1
 ```
+
+`PORT_PREFIX` の有効範囲は 1〜5。api-web・tool-web・api-reverb は `8090` 等が元の値なので、6 にすると `68090` のようにポート番号の上限 65535 を超えて `docker compose config` が失敗する（db系・redis は `63060` 等が元の値で 7 以上が同じ理由で無効）。3つ以上を並行実行するなら、2つ目以降をそれぞれ異なる数字にする（例: 2つ目は `PORT_PREFIX=1`、3つ目は `PORT_PREFIX=2`）。
 
 設定後は `make down && make up`（`.env` を変えたら再起動が要る）。どのチェックアウトがどのポートで動いているか忘れないよう、`.env` に書いた値をメモしておく。
 一方だけポートをずらさず両方とも既定値のままにすると、ホスト側ポートの奪い合いで後から起動した方が失敗する（コンテナ自体は別名で2つとも起動してしまうため、`docker compose ps` で意図した方に繋がっているか必ず確認する）。
