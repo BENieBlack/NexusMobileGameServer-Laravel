@@ -114,7 +114,7 @@ class SysPlayerRepository extends _BaseSysRepository
      */
     public function updateLastLoginAt(SysPlayer $sysPlayer, CarbonImmutable $loginAt): void
     {
-        $sysPlayer->setLastLoginAt($loginAt);
+        $sysPlayer->setLastLoginAt($loginAt->format('Y-m-d H:i:s'));
         $this->setModel($sysPlayer);
     }
 
