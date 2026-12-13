@@ -108,11 +108,13 @@ audit: up ## 依存パッケージの脆弱性を検査（CIと同じ）
 	$(DOCKER_COMPOSE) exec -T tool-php composer audit --no-interaction
 
 # tool は api とは別のLaravelアプリで、composerの依存も分かれている。
-# api-php コンテナからは見えないため、tool-php で回す
+# api-php コンテナからは見えないため、tool-php で回す。
+# tool-php の CLI は memory_limit が既定の 128M で、MasterImportRunnerTest（成果物の検証）が足りずに途中で落ちる。
+# api-php のように Dockerfile の ini を直す案もあるが、イメージの再ビルドが要り、他の環境との差も出るので、phpunit は実行時に上げる（phpstan の --memory-limit と同じ扱い）
 tool-check: up tool-test-db ## toolの検査（フォーマット・静的解析・テスト）
 	$(DOCKER_COMPOSE) exec -T tool-php ./vendor/bin/pint --test
 	$(DOCKER_COMPOSE) exec -T tool-php ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress
-	$(DOCKER_COMPOSE) exec -T tool-php ./vendor/bin/phpunit
+	$(DOCKER_COMPOSE) exec -T tool-php php -d memory_limit=512M ./vendor/bin/phpunit
 
 # tool のテスト用データベースを作る（tool/phpunit.xml が参照する）。
 # docker-compose.yml の DB_NAMES はボリュームの初回作成時しか効かないため、既存の環境ではここで作る
