@@ -175,7 +175,7 @@ abstract class _BaseLogRepository extends _BaseRepository implements _BaseLogRep
      * ログは常にINSERTのみ（配列に追加、上書きしない）
      *
      * @param  T  $model
-     * @param  bool|null  $isPurchase  課金関連のログかどうか（nullの場合はプロパティの値を使用）
+     * @param  bool|null  $isPurchase  課金関連のログかどうか（現状未使用。詳細は $isPurchaseLog を参照）
      *
      * @throws BindingResolutionException
      */
