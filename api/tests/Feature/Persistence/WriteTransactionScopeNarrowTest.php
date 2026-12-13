@@ -18,14 +18,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use LogicException;
-use Nexus\Core\UnitOfWork\Contracts\QueryManagerInterface;
-use PHPUnit\Framework\Attributes\DataProvider;
+use NexusTidb\Support\TidbMode;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\RefreshMultipleDatabases;
 use Tests\TestCase;
 
 /**
- * 書き込みトランザクションの絞り込みの `narrow`（設計 7.1 の PR 3）
+ * 書き込みトランザクションの絞り込み（設計 7.1 の PR 3〜4。2026-12-13 改定で `narrow` の挙動に固定）
+ *
+ * 絞り込み（system ＋ 自分の shard ＋ 宣言した接続だけ BEGIN する）が、フラグなしの既定（唯一の）挙動になった。
+ * 宣言外の接続への書き込みは、本番・非本番の区別なく常に LogicException にし、BEGIN 済みの全接続を ROLLBACK する
+ * （2026-12-13 改定。9 節 4）。
  *
  * 観測の方法: テストは外側の DatabaseTransactions が全接続をラップしているので、`transactionLevel()` の絶対値や
  * 「START TRANSACTION が出たか」は見えない（BEGIN は SAVEPOINT になり、DB::listen にも出ない）。
@@ -70,9 +73,11 @@ class WriteTransactionScopeNarrowTest extends TestCase
         });
     }
 
-    private function setScope(string $scope): void
+    protected function tearDown(): void
     {
-        config(['database.pitr.transaction_scope' => $scope]);
+        TidbMode::resetForTest();
+
+        parent::tearDown();
     }
 
     private function playerOnShard(int $nodeNo): int
@@ -148,7 +153,6 @@ class WriteTransactionScopeNarrowTest extends TestCase
     #[Test]
     public function test_narrow_begins_only_system_and_own_shard_and_commits_in_the_same_order(): void
     {
-        $this->setScope('narrow');
         $sysPlayerId = $this->playerOnShard(2);
 
         $this->assertSame('done', $this->writeTrx($this->makeUseCase(), $sysPlayerId));
@@ -163,7 +167,6 @@ class WriteTransactionScopeNarrowTest extends TestCase
     #[Test]
     public function test_narrow_uses_shard1_for_a_shard1_player(): void
     {
-        $this->setScope('narrow');
         $sysPlayerId = $this->playerOnShard(1);
 
         $this->writeTrx($this->makeUseCase(), $sysPlayerId);
@@ -173,10 +176,10 @@ class WriteTransactionScopeNarrowTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('unnarrowedScopes')]
-    public function test_all_and_detect_still_begin_every_shard(string $scope): void
+    public function test_tidb_stays_out_of_narrowing_and_begins_every_shard(): void
     {
-        $this->setScope($scope);
+        // TiDB は絞り込みの対象外のまま（決定。設計 9 節 9。2026-12-13 改定でも変更なし）
+        TidbMode::fakeForTest(true);
         $sysPlayerId = $this->playerOnShard(2);
 
         $this->writeTrx($this->makeUseCase(), $sysPlayerId);
@@ -186,18 +189,9 @@ class WriteTransactionScopeNarrowTest extends TestCase
         $this->assertSame(['system', 'shard1', 'shard1', 'shard2', 'shard2'], $this->connectionsOf('commit'));
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function unnarrowedScopes(): array
-    {
-        return ['all' => ['all'], 'detect' => ['detect']];
-    }
-
     #[Test]
     public function test_narrow_adds_declared_connections_after_own_shard_without_duplicates(): void
     {
-        $this->setScope('narrow');
         $sysPlayerId = $this->playerOnShard(2);
 
         // 宣言した shard1 は 4.5 規則 (1) の位置（自分の shard の後）。宣言した接続への書き込みは例外にならない
@@ -211,7 +205,6 @@ class WriteTransactionScopeNarrowTest extends TestCase
     #[Test]
     public function test_narrow_without_player_begins_system_only(): void
     {
-        $this->setScope('narrow');
         ApiSession::clearForTest();
 
         $this->assertSame('x', $this->makeUseCase()->executeWithTransaction(fn () => 'x'));
@@ -224,7 +217,6 @@ class WriteTransactionScopeNarrowTest extends TestCase
     #[Test]
     public function test_narrow_rolls_back_exactly_the_begun_connections(): void
     {
-        $this->setScope('narrow');
         $sysPlayerId = $this->playerOnShard(2);
 
         try {
@@ -243,7 +235,6 @@ class WriteTransactionScopeNarrowTest extends TestCase
     #[Test]
     public function test_outside_write_throws_logic_exception_in_non_production_before_any_dml_and_rolls_back_all(): void
     {
-        $this->setScope('narrow');
         $sysPlayerId = $this->playerOnShard(2);
 
         $inserts = [];
@@ -272,62 +263,42 @@ class WriteTransactionScopeNarrowTest extends TestCase
     #[Test]
     public function test_outside_write_does_not_throw_for_declared_connection(): void
     {
-        $this->setScope('narrow');
         $sysPlayerId = $this->playerOnShard(2);
 
         $this->assertSame('done', $this->writeTrx($this->makeDeclaringUseCase(), $sysPlayerId, 'shard1'));
     }
 
     #[Test]
-    public function test_outside_write_in_production_logs_error_begins_the_connection_and_continues(): void
+    public function test_outside_write_throws_logic_exception_in_production_too_before_any_dml_and_rolls_back_all(): void
     {
-        $this->setScope('narrow');
+        // 2026-12-13 改定: 本番未リリースのため、本番向けの安全側継続（Log::error ＋ 後追い BEGIN）は廃止し、
+        // 本番・非本番の区別なく常に例外にする（9 節 4）
         $this->app->detectEnvironment(fn () => 'production');
         $sysPlayerId = $this->playerOnShard(2);
         $this->captureErrors();
 
-        $this->assertSame('done', $this->writeTrx($this->makeUseCase(), $sysPlayerId, 'shard1'));
+        $inserts = [];
+        DB::listen(function ($query) use (&$inserts): void {
+            if (stripos($query->sql, 'insert') === 0) {
+                $inserts[] = $query->connectionName.': '.$query->sql;
+            }
+        });
 
-        // 書き込みは成功する。後追いの shard1 は ROLLBACK・COMMIT の対象にも入る（COMMIT は system → shard の順のまま）
-        $this->assertSame(1, $this->countTrx('shard1', $sysPlayerId));
-        $this->assertSame(['system', 'shard2', 'shard1'], $this->connectionsOf('begin'));
-        $this->assertSame(['system', 'shard2', 'shard1'], $this->connectionsOf('commit'));
-
-        // Log::error は shard1 の初回の書き込みで 1 回だけ（後追い BEGIN 済みなので、PITR ログでは再び出ない）
-        $this->assertCount(1, $this->errors);
-        $this->assertSame(['shard1' => ['insert:trx_item']], $this->errors[0]['outside_writes']);
-        $this->assertSame(['system', 'shard2'], $this->errors[0]['begun_connections']);
-    }
-
-    #[Test]
-    public function test_outside_write_in_production_rolls_back_the_added_connection_too(): void
-    {
-        $this->setScope('narrow');
-        $this->app->detectEnvironment(fn () => 'production');
-        $sysPlayerId = $this->playerOnShard(2);
-
-        // 後追い BEGIN（宣言外の shard1）のあとで失敗させ、増えた集合まで ROLLBACK されることを見る。
-        // callback の中で flush() して shard1 の BEGIN を足し、そのあと例外を投げる
-        $repository = app(TrxItemRepository::class);
         try {
-            $this->makeUseCase()->executeWithTransaction(function () use ($repository, $sysPlayerId): void {
-                $item = new TrxItem(['sys_player_id' => $sysPlayerId, 'mst_item_id' => 'narrow_test_item', 'free_amount' => 1, 'paid_amount' => 0]);
-                $item->exists = false;
-                $repository->setConnection('shard1');
-                $repository->setModel($item);
-                // 即時 flush（DML の前に shard1 が BEGIN される）してから失敗する
-                $this->app->make(QueryManagerInterface::class)->flush();
-                throw new \RuntimeException('after flush');
-            });
-            $this->fail('例外が伝わるはず');
-        } catch (\RuntimeException $e) {
-            $this->assertSame('after flush', $e->getMessage());
+            $this->writeTrx($this->makeUseCase(), $sysPlayerId, 'shard1');
+            $this->fail('LogicException になるはず');
+        } catch (LogicException $e) {
+            $this->assertStringContainsString('shard1', $e->getMessage());
         }
 
-        $this->assertSame(['system', 'shard2', 'shard1'], $this->connectionsOf('begin'));
-        $this->assertSame(['system', 'shard2', 'shard1'], $this->connectionsOf('rollback'));
-        $this->assertSame([], $this->connectionsOf('commit'));
+        // DML は 1 本も出ておらず、行は残らない。BEGIN の集合は増えず、ROLLBACK は BEGIN した全接続（COMMIT は無い）
+        $this->assertSame([], $inserts);
         $this->assertSame(0, $this->countTrx('shard1', $sysPlayerId));
+        $this->assertSame(['system', 'shard2'], $this->connectionsOf('begin'));
+        $this->assertSame(['system', 'shard2'], $this->connectionsOf('rollback'));
+        $this->assertSame([], $this->connectionsOf('commit'));
+        // 本番でも Log::error による継続はしない（例外になるだけ）
+        $this->assertSame([], $this->errors);
     }
 
     // ---- sign_up ----
@@ -352,7 +323,6 @@ class WriteTransactionScopeNarrowTest extends TestCase
     #[Test]
     public function test_sign_up_in_narrow_begins_the_assigned_shard_after_assignment_without_warnings(): void
     {
-        $this->setScope('narrow');
         $this->captureErrors();
         $this->captureAllWarnings();
 
@@ -369,21 +339,8 @@ class WriteTransactionScopeNarrowTest extends TestCase
     }
 
     #[Test]
-    public function test_sign_up_in_detect_still_warns_as_known(): void
-    {
-        $this->setScope('detect');
-        $this->captureAllWarnings();
-
-        $this->signUpAndFind();
-
-        // detect は BEGIN が全 shard のまま。sign_up の警告は既知（narrow の beginPlayerShard() が解消する）
-        $this->assertNotSame([], $this->warnings);
-    }
-
-    #[Test]
     public function test_sign_up_failure_in_narrow_rolls_back_every_begun_connection(): void
     {
-        $this->setScope('narrow');
         // 割り当ての後（後追い BEGIN の後）に初期付与が失敗する
         $this->app->bind(InitialGrantInterface::class, fn () => new class implements InitialGrantInterface
         {
@@ -413,7 +370,6 @@ class WriteTransactionScopeNarrowTest extends TestCase
     #[Test]
     public function test_begin_player_shard_before_assignment_throws(): void
     {
-        $this->setScope('narrow');
         ApiSession::clearForTest();
 
         $useCase = new #[DoesNotReturnUpdatedResources('テスト')] class
@@ -432,39 +388,14 @@ class WriteTransactionScopeNarrowTest extends TestCase
         $useCase->run();
     }
 
-    // ---- 後追い BEGIN と afterCommit（設計 4.5 の仮置き (3a) の回帰。保証ではなく、いまの挙動の固定） ----
-
-    #[Test]
-    public function test_job_dispatched_before_a_late_begin_fires_at_the_last_begun_connection_commit(): void
-    {
-        $this->setScope('narrow');
-        $this->app->detectEnvironment(fn () => 'production');
-        $sysPlayerId = $this->playerOnShard(2);
-        $this->captureErrors();
-
-        $this->recordJobFiringAmongCommits();
-
-        $this->makeUseCase()->executeWithTransaction(function () use ($sysPlayerId): void {
-            // 後追い BEGIN（宣言外の shard1）より前に dispatch する
-            ScopeNarrowRecordingJob::dispatch();
-
-            $item = new TrxItem(['sys_player_id' => $sysPlayerId, 'mst_item_id' => 'narrow_test_item', 'free_amount' => 1, 'paid_amount' => 0]);
-            $item->exists = false;
-            app(TrxItemRepository::class)->setConnection('shard1');
-            app(TrxItemRepository::class)->setModel($item);
-        });
-
-        // 固定する挙動（Laravel の DatabaseTransactionsManager::addCallback は dispatch 時点で最後に BEGIN した接続
-        // = shard2 の記録に付く）: ジョブは shard2 の commit の中で発火する（コールバックの後に committed イベントが出るので、
-        // 時系列では 'commit:shard2' の手前）。後追いの shard1 の commit より前になる。
-        // 4.5 の (3a)。ロールバックされた操作の通知が出る窓が小さく残る（通知なしの UseCase には影響しない）
-        $this->assertSame(['commit:system', 'job', 'commit:shard2', 'commit:shard1'], $this->firingTimeline);
-    }
+    // ---- 後追い BEGIN と afterCommit ----
+    // 2026-12-13 改定: 宣言外の接続を後追い BEGIN する安全側（設計 4.5 の旧 (3a)）は廃止された。
+    // 残るのは sign_up の意図した後追い BEGIN（beginPlayerShard()。通知を発行しないので影響なし）と、
+    // 宣言した接続（callback より前に BEGIN 済み）だけ（設計 4.5 の (ii)）。
 
     #[Test]
     public function test_job_dispatched_in_declared_scope_fires_within_the_last_commit(): void
     {
-        $this->setScope('narrow');
         $sysPlayerId = $this->playerOnShard(2);
 
         $this->recordJobFiringAmongCommits();

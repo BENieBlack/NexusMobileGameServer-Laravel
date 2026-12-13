@@ -63,18 +63,17 @@ interface QueryManagerInterface
     public function clear(): void;
 
     /**
-     * 書き込み先の接続の監査（書き込みトランザクションの絞り込み設計の `detect`）を設定する
+     * 書き込み先の接続の監査（書き込みトランザクションの絞り込み設計）を設定する
      *
      * 設定すると、flush() / execAllLogs() が DML を出す前に、書き込み先の接続を $allowedConnections と突き合わせ、
-     * 含まれない接続への書き込みを Log::warning で記録する（記録するだけで、書き込みも例外も変えない）。
+     * 含まれない接続があれば DML の前に `$onOutside(array<string, array<int, string>> $writes)`
+     * （接続名 → 「種類:テーブル」の一覧）を呼ぶ。例外を投げれば書き込みは止まる。戻れば、その接続を対象に加えて続行する。
+     * 突き合わせ・`$onOutside` の失敗は握らず伝える（握ると対象外への書き込みが自動コミットで確定してしまう）。
      * null を渡すと監査をやめる（既定。何もしない）。
      *
      * @param  array<int, string>|null  $allowedConnections  「絞った場合の BEGIN の対象」の接続名
-     * @param  string  $useCase  警告に載せる UseCase のクラス名
-     * @param  \Closure|null  $onOutside  narrow 用。null でなければ、警告の代わりに DML の前に
-     *                                    `$onOutside(array<string, array<int, string>> $writes)`（接続名 → 「種類:テーブル」の一覧）を呼ぶ。
-     *                                    例外を投げれば書き込みは止まる。戻れば、その接続を対象に加えて続行する。
-     *                                    この場合、突き合わせの失敗も握らず伝える
+     * @param  string  $useCase  例外・ログに載せる UseCase のクラス名
+     * @param  \Closure|null  $onOutside  $allowedConnections が非 null のときに呼ばれる処理
      * @return array{allowed: array<int, string>|null, use_case: string, on_outside: \Closure|null} 設定する前の状態（入れ子・再入のとき、終わりに戻すため）
      */
     public function setWriteScopeAudit(?array $allowedConnections, string $useCase = '', ?\Closure $onOutside = null): array;

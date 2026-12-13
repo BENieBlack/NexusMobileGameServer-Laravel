@@ -16,14 +16,14 @@ use WeakReference;
  *
  * `executeWithTransaction()` の最中に、QueryManager を通らない直接書き込み（`DB::table()->insert()`・
  * Eloquent の `increment()` / `Model::insert()` など）が、BEGIN の対象外の接続へ出たことを、SQL 実行後に見つける検査
- * （`detect` / `narrow` の拡張。設計: docs/design/write-transaction-shard-narrowing.md の 7.3）。
+ * （設計: docs/design/write-transaction-shard-narrowing.md の 7.3）。
  *
  * 仕組み:
  * - `QueryExecuted`（`DB::listen` と同じイベント）のリスナーを、最初の enter() で 1 回だけ登録する。
  *   Laravel のイベント・ディスパッチャはリスナーの個別解除ができないので、「解除」はリスナーを外すことではなく、
  *   enter() が積んだ枠（frame）を leave() で外すこと。枠が 0 のとき、リスナーは先頭で戻るだけで何もしない。
  * - 枠は UseCase の executeWithTransaction() ごとに積む（入れ子・再入は積み重ね、いちばん内側の枠で判定する）。
- *   枠を持つのは `transaction_scope` が `detect` / `narrow` のときだけ。`all` は enter() を呼ばないので何も起きない。
+ *   枠を持つのは絞っている（TiDB ではない）ときだけ。TiDB は enter() を呼ばないので何も起きない。
  * - 判定: 書き込み SQL（先頭の動詞が INSERT / UPDATE / DELETE / REPLACE）が、system・shard の接続のうち、
  *   枠の「BEGIN した接続の集合」に無い接続へ出たら違反。master・adm など BEGIN の対象に入らない接続は見ない。
  * - 二重に数えない: QueryManager 経由の書き込みは、既に QueryManager の監査が DML の前に見ている。
@@ -34,9 +34,9 @@ use WeakReference;
  *
  * 限界（SQL 実行後の検出）:
  * - `QueryExecuted` は SQL を実行した後に発火する。BEGIN していない接続への書き込みは自動コミットで確定済みで、
- *   非本番で LogicException にしても、その書き込み自体は戻らない（BEGIN 済みの接続の ROLLBACK だけが行われる）。
- *   QueryManager の検査（DML の前に止める）より弱い。
- * - 本番は Log::error で収集するだけ（後追い BEGIN はしない。SQL は既に実行済みで、遅い）。
+ *   LogicException にしても、その書き込み自体は戻らない（BEGIN 済みの接続の ROLLBACK だけが行われる）。
+ *   QueryManager の検査（DML の前に止める）より弱い。本番・非本番の区別なく常に LogicException にする
+ *   （2026-12-13 改定: 本番未リリースのため、本番向けの Log::error のみで継続する分岐は廃止した）。
  * - リクエスト外（ジョブ・コマンド）は対象外。テストは外側の DatabaseTransactions が全接続をラップするため、
  *   `transactionLevel()` では判定せず、UseCase が BEGIN した接続の集合との突き合わせで判定する。
  * - ログには SQL 本文・バインド値を出さない（個人情報・秘密を避ける）。接続名・種類・テーブル名だけ。
@@ -55,10 +55,10 @@ class DirectWriteGuard
      *
      * - use_case: ログに載せる UseCase のクラス名
      * - begun: BEGIN した接続の集合を返す（後追い BEGIN を反映するため、呼ぶたびに読む）
-     * - enforce: true なら narrow（非本番は例外・本番は Log::error）、false なら detect（Log::warning だけ）
-     * - reported: ログを出した「接続・種類・テーブル」（同じ書き込みの繰り返しで、ログを増やさない）
      *
-     * @var array<int, array{use_case: string, begun: Closure, enforce: bool, reported: array<string, true>}>
+     * 違反は検出したらすぐ LogicException にするので、同じ違反の繰り返しを抑える記録は持たない。
+     *
+     * @var array<int, array{use_case: string, begun: Closure}>
      */
     private array $frames = [];
 
@@ -85,14 +85,13 @@ class DirectWriteGuard
     /**
      * 検査を始める（executeWithTransaction() の BEGIN の後に呼び、finally で leave() する）
      *
-     * @param  Closure  $begun  BEGIN した接続名の集合を返す（narrow: 後追い BEGIN を含む実際の集合。detect: 絞った場合の集合）
-     * @param  bool  $enforce  narrow なら true、detect なら false
+     * @param  Closure  $begun  BEGIN した接続名の集合を返す（後追い BEGIN を含む実際の集合）
      */
-    public function enter(string $useCase, Closure $begun, bool $enforce): void
+    public function enter(string $useCase, Closure $begun): void
     {
         $this->registerListener();
 
-        $this->frames[] = ['use_case' => $useCase, 'begun' => $begun, 'enforce' => $enforce, 'reported' => []];
+        $this->frames[] = ['use_case' => $useCase, 'begun' => $begun];
     }
 
     /**
@@ -133,11 +132,11 @@ class DirectWriteGuard
     /**
      * 実行済みの SQL を判定する
      *
-     * @throws LogicException narrow の非本番で、BEGIN の対象外の接続への書き込みだったとき
+     * @throws LogicException BEGIN の対象外の接続への書き込みだったとき
      */
     public function handle(QueryExecuted $event): void
     {
-        // 枠が無い（executeWithTransaction() の外・all）・止めている・自分のログ出力の中なら、何もしない
+        // 枠が無い（executeWithTransaction() の外・TiDB）・止めている・自分のログ出力の中なら、何もしない
         if ($this->frames === [] || $this->suspended > 0 || $this->handling) {
             return;
         }
@@ -208,9 +207,8 @@ class DirectWriteGuard
     /**
      * 違反を報告する
      *
-     * - detect: Log::warning（例外にしない）
-     * - narrow 非本番: LogicException（SQL は実行済み。BEGIN 済みの接続は呼び出し側の catch が ROLLBACK する）
-     * - narrow 本番: Log::error（収集のみ。業務は続ける。後追い BEGIN はしない = SQL は既に実行済みのため）
+     * 本番・非本番の区別なく常に LogicException（SQL は実行済み。BEGIN 済みの接続は呼び出し側の catch が ROLLBACK する）。
+     * 2026-12-13 改定: 本番未リリースのため、本番向けの Log::error のみで継続する分岐は廃止した。
      *
      * @param  array{connection: string, kind: string, table: string|null, begun: array<int, string>}  $violation
      *
@@ -218,54 +216,14 @@ class DirectWriteGuard
      */
     private function report(array $violation): void
     {
-        $index = count($this->frames) - 1;
-        $frame = $this->frames[$index];
-        $context = [
-            'use_case' => $frame['use_case'],
-            'connection' => $violation['connection'],
-            'kind' => $violation['kind'],
-            'table' => $violation['table'],
-            'begun_connections' => $violation['begun'],
-        ];
+        $frame = $this->frames[count($this->frames) - 1];
 
-        if (! $frame['enforce']) {
-            if ($this->markReported($index, $violation)) {
-                $this->logSafely('warning', 'write_transaction_scope(detect): 絞っていたら BEGIN の対象外になる接続へ、QueryManager を通らない直接書き込みがありました', $context);
-            }
-
-            return;
-        }
-
-        if (! app()->isProduction()) {
-            throw new LogicException(
-                $frame['use_case'].' は executeWithTransaction() の BEGIN の対象外の接続（'.$violation['connection'].'）へ、'
-                .'QueryManager を通らない直接書き込み（'.$violation['kind'].':'.($violation['table'] ?? '?').'）をしました。'
-                .'SQL は実行済みで、この接続の書き込みは自動コミットで確定している可能性があります（BEGIN 済みの接続だけ ROLLBACK します）。'
-                .'Repository 経由（QueryManager）にするか、他の shard へ書く必要があるなら設計変更として #[TransactionConnections] で宣言してください。'
-            );
-        }
-
-        if ($this->markReported($index, $violation)) {
-            $this->logSafely('error', 'write_transaction_scope(narrow): BEGIN の対象外の接続へ、QueryManager を通らない直接書き込みがありました（実行後の検出。後追い BEGIN はしません）', $context);
-        }
-    }
-
-    /**
-     * 同じ「接続・種類・テーブル」を初めて報告するなら true（枠ごとに 1 回だけログを出す）
-     *
-     * @param  array{connection: string, kind: string, table: string|null, begun: array<int, string>}  $violation
-     */
-    private function markReported(int $index, array $violation): bool
-    {
-        $key = $violation['connection'].'|'.$violation['kind'].'|'.($violation['table'] ?? '');
-
-        if (isset($this->frames[$index]['reported'][$key])) {
-            return false;
-        }
-
-        $this->frames[$index]['reported'][$key] = true;
-
-        return true;
+        throw new LogicException(
+            $frame['use_case'].' は executeWithTransaction() の BEGIN の対象外の接続（'.$violation['connection'].'）へ、'
+            .'QueryManager を通らない直接書き込み（'.$violation['kind'].':'.($violation['table'] ?? '?').'）をしました。'
+            .'SQL は実行済みで、この接続の書き込みは自動コミットで確定している可能性があります（BEGIN 済みの接続だけ ROLLBACK します）。'
+            .'Repository 経由（QueryManager）にするか、他の shard へ書く必要があるなら設計変更として #[TransactionConnections] で宣言してください。'
+        );
     }
 
     /**

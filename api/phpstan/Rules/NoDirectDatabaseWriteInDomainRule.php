@@ -23,8 +23,8 @@ use PHPStan\Type\ObjectType;
  *
  * 直接書き込み（`DB::table()->insert()`、`DB::connection()->statement()`、Eloquent の `Model::insert()` /
  * `query()->update()` / `increment()` など）は、`executeWithTransaction()` の BEGIN の対象を絞る検査
- * （`QueryManager` の `detect` / `narrow`）に見えない。実行時の検査（DirectWriteGuard）は SQL 実行後で、
- * 本番は収集のみ。そこで書く側を静的に止める。設計: docs/design/write-transaction-shard-narrowing.md の 7.3。
+ * （`QueryManager` の書き込み先の監査）に見えない。実行時の検査（DirectWriteGuard）は SQL 実行後の検出で、
+ * 違反の SQL 自体は戻せない。そこで書く側を静的に止める。設計: docs/design/write-transaction-shard-narrowing.md の 7.3。
  *
  * 対象（ファイルのパスで決める）:
  * - `app/Domain/<コンテキスト>/{UseCases,Services,Support}/`

@@ -19,17 +19,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use LogicException;
+use NexusTidb\Support\TidbMode;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\RefreshMultipleDatabases;
 use Tests\TestCase;
 
 /**
- * QueryManager を通らない直接書き込みの検査（DirectWriteGuard。設計 7.3）
+ * QueryManager を通らない直接書き込みの検査（DirectWriteGuard。設計 7.3。2026-12-13 改定で本番・非本番の差を廃止）
  *
  * 観測の方法は WriteTransactionScopeNarrowTest と同じ（外側の DatabaseTransactions が全接続をラップするので
  * transactionLevel() は使えず、TransactionBeginning などのイベントで BEGIN / ROLLBACK した接続を見る）。
  * 直接書き込みには、存在しない sys_player_id への UPDATE（0 行）を使う。SQL は実行され QueryExecuted は出る。
+ * 違反は本番・非本番の区別なく常に LogicException にする（Log::error による継続はしない）。
  */
 class WriteTransactionScopeDirectWriteTest extends TestCase
 {
@@ -43,7 +45,7 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
     private array $events = [];
 
     /**
-     * 直接書き込みのログ（level と context）
+     * DirectWriteGuard が出すログ（判定の失敗の警告など。違反自体はもう例外になり、ログには出ない）
      *
      * @var list<array{level: string, message: string, context: array<string, mixed>}>
      */
@@ -73,9 +75,11 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
         });
     }
 
-    private function setScope(string $scope): void
+    protected function tearDown(): void
     {
-        config(['database.pitr.transaction_scope' => $scope]);
+        TidbMode::resetForTest();
+
+        parent::tearDown();
     }
 
     private function playerOnShard(int $nodeNo): int
@@ -132,12 +136,13 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
         DB::connection($connection)->table('trx_item')->where('sys_player_id', $sysPlayerId)->update(['free_amount' => 1]);
     }
 
-    // ---- all ----
+    // ---- TiDB（絞り込みの対象外） ----
 
     #[Test]
-    public function test_all_does_nothing(): void
+    public function test_tidb_does_nothing(): void
     {
-        $this->setScope('all');
+        // TiDB は絞り込みの対象外のまま（設計 9 節 9）。DirectWriteGuard の枠も積まない
+        TidbMode::fakeForTest(true);
         $sysPlayerId = $this->playerOnShard(2);
 
         $result = $this->makeUseCase()->executeWithTransaction(function () use ($sysPlayerId) {
@@ -151,42 +156,11 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
         $this->assertSame([], $this->logs);
     }
 
-    // ---- detect ----
+    // ---- 違反（常に例外） ----
 
     #[Test]
-    public function test_detect_warns_once_for_a_direct_write_outside_the_narrowed_scope_without_throwing(): void
+    public function test_throws_logic_exception_and_rolls_back_begun_connections(): void
     {
-        $this->setScope('detect');
-        $sysPlayerId = $this->playerOnShard(2);
-
-        $result = $this->makeUseCase()->executeWithTransaction(function () use ($sysPlayerId) {
-            // 同じ書き込みを 2 回しても、ログは 1 回
-            $this->directUpdate('shard1', $sysPlayerId);
-            $this->directUpdate('shard1', $sysPlayerId);
-
-            return 'done';
-        });
-
-        $this->assertSame('done', $result);
-        $this->assertCount(1, $this->logs);
-        $this->assertSame('warning', $this->logs[0]['level']);
-        $this->assertStringStartsWith('write_transaction_scope(detect):', $this->logs[0]['message']);
-        $this->assertSame('shard1', $this->logs[0]['context']['connection']);
-        $this->assertSame('update', $this->logs[0]['context']['kind']);
-        $this->assertSame('trx_item', $this->logs[0]['context']['table']);
-        $this->assertArrayHasKey('use_case', $this->logs[0]['context']);
-        // SQL 本文・バインド値は載せない
-        $this->assertStringNotContainsString('free_amount', json_encode($this->logs[0]['context'], JSON_THROW_ON_ERROR));
-        // detect は BEGIN を変えない（全 shard のまま。COMMIT もされる）
-        $this->assertSame(['system', 'shard1', 'shard1', 'shard2', 'shard2'], $this->connectionsOf('commit'));
-    }
-
-    // ---- narrow ----
-
-    #[Test]
-    public function test_narrow_throws_logic_exception_in_non_production_and_rolls_back_begun_connections(): void
-    {
-        $this->setScope('narrow');
         $sysPlayerId = $this->playerOnShard(2);
 
         try {
@@ -206,35 +180,33 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
     }
 
     #[Test]
-    public function test_narrow_in_production_logs_error_and_continues_without_late_begin(): void
+    public function test_throws_logic_exception_in_production_too_and_rolls_back_begun_connections(): void
     {
-        $this->setScope('narrow');
+        // 2026-12-13 改定: 本番未リリースのため、本番向けの Log::error のみで継続する分岐は廃止し、
+        // 本番・非本番の区別なく常に例外にする（9 節 4・13）
         $this->app->detectEnvironment(fn () => 'production');
         $sysPlayerId = $this->playerOnShard(2);
 
-        $result = $this->makeUseCase()->executeWithTransaction(function () use ($sysPlayerId) {
-            $this->directUpdate('shard1', $sysPlayerId);
+        try {
+            $this->makeUseCase()->executeWithTransaction(function () use ($sysPlayerId): void {
+                $this->directUpdate('shard1', $sysPlayerId);
+            });
+            $this->fail('LogicException になるはず');
+        } catch (LogicException $e) {
+            $this->assertStringContainsString('shard1', $e->getMessage());
+        }
 
-            return 'done';
-        });
-
-        $this->assertSame('done', $result);
-        $this->assertCount(1, $this->logs);
-        $this->assertSame('error', $this->logs[0]['level']);
-        $this->assertSame('shard1', $this->logs[0]['context']['connection']);
-        $this->assertSame(['system', 'shard2'], $this->logs[0]['context']['begun_connections']);
-        // 後追い BEGIN はしない（SQL は実行済みのため）
+        // 後追い BEGIN はしない（常に例外で止める）
         $this->assertSame(['system', 'shard2'], $this->connectionsOf('begin'));
-        $this->assertSame(['system', 'shard2'], $this->connectionsOf('commit'));
+        $this->assertSame(['system', 'shard2'], $this->connectionsOf('rollback'));
+        $this->assertSame([], $this->connectionsOf('commit'));
     }
 
     // ---- 違反にならない書き込み ----
 
     #[Test]
-    #[DataProvider('enforcingScopes')]
-    public function test_writes_to_own_shard_system_and_declared_connections_are_not_violations(string $scope): void
+    public function test_writes_to_own_shard_system_and_declared_connections_are_not_violations(): void
     {
-        $this->setScope($scope);
         $sysPlayerId = $this->playerOnShard(2);
 
         $this->makeDeclaringUseCase()->executeWithTransaction(function () use ($sysPlayerId): void {
@@ -246,18 +218,9 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
         $this->assertSame([], $this->logs);
     }
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function enforcingScopes(): array
-    {
-        return ['detect' => ['detect'], 'narrow' => ['narrow']];
-    }
-
     #[Test]
     public function test_connection_begun_late_by_begin_player_shard_is_not_a_violation(): void
     {
-        $this->setScope('narrow');
         ApiSession::clearForTest();
         $sysPlayerId = $this->nonExistentSysPlayerId();
 
@@ -290,39 +253,36 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
     }
 
     #[Test]
-    #[DataProvider('enforcingScopes')]
-    public function test_queue_manager_writes_are_not_counted_twice(string $scope): void
+    public function test_outside_write_via_query_manager_is_reported_only_once(): void
     {
-        $this->setScope($scope);
-        $this->app->detectEnvironment(fn () => 'production'); // narrow でも例外にせず、ログだけ数える
+        // QueryManager 経由の書き込みは、DML の前に write scope の監査（UseCaseTrait::handleOutsideWrite()）が見る。
+        // 直接書き込みの検査（DirectWriteGuard）は isExecutingBatch() の間は数えないので、二重に報告されない
         $sysPlayerId = $this->playerOnShard(2);
-        $warnings = [];
-        Log::listen(function ($event) use (&$warnings): void {
-            if (str_starts_with($event->message, 'write_transaction_scope') || str_contains($event->message, '対象外の接続へ書き込もう')) {
-                $warnings[] = $event->message;
-            }
-        });
-
-        // QueryManager 経由で別 shard（shard1）へ書く。QueryManager の監査が 1 回だけ記録し、直接書き込みの検査は数えない
         $repository = app(TrxItemRepository::class);
-        $this->makeUseCase()->executeWithTransaction(function () use ($repository, $sysPlayerId): void {
-            $item = new TrxItem(['sys_player_id' => $sysPlayerId, 'mst_item_id' => 'direct_guard_item', 'free_amount' => 1, 'paid_amount' => 0]);
-            $item->exists = false;
-            $repository->setConnection('shard1');
-            $repository->setModel($item);
-        });
 
+        try {
+            $this->makeUseCase()->executeWithTransaction(function () use ($repository, $sysPlayerId): void {
+                $item = new TrxItem(['sys_player_id' => $sysPlayerId, 'mst_item_id' => 'direct_guard_item', 'free_amount' => 1, 'paid_amount' => 0]);
+                $item->exists = false;
+                $repository->setConnection('shard1');
+                $repository->setModel($item);
+            });
+            $this->fail('LogicException になるはず');
+        } catch (LogicException $e) {
+            // QueryManager 経由の監査（UseCaseTrait）の文言であり、DirectWriteGuard の文言ではない
+            $this->assertStringContainsString('BEGIN の対象外の接続へ書き込もうとしました', $e->getMessage());
+            $this->assertStringNotContainsString(self::VIOLATION_MARK, $e->getMessage());
+        }
+
+        // DirectWriteGuard は同じ書き込みを二重に報告しない
         $this->assertSame([], $this->logs);
-        $this->assertNotSame([], $warnings, 'QueryManager の監査は従来どおり記録する');
     }
 
     // ---- afterCommit の sync ジョブ ----
 
     #[Test]
-    #[DataProvider('enforcingScopes')]
-    public function test_direct_write_in_after_commit_sync_job_is_excluded(string $scope): void
+    public function test_direct_write_in_after_commit_sync_job_is_excluded(): void
     {
-        $this->setScope($scope);
         $sysPlayerId = $this->playerOnShard(2);
         DirectWriteJob::$sysPlayerId = $sysPlayerId;
 
@@ -340,7 +300,6 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
     #[Test]
     public function test_guard_is_released_after_success_failure_and_nested_calls(): void
     {
-        $this->setScope('narrow');
         $sysPlayerId = $this->playerOnShard(2);
         $guard = app(DirectWriteGuard::class);
 
@@ -382,7 +341,6 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
     #[Test]
     public function test_guard_is_inactive_after_a_nested_call_ends(): void
     {
-        $this->setScope('detect');
         $guard = app(DirectWriteGuard::class);
         $outer = $this->makeUseCase();
         $inner = $this->makeUseCase();
@@ -397,10 +355,9 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
     #[Test]
     public function test_suspension_is_restored_after_an_exception_inside_suspended(): void
     {
-        $this->setScope('detect');
         $sysPlayerId = $this->playerOnShard(2);
         $guard = app(DirectWriteGuard::class);
-        $guard->enter('TestUseCase', static fn (): array => ['system', 'shard2'], false);
+        $guard->enter('TestUseCase', static fn (): array => ['system', 'shard2']);
 
         try {
             $guard->suspended(function () use ($sysPlayerId): void {
@@ -413,45 +370,18 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
         }
         $this->assertSame([], $this->logs);
 
-        // 例外のあとは、停止が戻って検査が再開される
-        $this->directUpdate('shard1', $sysPlayerId);
+        // 例外のあとは、停止が戻って検査が再開される（違反は例外になる）
+        try {
+            $this->directUpdate('shard1', $sysPlayerId);
+            $this->fail('LogicException になるはず');
+        } catch (LogicException) {
+        }
         $guard->leave();
-
-        $this->assertCount(1, $this->logs);
-        $this->assertSame('warning', $this->logs[0]['level']);
-    }
-
-    #[Test]
-    public function test_detect_skips_the_guard_with_a_warning_when_narrowed_connections_cannot_be_resolved(): void
-    {
-        $this->setScope('detect');
-        // 割り当てのないプレイヤー（shard が引けない）にして、resolveNarrowedConnections() を失敗させる
-        ApiSession::clearForTest();
-        ApiSession::setSysPlayerId($this->nonExistentSysPlayerId());
-        $warnings = [];
-        Log::listen(function ($event) use (&$warnings): void {
-            if (str_contains($event->message, '絞った場合の対象を求められなかった')) {
-                $warnings[] = $event->message;
-            }
-        });
-
-        $result = $this->makeUseCase()->executeWithTransaction(function () {
-            // 検査はやめている（枠を積まない）。業務は止めない
-            $this->assertFalse(app(DirectWriteGuard::class)->isActive());
-
-            return 'done';
-        });
-
-        $this->assertSame('done', $result);
-        $this->assertCount(1, $warnings);
-        $this->assertSame([], $this->logs);
-        $this->assertFalse(app(DirectWriteGuard::class)->isActive());
     }
 
     #[Test]
     public function test_handle_swallows_a_failure_of_the_judgement_and_logs_a_warning(): void
     {
-        $this->setScope('detect');
         $sysPlayerId = $this->playerOnShard(2);
         $warnings = [];
         Log::listen(function ($event) use (&$warnings): void {
@@ -463,10 +393,10 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
         // begun を求める処理が例外を投げる（判定の失敗）
         $guard->enter('TestUseCase', static function (): array {
             throw new \RuntimeException('begun failed');
-        }, true);
+        });
 
         try {
-            // narrow 相当の枠でも、判定の失敗は握って業務を止めない
+            // 判定の失敗は握って業務を止めない
             $this->directUpdate('shard1', $sysPlayerId);
         } finally {
             $guard->leave();
@@ -479,10 +409,9 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
     #[Test]
     public function test_pretended_writes_are_not_counted(): void
     {
-        $this->setScope('narrow');
         $sysPlayerId = $this->playerOnShard(2);
 
-        // narrow の非本番なら例外になる書き込みでも、pretend（SQL を実行しない）は数えない
+        // 非本番なら例外になる書き込みでも、pretend（SQL を実行しない）は数えない
         $this->makeUseCase()->executeWithTransaction(function () use ($sysPlayerId): void {
             DB::connection('shard1')->pretend(function () use ($sysPlayerId): void {
                 $this->directUpdate('shard1', $sysPlayerId);
@@ -495,7 +424,6 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
     #[Test]
     public function test_frame_does_not_remain_after_an_exception_during_commit(): void
     {
-        $this->setScope('narrow');
         $this->playerOnShard(2);
         $guard = app(DirectWriteGuard::class);
         Event::listen(TransactionCommitted::class, function (): void {
@@ -515,7 +443,6 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
     #[Test]
     public function test_listener_is_registered_once_on_the_real_dispatcher_even_under_event_fake(): void
     {
-        $this->setScope('detect');
         $sysPlayerId = $this->playerOnShard(2);
         $real = DB::connection('system')->getEventDispatcher();
 
@@ -527,22 +454,23 @@ class WriteTransactionScopeDirectWriteTest extends TestCase
         Event::fake([\stdClass::class]);
         $this->assertNotSame($real, app('events'));
 
-        $this->makeUseCase()->executeWithTransaction(function () use ($sysPlayerId): void {
-            $this->directUpdate('shard1', $sysPlayerId);
-        });
+        try {
+            $this->makeUseCase()->executeWithTransaction(function () use ($sysPlayerId): void {
+                $this->directUpdate('shard1', $sysPlayerId);
+            });
+            $this->fail('LogicException になるはず');
+        } catch (LogicException) {
+        }
 
-        // 同じリスナーが増えない。検査は 1 回だけ報告する
+        // 同じリスナーが増えない。検査は 1 回だけ判定する（例外も 1 回）
         $this->assertSame($registered, count($real->getListeners(QueryExecuted::class)));
-        $this->assertCount(1, $this->logs);
     }
 
     // ---- 無視する SQL ----
 
     #[Test]
-    #[DataProvider('enforcingScopes')]
-    public function test_select_and_savepoint_are_ignored(string $scope): void
+    public function test_select_and_savepoint_are_ignored(): void
     {
-        $this->setScope($scope);
         $sysPlayerId = $this->playerOnShard(2);
 
         $this->makeUseCase()->executeWithTransaction(function () use ($sysPlayerId): void {
