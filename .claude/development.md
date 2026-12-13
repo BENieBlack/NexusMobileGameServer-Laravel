@@ -25,6 +25,34 @@ DB 接続・マイグレーションの置き場所は [database.md](./database.
 - MySQL の root パスワードは `MYSQL_ROOT_PASSWORD`（既定 `root`）。DB はコンテナ初回起動時に `docker/mysql/init/` のスクリプトが `DB_NAMES` から作る
 - 環境変数はリポジトリ直下の `.env` 1つを api と tool が共有する（`.env.example` から作る）。コンテナには読み取り専用でマウントされる
 - シャード数は `DB_SHARD_COUNT`（`.env.example` は 3）。テストは `phpunit.xml` で 2 に固定している
+- コンテナ名は固定していない（`docker-compose.yml` に `container_name` は無い）。Docker Compose が既定でプロジェクト名（ディレクトリ名）を前置した名前を自動生成するため、`docker exec <コンテナ名>` のような直接参照はせず、`docker compose exec <サービス名>` / `docker compose logs <サービス名>` を使う
+
+## 同一ホストで複数チェックアウトを並行実行する場合
+
+このリポジトリを同じホストに複数チェックアウトし、それぞれで `make up` して同時に動かす運用がある
+（例: `~/Github/Nexus/NexusMobileGameServer-Laravel/` と `~/Github/Nexus-Claude/NexusMobileGameServer-Laravel/`）。
+
+- コンテナ名・ネットワーク名・ボリューム名は、Docker Compose のプロジェクト名（既定は `docker-compose.yml` があるディレクトリの名前）を前置して自動生成される。**チェックアウト先の末尾ディレクトリ名が同じ**（上の例のように親ディレクトリだけが違う）と、既定のプロジェクト名も同じになり衝突する。`COMPOSE_PROJECT_NAME` を `.env` でチェックアウトごとに別の値に設定し、衝突を避ける
+- **ホスト側のポートも明示的にずらす必要がある**。上の「Docker のプロジェクト名・ホスト側ポート」の環境変数（`API_WEB_PORT` など）を、チェックアウトごとに別の `.env` で異なる値に設定する
+
+```bash
+# 2つ目のチェックアウト側の .env に追記する例（1つ目は既定値のまま使う。ポート番号は0〜65535に収める必要がある）
+COMPOSE_PROJECT_NAME=nexus-server-2
+API_WEB_PORT=18090
+TOOL_WEB_PORT=18091
+REVERB_PORT=18080
+DB_ADMIN_PORT=33060
+DB_TOOL_PORT=33061
+DB_SYSTEM_PORT=33062
+DB_MASTER_PORT=33063
+DB_SHARD1_PORT=33161
+DB_SHARD2_PORT=33162
+DB_SHARD3_PORT=33163
+REDIS_PORT=33790
+```
+
+設定後は `make down && make up`（`.env` を変えたら再起動が要る）。どのチェックアウトがどのポートで動いているか忘れないよう、`.env` に書いた値をメモしておく。
+一方だけポートをずらさず両方とも既定値のままにすると、ホスト側ポートの奪い合いで後から起動した方が失敗する（コンテナ自体は別名で2つとも起動してしまうため、`docker compose ps` で意図した方に繋がっているか必ず確認する）。
 
 ## デプロイ
 
