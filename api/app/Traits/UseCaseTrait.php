@@ -7,7 +7,6 @@ use App\Domain\ReturnsUpdatedResources;
 use App\Domain\TransactionConnections;
 use App\Persistence\ApiSession;
 use App\Persistence\DirectWriteGuard;
-use App\Persistence\TransactionScope;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -28,7 +27,8 @@ trait UseCaseTrait
     private array $txConnections = [];
 
     /**
-     * 今の executeWithTransaction() が narrow（絞った集合）で動いているか
+     * 今の executeWithTransaction() が絞った集合（system ＋ 自分の shard ＋ 宣言）で動いているか。
+     * TiDB のときだけ false（9 節 9。絞り込みの対象外のまま、system と全 shard で BEGIN する）
      */
     private bool $txNarrowed = false;
 
@@ -36,16 +36,17 @@ trait UseCaseTrait
      * トランザクション付きでコールバックを実行
      *
      * 処理フロー：
-     * 1. トランザクション開始（対象の接続は config('database.pitr.transaction_scope') で決まる。
-     *    all/detect: system と全 shard。narrow: system ＋ 自分の shard ＋ #[TransactionConnections] で宣言した接続）
+     * 1. トランザクション開始（対象の接続は system ＋ 自分の shard ＋ #[TransactionConnections] で宣言した接続。
+     *    TiDB のときだけ system と全 shard のまま。設計 9 節 9）
      * 2. コールバックを実行（クエリはQueryManagerにキューイング）
      * 3. キューに溜まったクエリを実行（業務テーブルと PITR ログ。シャード DB（log_* を含む））
      * 4. 通常ログ（log_*）を同じトランザクション内で実行
      * 5. すべてを同時にコミット（1つでも失敗したら全てロールバック）
      *
-     * narrow で宣言外の接続へ書こうとしたとき（DML の前に検出）: 非本番は LogicException（全接続をロールバック）、
-     * 本番は Log::error ＋ その接続で BEGIN を足して続行（ROLLBACK・COMMIT も増えた集合で行う）。
-     * 設計: docs/design/write-transaction-shard-narrowing.md の 4.1（宣言外の検出）・4.5（BEGIN・COMMIT の順序と afterCommit）・9 節 4（決定: 非本番は例外、本番は BEGIN を足して続行）。
+     * 宣言外の接続へ書こうとしたとき（DML の前に検出）は、本番・非本番の区別なく常に LogicException にし、
+     * BEGIN 済みの全接続を ROLLBACK する。
+     * 設計: docs/design/write-transaction-shard-narrowing.md の 4.1（宣言外の検出）・4.5（BEGIN・COMMIT の順序と afterCommit）・
+     * 9 節 4（2026-12-13 改定: 本番未リリースのため、全環境で例外＋ROLLBACKに統一）。
      *
      * @param  callable  $callback  実行するビジネスロジック
      * @return mixed コールバックの戻り値（HasUpdatedResources を使う Response なら、更新した trx を付けて返す）
@@ -139,18 +140,18 @@ trait UseCaseTrait
         $previousConnections = $this->txConnections;
         $previousNarrowed = $this->txNarrowed;
 
-        // narrow: system ＋ 自分の shard ＋ 宣言。それ以外（all・detect・TiDB）: system + 全 shard
+        // system ＋ 自分の shard ＋ 宣言。TiDB だけは対象外（system + 全 shard。設計 9 節 9）
         $this->txNarrowed = $this->usesNarrowedScope();
         $connections = $this->txNarrowed ? $this->resolveNarrowedConnections() : $this->resolveActiveConnections();
 
         $queryManager = app()->make(QueryManagerInterface::class);
 
-        // BEGIN した接続を持つ。後追い BEGIN（beginPlayerShard・宣言外の安全側）は、BEGIN した直後にここへ足す。
+        // BEGIN した接続を持つ。後追い BEGIN（beginPlayerShard の意図した後追い）は、BEGIN した直後にここへ足す。
         // COMMIT・ROLLBACK は、後追いで増えた集合を、BEGIN した順（system → shard → 後追い）で行う（設計 4.5 の規則 (2)(4)）
         $this->txConnections = [];
 
         // すべてのトランザクションを同時に開始（PITR整合性保証）
-        // 途中で失敗したら、BEGIN 済みの分を戻してから伝える（narrow・all 共通）
+        // 途中で失敗したら、BEGIN 済みの分を戻してから伝える（絞っている・いない共通）
         try {
             foreach ($connections as $conn) {
                 $this->beginConnection($conn);
@@ -168,12 +169,12 @@ trait UseCaseTrait
         $guardEntered = false;
 
         try {
-            // detect / narrow のとき、flush で突き合わせる「絞った場合の対象」を渡す（all では何もしない）。
+            // 絞っているとき（TiDB 以外）、flush で突き合わせる「BEGIN した対象」を渡す。
             // BEGIN の後の処理なので、失敗しても BEGIN 済みの接続が漏れないよう try の内側に置く
             // （失敗すれば catch が BEGIN 済みの全接続を ROLLBACK する）
             $previousAudit = $this->startWriteScopeAudit($queryManager);
 
-            // QueryManager を通らない直接書き込み（DB::table() など）の検査も始める（detect / narrow のみ）
+            // QueryManager を通らない直接書き込み（DB::table() など）の検査も始める（絞っているときのみ）
             $guardEntered = $this->startDirectWriteGuard();
 
             // コールバックを実行（クエリはQueryManagerにキューイングされる）
@@ -193,7 +194,7 @@ trait UseCaseTrait
             // COMMIT のコールバック（afterCommit の sync ジョブなど）の書き込みは、この UseCase の書き込みではないので、
             // 直接書き込みの検査を止めて通す。
             // 止めるのは COMMIT の間だけ。afterRollBack のコールバックの書き込みは検査の対象のまま
-            // （違反なら本番は Log::error のみ。ROLLBACK は catch 節で行い、ここでは止めない）
+            // （違反なら常に LogicException。ROLLBACK は catch 節で行い、ここでは止めない）
             app()->make(DirectWriteGuard::class)->suspended(function (): void {
                 foreach ($this->txConnections as $conn) {
                     DB::connection($conn)->commit();
@@ -251,14 +252,11 @@ trait UseCaseTrait
     }
 
     /**
-     * `detect` / `narrow` のとき、QueryManager に「絞った場合の BEGIN の対象」を渡して監査を始める
+     * 絞っているとき（TiDB 以外）、QueryManager に「BEGIN した対象」を渡して監査を始める
      *
-     * - detect: BEGIN / COMMIT は変えない（全 shard のまま）。flush 側が、この対象に無い接続への書き込みを
-     *   Log::warning に記録するだけ。監査の準備で失敗しても業務を止めない（警告を残して監査をやめる）。
-     *   sign_up は narrow なら beginPlayerShard() で警告が出ない（設計 4.3）。detect では毎回警告になる（既知）。
-     * - narrow: 対象外の接続への書き込みは、flush が DML を出す前に handleOutsideWrite() を呼ぶ（例外 or BEGIN を足して続行）。
-     *   narrow の準備の失敗は握らない（握ると対象外への書き込みが自動コミットされうる）。
-     * - all（既定）・narrow でも TiDB のときは何もしない。
+     * 対象外の接続への書き込みは、flush が DML を出す前に handleOutsideWrite() を呼ぶ（常に例外にする）。
+     * 準備の失敗は握らない（握ると対象外への書き込みが自動コミットされうる）。
+     * TiDB（絞り込みの対象外。設計 9 節 9）のときは何もしない。
      *
      * 監査を始めたら、始める前の状態を返す（終わりに戻す。始めなかったら null）。
      *
@@ -266,105 +264,62 @@ trait UseCaseTrait
      */
     private function startWriteScopeAudit(QueryManagerInterface $queryManager): ?array
     {
-        if ($this->txNarrowed) {
-            // narrow の対象は BEGIN した集合そのもの（宣言・後追いも含む）
-            return $queryManager->setWriteScopeAudit(
-                $this->txConnections,
-                static::class,
-                fn (array $writes) => $this->handleOutsideWrite($writes),
-            );
-        }
-
-        if (TransactionScope::fromConfig() !== TransactionScope::Detect) {
+        if (! $this->txNarrowed) {
             return null;
         }
 
-        try {
-            return $queryManager->setWriteScopeAudit($this->resolveNarrowedConnections(), static::class);
-        } catch (Throwable $e) {
-            \Log::warning('write_transaction_scope(detect): 絞った場合の対象を求められなかったため、監査しません', [
-                'use_case' => static::class,
-                'error' => $e->getMessage(),
-            ]);
-
-            return null;
-        }
+        // 対象は BEGIN した集合そのもの（宣言・後追いも含む）
+        return $queryManager->setWriteScopeAudit(
+            $this->txConnections,
+            static::class,
+            fn (array $writes) => $this->handleOutsideWrite($writes),
+        );
     }
 
     /**
-     * `detect` / `narrow` のとき、QueryManager を通らない直接書き込みの検査（DB::listen）を始める
+     * 絞っているとき（TiDB 以外）、QueryManager を通らない直接書き込みの検査（DB::listen）を始める
      *
-     * - narrow: 「BEGIN した接続の集合」（後追い BEGIN を含む実際の集合）に無い system・shard への書き込みを違反とする。
-     *   非本番は LogicException、本番は Log::error（SQL 実行後の検出。後追い BEGIN はしない）。
-     * - detect: 「絞っていたら対象外になる接続」（resolveNarrowedConnections()）に無い接続への書き込みを Log::warning する。
-     * - all（既定）・TiDB の narrow は何もしない。detect の準備の失敗は、業務を止めず検査をやめる。
+     * 「BEGIN した接続の集合」（後追い BEGIN を含む実際の集合）に無い system・shard への書き込みを違反とし、
+     * 常に LogicException にする（SQL 実行後の検出）。TiDB のときは何もしない。
      *
      * 始めたら true（finally で DirectWriteGuard::leave() する）。仕組みと限界は DirectWriteGuard を参照。
      */
     private function startDirectWriteGuard(): bool
     {
-        $guard = app()->make(DirectWriteGuard::class);
-
-        if ($this->txNarrowed) {
-            $guard->enter(static::class, fn (): array => $this->txConnections, true);
-
-            return true;
-        }
-
-        if (TransactionScope::fromConfig() !== TransactionScope::Detect) {
+        if (! $this->txNarrowed) {
             return false;
         }
 
-        try {
-            $allowed = $this->resolveNarrowedConnections();
-        } catch (Throwable) {
-            // QueryManager 側の監査が警告を出す。ここでは検査をやめる
-            return false;
-        }
-
-        $guard->enter(static::class, static fn (): array => $allowed, false);
+        app()->make(DirectWriteGuard::class)->enter(static::class, fn (): array => $this->txConnections);
 
         return true;
     }
 
     /**
-     * narrow で BEGIN の対象外の接続へ書き込もうとしたとき（DML の前）の処理
+     * BEGIN の対象外の接続へ書き込もうとしたとき（DML の前）の処理
      *
-     * - 非本番（testing・local・staging など。`app()->isProduction()` でない環境）: LogicException。
-     *   宣言漏れをテスト・開発で見つける。例外は runTransaction() の catch で全接続をロールバックする（DML は 1 本も出ていない）。
-     * - 本番: Log::error ＋ その接続で BEGIN を足して続行（業務を止めない安全側。設計 9 節 4 の (a)）。
-     *   足した接続は COMMIT・ROLLBACK の対象になる。afterCommit のジョブの発火が最後の commit より前になりうる（設計 4.5 の (3a)。仮置き）。
+     * 本番・非本番の区別なく常に LogicException にする。宣言漏れに気づけるようにし、原子性を優先する。
+     * 例外は runTransaction() の catch で全接続をロールバックする（DML は 1 本も出ていない）。
+     * 設計 9 節 4（2026-12-13 改定: 本番未リリースのため、本番向けの安全側継続〔後追い BEGIN して続行する〕は廃止した）。
      *
      * @param  array<string, array<int, string>>  $writes  接続名 → 「種類:テーブル」の一覧
      *
-     * @throws LogicException 本番以外
+     * @throws LogicException
      */
     private function handleOutsideWrite(array $writes): void
     {
-        $message = static::class.' は executeWithTransaction() の BEGIN の対象外の接続へ書き込もうとしました（'
+        throw new LogicException(
+            static::class.' は executeWithTransaction() の BEGIN の対象外の接続へ書き込もうとしました（'
             .implode(', ', array_keys($writes)).'）。'
-            .'他の shard へ書く必要があるなら、設計変更として扱い #[TransactionConnections] で宣言してください。';
-
-        if (! app()->isProduction()) {
-            throw new LogicException($message);
-        }
-
-        \Log::error($message, [
-            'use_case' => static::class,
-            'begun_connections' => $this->txConnections,
-            'outside_writes' => $writes,
-        ]);
-
-        foreach (array_keys($writes) as $connection) {
-            $this->beginAdditionalConnection($connection);
-        }
+            .'他の shard へ書く必要があるなら、設計変更として扱い #[TransactionConnections] で宣言してください。'
+        );
     }
 
     /**
      * sign_up 用: 割り当てた自分の shard の接続で、BEGIN を足す（設計 4.3）
      *
      * 認証前・sign_up は BEGIN の時点でプレイヤーが不明（system のみ）。callback の中で shard を割り当て、
-     * ApiSession::setSysPlayerId() した直後にこれを呼ぶ。narrow でなければ（全接続を BEGIN 済みなので）何もしない。
+     * ApiSession::setSysPlayerId() した直後にこれを呼ぶ。絞っていなければ（TiDB で全接続を BEGIN 済みなので）何もしない。
      * 割り当て前（ApiSession にプレイヤーが無い）に呼ぶと LogicException。
      * この UseCase の通知（afterCommit）は後追い BEGIN の前に dispatch しないこと（設計 4.5）。
      *
@@ -384,13 +339,13 @@ trait UseCaseTrait
     }
 
     /**
-     * narrow で動いているか（フラグが narrow で、TiDB ではない）
+     * 絞った接続の集合で BEGIN するか（TiDB ではない）
      *
-     * TiDB は常に shard1 の単一接続で絞る意味が無く、設計 9 節 9 が未決なので、安全側として all と同じ動きにする。
+     * TiDB は絞り込みの対象外（決定。設計 9 節 9）。system と全 shard（resolveActiveConnections()）のまま BEGIN する。
      */
     private function usesNarrowedScope(): bool
     {
-        return TransactionScope::fromConfig() === TransactionScope::Narrow && ! TidbMode::isEnabled();
+        return ! TidbMode::isEnabled();
     }
 
     /**
@@ -478,7 +433,7 @@ trait UseCaseTrait
     }
 
     /**
-     * アクティブな接続を取得
+     * TiDB のときの BEGIN の対象（絞り込みの対象外。設計 9 節 9）
      *
      * system + 各 shardN + 各 shardN（log_* 用の接続名は shardN と同名のため、同じ接続が 2 回入る）
      *

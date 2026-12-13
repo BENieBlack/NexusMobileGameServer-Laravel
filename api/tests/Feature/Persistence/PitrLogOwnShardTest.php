@@ -209,8 +209,8 @@ class PitrLogOwnShardTest extends TestCase
 
     private function flushInUseCase(callable $callback): void
     {
-        // プレイヤー不明（コンソール相当）で shard へ書くので、transaction_scope=narrow でも BEGIN の対象になるよう宣言する
-        // （all では宣言が無くても全 shard を BEGIN する。ここで見たいのは PITR ログの書き込み先）
+        // プレイヤー不明（コンソール相当）で shard へ書くので、宣言しないと BEGIN の対象外になる（宣言外の書き込みとして例外）。
+        // ここで見たいのは PITR ログの書き込み先なので、書く shard を宣言しておく
         $useCase = new #[DoesNotReturnUpdatedResources('テスト'), TransactionConnections('shard1', 'shard2')] class
         {
             use UseCaseTrait;
