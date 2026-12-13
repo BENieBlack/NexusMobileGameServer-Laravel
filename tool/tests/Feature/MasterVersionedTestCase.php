@@ -19,7 +19,7 @@ use Tests\TestCase;
 /**
  * 段階 4 の操作（import・finalize・rollback・cancel-schedule・cleanup・deactivate・resolve-unknown）のテストの土台
  *
- * mst は実物の MySQL（db-master）で動かす。名前が衝突しないよう、テストごとに使い捨ての `APP_NAME`（nxt + 乱数）で基底 DB
+ * mst は実物の MySQL（db-core）で動かす。名前が衝突しないよう、テストごとに使い捨ての `APP_NAME`（nxt + 乱数）で基底 DB
  * `{app}-{env}-master` を作り、版の DB・作業用 DB もその接頭辞で作る。終了時に接頭辞の DB を全部消す。
  * tool・system 接続は SQLite のメモリに差し替え、ロック・schedule キャッシュはモック、成果物の置き場は Storage::fake。
  * 版の成果物は、実物の MasterBuildRunner（シートはモック）で作る。

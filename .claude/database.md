@@ -9,13 +9,13 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 
 | 接続名 | コンテナ | DB名の末尾 | 置くテーブル | 使う側 |
 |---|---|---|---|---|
-| `system` | db-system | `-system` | `sys_*`（全プレイヤー共通） | API |
-| `master` | db-master | `-master`（基底 DB）。API は版ごとの DB `-master-{deploy_key}-{HASH16}` へ切り替えて使う（7 節） | `mst_*`（マスターデータ、読み取り専用） | API・Tool |
+| `system` | db-core | `-system` | `sys_*`（全プレイヤー共通） | API |
+| `master` | db-core | `-master`（基底 DB）。API は版ごとの DB `-master-{deploy_key}-{HASH16}` へ切り替えて使う（7 節） | `mst_*`（マスターデータ、読み取り専用） | API・Tool |
 | `shard1`..`shardN` | db-shard1..N | `-shard`（全シャード共通） | `trx_*` と `log_*` | API |
-| `admin` | db-admin | `-admin` | `adm_*`（管理者アカウント・権限） | Tool |
-| `tool` | db-tool | `-tool` | `tol_*`（運営ツールの機能データ） | Tool |
+| `admin` | db-core | `-admin` | `adm_*`（管理者アカウント・権限） | Tool |
+| `tool` | db-core | `-tool` | `tol_*`（運営ツールの機能データ） | Tool |
 
-- シャード数 N は `DB_SHARD_COUNT`（.env.example は 3、`api/phpunit.xml` は 2、未設定時は 2）。docker-compose.yml のシャードコンテナは3台なので3を超えない。
+- シャード数 N は `DB_SHARD_COUNT`（`.env.example`・`api/phpunit.xml`・未設定時はいずれも 2）。docker-compose.yml のシャードコンテナは `db-shard1`・`db-shard2` の 2 台なので 2 を超えない（増やすときはコンテナを足す）。
 - ホスト名は `DB_SHARD_HOST`（既定 `db-shard`）にシャード番号を付けたもの。シャード個別に変えるときだけ `DB_SHARD{N}_HOST` などで上書きする。
 - **log 専用のDB・接続は無い**。`log_*` は対応する `shardN` と同じDBに入る（`packages/nexus-core/src/Pitr/Logger/ShardMapper.php::resolveLogConnection()` が `shardN` → `shardN` を返す）。
 - 既定接続（`DB_CONNECTION`）は sqlite のまま。どのDBへのクエリも接続名を明示する。

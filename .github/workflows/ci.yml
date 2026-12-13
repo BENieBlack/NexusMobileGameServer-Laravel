@@ -306,7 +306,7 @@ jobs:
         working-directory: api
         run: php artisan key:generate
 
-      # 版の切り替えのテスト用の 2 つ目の mst DB（docker-compose.yml の db-master の DB_NAMES と同じ名前。
+      # 版の切り替えのテスト用の 2 つ目の mst DB（docker-compose.yml の db-core の DB_NAMES にある同じ名前。
       # docs/design/master-distribution/db.md 8.6）。サービスコンテナは MYSQL_DATABASE の 1 つしか作らない
       - name: テスト用の 2 つ目の mst DB の作成
         run: >-

@@ -10,7 +10,7 @@ use Tests\TestCase;
 /**
  * tool の MasterVersionDatabase のスキーマ版の算出と、api 側（packages/nexus-core の MstSchemaFingerprint。
  * `mst:migrate-versions` が使う）の算出が、同じ DB に対して同じ値になることを確かめる。
- * tool は packages を使わないので、api 側のファイルを読み込んで比べる。実物の MySQL（db-master のテスト用 DB）に
+ * tool は packages を使わないので、api 側のファイルを読み込んで比べる。実物の MySQL（db-core のテスト用 DB）に
  * 列の型・NULL 可・既定値・索引（複合・UNIQUE）を持つ表を作り、終わったら消す。設計: docs/design/master-distribution/db.md 4.4・4.8
  */
 class MstSchemaFingerprintParityTest extends TestCase

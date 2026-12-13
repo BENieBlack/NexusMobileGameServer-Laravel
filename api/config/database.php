@@ -96,7 +96,7 @@ return [
         'master' => [
             'driver' => 'mysql',
             'url' => env('DB_MASTER_URL'),
-            'host' => env('DB_MASTER_HOST', 'db-master'),
+            'host' => env('DB_MASTER_HOST', 'db-core'),
             'port' => env('DB_MASTER_PORT', '3306'),
             'database' => env('DB_MASTER_DATABASE') ?: env('APP_NAME', 'laravel').'-'.env('APP_ENV', 'local').'-master',
             'username' => env('DB_MASTER_USERNAME', 'root'),
@@ -146,7 +146,7 @@ return [
         // システムDB接続
         'system' => [
             'driver' => 'mysql',
-            'host' => env('DB_SYSTEM_HOST', 'db-system'),
+            'host' => env('DB_SYSTEM_HOST', 'db-core'),
             'port' => env('DB_SYSTEM_PORT', '3306'),
             'database' => env('DB_SYSTEM_DATABASE') ?: env('APP_NAME', 'laravel').'-'.env('APP_ENV', 'local').'-system',
             'username' => env('DB_SYSTEM_USERNAME', 'root'),
@@ -161,7 +161,7 @@ return [
         // 管理DB接続
         'adm' => [
             'driver' => 'mysql',
-            'host' => env('DB_ADMIN_HOST', 'db-admin'),
+            'host' => env('DB_ADMIN_HOST', 'db-core'),
             'port' => env('DB_ADMIN_PORT', '3306'),
             'database' => env('DB_ADMIN_DATABASE') ?: env('APP_NAME', 'laravel').'-'.env('APP_ENV', 'local').'-admin',
             'username' => env('DB_ADMIN_USERNAME', 'root'),

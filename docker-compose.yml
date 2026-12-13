@@ -110,55 +110,20 @@ services:
     networks:
       - local-network
 
-  db-admin:
+  # シャード以外の DB（admin・tool・system・master）を 1 コンテナにまとめる。
+  # DB 名は全部違うので、DB_NAMES に全部渡す。接続（admin・tool・system・master）は別のまま、
+  # 接続先ホスト（DB_ADMIN_HOST など）を全部 db-core にする
+  db-core:
     image: mysql:26.7
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      DB_NAMES: "${APP_NAME:-nexus}-${APP_ENV:-local}-admin ${APP_NAME:-nexus}-testing-admin"
-    ports:
-      - "${PORT_PREFIX:-6}3060:3306"
-    volumes:
-      - db_admin_data:/var/lib/mysql
-      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
-    networks:
-      - local-network
-
-  db-tool:
-    image: mysql:26.7
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      DB_NAMES: "${APP_NAME:-nexus}-${APP_ENV:-local}-tool"
-    ports:
-      - "${PORT_PREFIX:-6}3061:3306"
-    volumes:
-      - db_tool_data:/var/lib/mysql
-      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
-    networks:
-      - local-network
-
-  db-system:
-    image: mysql:26.7
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      DB_NAMES: "${APP_NAME:-nexus}-${APP_ENV:-local}-system ${APP_NAME:-nexus}-testing-system ${APP_NAME:-nexus}-testing-tool-system"
-    ports:
-      - "${PORT_PREFIX:-6}3062:3306"
-    volumes:
-      - db_system_data:/var/lib/mysql
-      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
-    networks:
-      - local-network
-
-  db-master:
-    image: mysql:26.7
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      # admin・tool・system・master の開発用と各 testing 用（tool のテスト用は testing-tool-*）。
       # 末尾はテスト用の 2 つ目の mst DB（版の切り替えのテスト用。版の DB の命名規則に合わせた固定の名前。docs/design/master-distribution/db.md 8.6）
-      DB_NAMES: "${APP_NAME:-nexus}-${APP_ENV:-local}-master ${APP_NAME:-nexus}-testing-master ${APP_NAME:-nexus}-testing-tool-master ${APP_NAME:-nexus}-testing-master-2026010101-0000000000000000"
+      DB_NAMES: "${APP_NAME:-nexus}-${APP_ENV:-local}-admin ${APP_NAME:-nexus}-testing-admin ${APP_NAME:-nexus}-${APP_ENV:-local}-tool ${APP_NAME:-nexus}-${APP_ENV:-local}-system ${APP_NAME:-nexus}-testing-system ${APP_NAME:-nexus}-testing-tool-system ${APP_NAME:-nexus}-${APP_ENV:-local}-master ${APP_NAME:-nexus}-testing-master ${APP_NAME:-nexus}-testing-tool-master ${APP_NAME:-nexus}-testing-master-2026010101-0000000000000000"
     ports:
-      - "${PORT_PREFIX:-6}3063:3306"
+      - "${PORT_PREFIX:-6}3050:3306"
     volumes:
-      - db_master_data:/var/lib/mysql
+      - db_core_data:/var/lib/mysql
       - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
     networks:
       - local-network
@@ -189,19 +154,6 @@ services:
     networks:
       - local-network
 
-  db-shard3:
-    image: mysql:26.7
-    environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
-      DB_NAMES: "${APP_NAME:-nexus}-${APP_ENV:-local}-shard ${APP_NAME:-nexus}-testing-shard"
-    ports:
-      - "${PORT_PREFIX:-6}3163:3306"
-    volumes:
-      - db_shard3_data:/var/lib/mysql
-      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
-    networks:
-      - local-network
-
   redis:
     image: redis:8.4
     ports:
@@ -214,11 +166,7 @@ networks:
     driver: bridge
 
 volumes:
-  db_master_data:
+  db_core_data:
   db_shard1_data:
   db_shard2_data:
-  db_shard3_data:
-  db_admin_data:
-  db_system_data:
-  db_tool_data:
     driver: local

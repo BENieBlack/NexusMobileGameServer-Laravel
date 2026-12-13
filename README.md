@@ -72,17 +72,17 @@ docker compose exec -T tool-php php artisan db:seed --class=AdminAccountSeeder -
 
 ## データベース構成
 
-MySQL は役割ごとにコンテナを分けています（定義は `docker-compose.yml`）。
+MySQL は、シャード以外（system・master・admin・tool）を 1 コンテナ（`db-core`）にまとめ、シャードは 1 コンテナ 1 シャードで分けています（定義は `docker-compose.yml`）。接続（`system` など）は別のままで、接続先ホストが同じ `db-core` なだけです。
 `log_*` は専用のDBを持たず、対応する trx と同じシャードのDBに入ります。
 
 ### 非シャーディングDB
 
 | 接続 | コンテナ | ポート | DB名 | 用途 | 使う側 |
 |---|---|---|---|---|---|
-| `system` | db-system | 63062 | `{APP_NAME}-{APP_ENV}-system` | 全プレイヤー共通（シャード割当・デプロイ管理・**プレイヤー公開情報**・ギルド・フレンド・チャット） | API |
-| `master` | db-master | 63063 | 基底 DB `{APP_NAME}-{APP_ENV}-master` と、版ごとの DB `{APP_NAME}-{APP_ENV}-master-{deploy_key}-{HASH16}` | マスターデータ（下記） | API・Tool |
-| `admin` | db-admin | 63060 | `{APP_NAME}-{APP_ENV}-admin` | 管理者アカウント・権限 | Tool |
-| `tool` | db-tool | 63061 | `{APP_NAME}-{APP_ENV}-tool` | 運営ツール機能（`tol_*`。マスター配信の実行記録など） | Tool |
+| `system` | db-core | 63050 | `{APP_NAME}-{APP_ENV}-system` | 全プレイヤー共通（シャード割当・デプロイ管理・**プレイヤー公開情報**・ギルド・フレンド・チャット） | API |
+| `master` | db-core | 63050 | 基底 DB `{APP_NAME}-{APP_ENV}-master` と、版ごとの DB `{APP_NAME}-{APP_ENV}-master-{deploy_key}-{HASH16}` | マスターデータ（下記） | API・Tool |
+| `admin` | db-core | 63050 | `{APP_NAME}-{APP_ENV}-admin` | 管理者アカウント・権限 | Tool |
+| `tool` | db-core | 63050 | `{APP_NAME}-{APP_ENV}-tool` | 運営ツール機能（`tol_*`。マスター配信の実行記録など） | Tool |
 
 **mst は 2 種類のDBがあります。**
 
@@ -93,13 +93,12 @@ MySQL は役割ごとにコンテナを分けています（定義は `docker-co
 ### シャーディングDB
 
 trx と log は同じDBに入り、DB名は全シャード共通です。
-シャード数は `.env` の `DB_SHARD_COUNT` で制御し、`.env.example` は **3** です。
+シャード数は `.env` の `DB_SHARD_COUNT` で制御し、`.env.example` は **2** です（コンテナは `db-shard1`・`db-shard2` の 2 つ）。
 
 | シャード | コンテナ | ポート | DB名 | 中身 |
 |---------|--------|--------|------|------|
 | 1 | db-shard1 | 63161 | `{APP_NAME}-{APP_ENV}-shard` | `trx_*` と `log_*` |
 | 2 | db-shard2 | 63162 | 同上 | 同上 |
-| 3 | db-shard3 | 63163 | 同上 | 同上 |
 
 プレイヤーがどのシャードに属するかは sys データベースの
 `sys_sharding` / `sys_sharding_node` / `sys_sharding_node_player` で管理します。
@@ -338,8 +337,7 @@ docker compose down --volumes --remove-orphans
 docker ps | grep db-
 
 # ログ確認
-docker compose logs db-system
-docker compose logs db-master
+docker compose logs db-core
 ```
 
 ### マイグレーションエラー

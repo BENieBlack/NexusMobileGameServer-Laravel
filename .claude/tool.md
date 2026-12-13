@@ -17,11 +17,11 @@
 
 | 接続名 | ホスト | 用途 |
 |---|---|---|
-| `admin` | db-admin（`-admin`） | `adm_*`。既定の接続 |
-| `tool` | db-tool（`-tool`） | `tol_*` |
-| `system` | db-system | `sys_player` の参照、`sys_deploy*` への登録・切り替え、`MasterDeployLock`（`GET_LOCK`） |
-| `master` | db-master | **基底 DB**（`{APP_NAME}-{APP_ENV}-master`。版の DB の雛形）。版の DB（`{基底}-{deploy_key}-{hash16}`）・作業用 DB は、この接続のサーバー上に作る |
-| `shard1` / `shard2` / `shard3` | db-shard1〜3 | プレイヤーのログ参照、ダッシュボードの集計 |
+| `admin` | db-core（`-admin`） | `adm_*`。既定の接続 |
+| `tool` | db-core（`-tool`） | `tol_*` |
+| `system` | db-core（`-system`） | `sys_player` の参照、`sys_deploy*` への登録・切り替え、`MasterDeployLock`（`GET_LOCK`） |
+| `master` | db-core（`-master`） | **基底 DB**（`{APP_NAME}-{APP_ENV}-master`。版の DB の雛形）。版の DB（`{基底}-{deploy_key}-{hash16}`）・作業用 DB は、この接続のサーバー上に作る |
+| `shard1`〜`shardN`（N は `DB_SHARD_COUNT`。既定 2） | db-shard1〜N | プレイヤーのログ参照、ダッシュボードの集計 |
 
 - 既定接続は `TOOL_DB_CONNECTION`（既定 `admin`）。共有の `.env` にある `DB_CONNECTION=sqlite` は読まない
 - Eloquent モデルは `app/Models/Admin/` の4つ（AdmAccount, AdmRole, AdmPage, AdmPermission）だけ。tool と他DBは `DB::connection()` で扱う
@@ -90,7 +90,7 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 
 #### テスト
 
-master を使うテストは実 MySQL（db-master）に、テストごとの使い捨て `APP_NAME`（`nxt` + 乱数）の基底 DB・版の DB を作り、終了時に接頭辞で全部消す（`tests/Feature/MasterVersionedTestCase.php`）。system・tool は SQLite のメモリ、ロックと schedule キャッシュはモック。
+master を使うテストは実 MySQL（db-core）に、テストごとの使い捨て `APP_NAME`（`nxt` + 乱数）の基底 DB・版の DB を作り、終了時に接頭辞で全部消す（`tests/Feature/MasterVersionedTestCase.php`）。system・tool は SQLite のメモリ、ロックと schedule キャッシュはモック。
 
 ### ダッシュボード（`/dashboard`）
 

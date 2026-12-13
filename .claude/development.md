@@ -15,17 +15,26 @@ DB 接続・マイグレーションの置き場所は [database.md](./database.
 | api-queue | - | キューのワーカー（`queue:work`、Redis）。通知の保存と Reverb へのブロードキャストを処理する。止まっていると通知が届かない |
 | tool-php | - | 運営ツール（PHP） |
 | tool-web | `${PORT_PREFIX}8091` | 運営ツールの nginx |
-| db-admin | `${PORT_PREFIX:-6}3060` | `{APP_NAME}-{APP_ENV}-admin` と `nexus-testing-admin`（tool のテスト用） |
-| db-tool | `${PORT_PREFIX:-6}3061` | `{APP_NAME}-{APP_ENV}-tool` |
-| db-system | `${PORT_PREFIX:-6}3062` | `-system` と `nexus-testing-system`、`nexus-testing-tool-system`（tool のテスト用） |
-| db-master | `${PORT_PREFIX:-6}3063` | `-master` と `nexus-testing-master`、`nexus-testing-tool-master`（tool のテスト用）、`nexus-testing-master-2026010101-0000000000000000`（版の切り替えのテスト用の 2 つ目の master DB） |
-| db-shard1〜3 | `${PORT_PREFIX:-6}3161`〜`${PORT_PREFIX:-6}3163` | `-shard` と `nexus-testing-shard`（DB名は全シャード共通）。shard1・2 には `nexus-testing-tool-shard`（tool のテスト用）も |
+| db-core | `${PORT_PREFIX:-6}3050` | シャード以外の全 DB（admin・tool・system・master の 4 接続）。`{APP_NAME}-{APP_ENV}-admin`・`-tool`・`-system`・`-master` と、testing 用の `nexus-testing-admin`・`nexus-testing-system`・`nexus-testing-master`、tool のテスト用の `nexus-testing-tool-system`・`nexus-testing-tool-master`、版の切り替えのテスト用の 2 つ目の master DB `nexus-testing-master-2026010101-0000000000000000` |
+| db-shard1・db-shard2 | `${PORT_PREFIX:-6}3161`・`${PORT_PREFIX:-6}3162` | `-shard` と `nexus-testing-shard`（DB名は全シャード共通）と、`nexus-testing-tool-shard`（tool のテスト用） |
 | redis | `${PORT_PREFIX:-6}3790` | キャッシュ（`CACHE_STORE=redis`）。冪等キーやシャード割当のキャッシュもここに入る |
 
 - MySQL の root パスワードは `MYSQL_ROOT_PASSWORD`（既定 `root`）。DB はコンテナ初回起動時に `docker/mysql/init/` のスクリプトが `DB_NAMES` から作る
 - 環境変数はリポジトリ直下の `.env` 1つを api と tool が共有する（`.env.example` から作る）。コンテナには読み取り専用でマウントされる
-- シャード数は `DB_SHARD_COUNT`（`.env.example` は 3）。テストは `phpunit.xml` で 2 に固定している
+- シャード数は `DB_SHARD_COUNT`（`.env.example` は 2。コンテナも 2 つ）。テストは `phpunit.xml` で 2 に固定している
+- シャード以外の接続（`admin`・`tool`・`system`・`master`）は別のままで、接続先ホスト（`DB_ADMIN_HOST`・`DB_TOOL_HOST`・`DB_SYSTEM_HOST`・`DB_MASTER_HOST`）がすべて `db-core`。DB 名はもともと全部違うので 1 つの MySQL に同居できる（`DB_NAMES` で全部渡す）
 - コンテナ名は固定していない（`docker-compose.yml` に `container_name` は無い）。Docker Compose が既定でプロジェクト名（ディレクトリ名）を前置した名前を自動生成するため、`docker exec <コンテナ名>` のような直接参照はせず、`docker compose exec <サービス名>` / `docker compose logs <サービス名>` を使う
+
+## 既存の環境を新しい DB 構成へ移す（db-core への集約）
+
+以前は db-admin・db-tool・db-system・db-master・db-shard1〜3 の 7 コンテナだった。今は `db-core`（シャード以外の全 DB）と `db-shard1`・`db-shard2` の 3 コンテナで、ボリュームの名前も中身も合わない（`db_admin_data` など 4 つと `db_shard3_data` は使われなくなり、`db_core_data` が新しく作られる）。既存の環境は作り直す。
+
+1. `docker compose down --volumes --remove-orphans`（古いボリュームと、定義から消えた `db-shard3` などのコンテナを消す。開発データは消える）
+2. `.env` を `.env.example` に合わせる: `DB_MASTER_HOST`・`DB_SYSTEM_HOST`・`DB_ADMIN_HOST`・`DB_TOOL_HOST` を `db-core` に、`DB_SHARD_COUNT` を `2` に。`DB_SHARD3_*` の行があれば消す。`PORT_PREFIX` を使っているなら db-core のポートは `${PORT_PREFIX:-6}3050`
+3. `api/storage/framework/testing/.migrated`（テスト用 DB のマイグレーションの指紋）を消す。残っていると、DB が空でも「流し済み」と見なされてテスト用 DB にスキーマが入らない
+4. `make up` → `make migrate` → `make seed`（初回は「初回セットアップ」の手順どおり）
+
+`.env` はコンテナに bind マウントされているので、書き換えたら `make down` → `make up` が要る。
 
 ## 同一ホストで複数チェックアウトを並行実行する場合
 
@@ -41,7 +50,7 @@ COMPOSE_PROJECT_NAME=nexus-server-2
 PORT_PREFIX=1
 ```
 
-`PORT_PREFIX` の有効範囲は 1〜5。api-web・tool-web・api-reverb は `8090` 等が元の値なので、6 にすると `68090` のようにポート番号の上限 65535 を超えて `docker compose config` が失敗する（db系・redis は `63060` 等が元の値で 7 以上が同じ理由で無効）。3つ以上を並行実行するなら、2つ目以降をそれぞれ異なる数字にする（例: 2つ目は `PORT_PREFIX=1`、3つ目は `PORT_PREFIX=2`）。
+`PORT_PREFIX` の有効範囲は 1〜5。api-web・tool-web・api-reverb は `8090` 等が元の値なので、6 にすると `68090` のようにポート番号の上限 65535 を超えて `docker compose config` が失敗する（db系・redis は `63050` 等が元の値で 7 以上が同じ理由で無効）。3つ以上を並行実行するなら、2つ目以降をそれぞれ異なる数字にする（例: 2つ目は `PORT_PREFIX=1`、3つ目は `PORT_PREFIX=2`）。
 
 設定後は `make down && make up`（`.env` を変えたら再起動が要る）。どのチェックアウトがどのポートで動いているか忘れないよう、`.env` に書いた値をメモしておく。
 一方だけポートをずらさず両方とも既定値のままにすると、ホスト側ポートの奪い合いで後から起動した方が失敗する（コンテナ自体は別名で2つとも起動してしまうため、`docker compose ps` で意図した方に繋がっているか必ず確認する）。
@@ -118,11 +127,11 @@ docker compose exec -T api-php php artisan test --testsuite=Architecture
 
 ## テスト用の 2 つ目の master DB
 
-版ごとの master DB の切り替えを試すテスト（`api/tests/Feature/MasterVersion/`）は、2 つ目の master DB `{APP_NAME}-testing-master-2026010101-0000000000000000` を使う。`docker-compose.yml` の db-master の `DB_NAMES` が作り、CI は専用の手順で作る。
+版ごとの master DB の切り替えを試すテスト（`api/tests/Feature/MasterVersion/`）は、2 つ目の master DB `{APP_NAME}-testing-master-2026010101-0000000000000000` を使う。`docker-compose.yml` の db-core の `DB_NAMES` が作り、CI は専用の手順で作る。
 
 - DB は MySQL のボリュームの初回作成時にしか作られない。**既存の開発者環境には作られない**ので、次のどちらかをする。
   - `docker compose down -v` でボリュームごと消して作り直す（開発データは `make migrate-fresh` と `make seed` で戻る）
-  - 手で作る: `docker compose exec -T db-master mysql -uroot -proot -e 'CREATE DATABASE IF NOT EXISTS `nexus-testing-master-2026010101-0000000000000000` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'`
+  - 手で作る: `docker compose exec -T db-core mysql -uroot -proot -e 'CREATE DATABASE IF NOT EXISTS `nexus-testing-master-2026010101-0000000000000000` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'`
 - スキーマはテストが `ensureAltMstMigrated()`（`RefreshMultipleDatabases`）で作る。DB が無いと、作り方を添えてそのテストだけ失敗する（他のテストは巻き込まない）。
 - HTTP を通すテストが sys に版を入れるときは、`mst_database` に実在する DB（基底 DB の名前）を入れる。実体の無い名前だと、ミドルウェアがそこへ切り替えて mst を読めない。時計は基本シードの版の `start_at`（2026-02-22）より後にする。
 
@@ -178,4 +187,4 @@ docker compose exec -T api-php grep 'App.Adapters' /tmp/cov.txt
 - **通知が届かない**: `api-queue` が動いているか（`docker compose ps`）、`.env` が `QUEUE_CONNECTION=redis` / `REVERB_HOST=api-reverb` になっているかを見る（`.env.example` 参照）。ジョブの処理状況は `docker compose logs api-queue`。失敗したジョブは system 接続の `failed_jobs` に入る（`QUEUE_FAILED_DRIVER=database-uuids`。`make migrate` で作られる）。一覧は `docker compose exec -T api-php php artisan queue:failed`、再実行は `queue:retry all`。以前の `.env` が `QUEUE_FAILED_DRIVER=file` のままなら `.env.example` に合わせ、常駐の `api-queue` を再起動する（`.env` を変えたら再起動が要る）。`failed_jobs.payload` に個人情報が入りうる点と掃除（`queue:prune-failed --hours=N`、N は運用で決める。現状は手動）は `.claude/database.md` 4節
 - **`.env` を書き換えたのに反映されない**: `.env` は単一ファイルの bind マウントで、起動時のファイル実体に固定される。ファイルを置き換える保存方法だとコンテナは古い内容を読み続けるので、`make down` → `make up`。`config:cache` 済みなら `config:clear` も要る
 - **ローカルの管理者アカウントが無い**: 以前の `tool/phpunit.xml` は開発用の `nexus-local-admin` に `migrate:fresh` を流していた。今は tool のテストは専用の `nexus-testing-*` を使うので消えないが、それ以前に消えた環境では `AdminAccountSeeder` を流し直す（初回セットアップの最後の行）
-- **`./command/setup.sh` は未検証**: コンテナ名・DB 名は現行構成（db-system・db-master・db-admin・db-tool・db-shard*）に合わせたが、全ボリュームを消す破壊的なスクリプトのため通しでは確かめていない。確実なのは「初回セットアップ」の手順。旧 `api/tests/setup-test-db.sh` は参照元が無く旧構成のままだったので削除した
+- **`./command/setup.sh` は未検証**: コンテナ名・DB 名は現行構成（db-core・db-shard*）に合わせたが、全ボリュームを消す破壊的なスクリプトのため通しでは確かめていない。確実なのは「初回セットアップ」の手順。旧 `api/tests/setup-test-db.sh` は参照元が無く旧構成のままだったので削除した

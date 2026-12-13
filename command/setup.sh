@@ -130,7 +130,7 @@ success_message "Docker containers are up and running."
 # ============================================================================
 # "コンテナ名:DB接尾辞" の組。DB名は {APP_NAME}-{APP_ENV}-{接尾辞}
 # シャードの DB 名は全シャード共通（trx_* と log_* が同じ DB に入る）
-DB_TARGETS=("db-system:system" "db-master:master" "db-admin:admin" "db-tool:tool")
+DB_TARGETS=("db-core:system" "db-core:master" "db-core:admin" "db-core:tool")
 for i in $(seq 1 "$SHARD_COUNT"); do
   DB_TARGETS+=("db-shard${i}:shard")
 done
@@ -151,8 +151,12 @@ done
 # 初回起動はデータディレクトリの初期化が走るため、固定のsleepでは足りない。
 echo "Waiting for MySQL containers to be ready..."
 READY_TIMEOUT=180
+WAITED_CONTAINERS=" "
 for target in "${DB_TARGETS[@]}"; do
   container="${target%%:*}"
+  # db-core は複数の DB を持つので、待つのは 1 回だけ
+  case "$WAITED_CONTAINERS" in *" ${container} "*) continue ;; esac
+  WAITED_CONTAINERS+="${container} "
   waited=0
   until "${COMPOSE[@]}" exec -T "$container" mysqladmin ping -uroot -p"${MYSQL_ROOT_PASSWORD}" --silent > /dev/null 2>&1; do
     if [ "$waited" -ge "$READY_TIMEOUT" ]; then
