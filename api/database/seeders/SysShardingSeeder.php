@@ -12,10 +12,10 @@ use Nexus\Core\Models\_BaseModel;
  * SysShardingSeeder
  *
  * トランザクション DB の割り当て先（sys_sharding / sys_sharding_node）を 2 ノードで作る。
- * ローカルは DB_SHARD_COUNT=3（shard1〜shard3）だが、基本のシードでは意図して 2 ノードのままにしている:
+ * 基本のシードは 2 ノード固定にしている（DB_SHARD_COUNT を増やした環境でも変えない）:
  * - CI は 2 シャード固定（db-shard1 / db-shard2）で、ここを 3 にすると CI で割り当てた先が存在しない
  * - 新規ユーザーの割り当ては 2 ノードあれば足りる
- * - shard3 は shard2 の別名として扱う（シーダー・テストの接続一覧は DB_SHARD_COUNT から作る）
+ * - shard3 以降をテストで使うときは shard2 の別名として扱う（シーダー・テストの接続一覧は DB_SHARD_COUNT から作る）
  * 3 ノードで動作を確かめたいときは、検証用に node_count とノードを足す（基本のシードは変えない）。
  */
 class SysShardingSeeder extends Seeder

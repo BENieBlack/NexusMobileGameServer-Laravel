@@ -14,7 +14,7 @@ sequenceDiagram
     participant OP as 運営（シート）
     participant DEV as 開発者
     participant CI as CI / make check
-    participant DB as master DB（db-master）
+    participant DB as master DB（db-core）
     participant T as tool（取り込み・配信）
 
     OP->>OP: 対象の表に id 列を足す（規則は db.md 3 節）

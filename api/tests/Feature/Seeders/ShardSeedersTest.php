@@ -22,7 +22,7 @@ use Tests\TestCase;
  * 今は config('database.pitr.active_shard_connections')（DB_SHARD_COUNT から作られる一覧。
  * ShardAssignmentService と同じ）を見る。
  *
- * テストの環境は 2 シャード固定（phpunit.xml）で、CI には db-shard3 が無い（ホスト名を解決できない）。
+ * テストの環境は 2 シャード固定（phpunit.xml）で、ローカルにも CI にも db-shard3 が無い（ホスト名を解決できない）。
  * そこで config を差し替えて 3 シャードにし、shard3 は shard2 と同じホスト・DB を指すエイリアスにする。
  * 物理 DB は shard2 と共有になるので、「shard3 の接続名が走査された・書かれた」ことは
  * DB::listen で実行されたクエリの接続名から確かめ、作った行は tearDown で消す。
@@ -137,7 +137,7 @@ class ShardSeedersTest extends TestCase
     /** 3 シャードの設定にし、shard2 のエイリアスの shard3 を用意する */
     private function enableThreeShards(): void
     {
-        // shard3 は shard2 と同じホスト・DB を指すエイリアス（db-shard3 が無い CI でも名前解決が要らない）
+        // shard3 は shard2 と同じホスト・DB を指すエイリアス（db-shard3 が無いローカル・CI でも名前解決が要らない）
         config([
             'database.pitr.active_shard_connections' => ['shard1', 'shard2', 'shard3'],
             'database.connections.shard3' => config('database.connections.shard2'),

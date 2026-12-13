@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * AccessCacheService
  *
- * log_access（shard1/shard2/shard3 全シャード）を日次集計し、
+ * log_access（shard1〜shardN 全シャード。N は DB_SHARD_COUNT）を日次集計し、
  * tol_dashboard_access_cache にキャッシュする。
  *
  * キャッシュ戦略（RetentionCacheService と同方式）:
@@ -25,8 +25,17 @@ class AccessCacheService
     // @phpstan-ignore classConstant.unused
     private const CACHE_DAYS = 90;  // 最大保持日数
 
-    /** 全 log シャード接続名 */
-    private const LOG_CONNECTIONS = ['shard1', 'shard2', 'shard3'];
+    /**
+     * 全 log シャード接続名（DB_SHARD_COUNT 分。config('database.shard_count')）
+     *
+     * @return list<string>
+     */
+    private function logConnections(): array
+    {
+        $count = max(1, (int) config('database.shard_count', 2));
+
+        return array_map(static fn (int $i): string => "shard{$i}", range(1, $count));
+    }
 
     /**
      * 指定期間の日次アクセス集計をキャッシュから返す。
@@ -128,7 +137,7 @@ class AccessCacheService
         $uniqueUsers = [];
         $errorCount = 0;
 
-        foreach (self::LOG_CONNECTIONS as $conn) {
+        foreach ($this->logConnections() as $conn) {
             try {
                 $rows = DB::connection($conn)
                     ->table('log_action_api_access')
@@ -199,7 +208,7 @@ class AccessCacheService
     private function getOldestDate(): Carbon
     {
         $oldest = null;
-        foreach (self::LOG_CONNECTIONS as $conn) {
+        foreach ($this->logConnections() as $conn) {
             try {
                 $min = DB::connection($conn)
                     ->table('log_action_api_access')

@@ -276,7 +276,7 @@ trait RefreshMultipleDatabases
     /**
      * 版の切り替えのテスト用の 2 つ目の mst DB の名前
      *
-     * docker-compose.yml の db-master の DB_NAMES と同じ固定の名前（版の DB の命名規則
+     * docker-compose.yml の db-core の DB_NAMES と同じ固定の名前（版の DB の命名規則
      * `{APP_NAME}-{env}-master-{deploy_key}-{HASH 16 文字}` に合わせた例。設計: docs/design/master-distribution/db.md 8.6）。
      */
     protected function altMstDatabaseName(): string

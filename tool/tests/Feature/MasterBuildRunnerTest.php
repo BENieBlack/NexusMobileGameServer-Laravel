@@ -27,7 +27,7 @@ use Tests\TestCase;
 /**
  * MasterBuildRunner（版ごとの mst DB 設計の build。db.md 6.6）のテスト
  *
- * mst は実物の MySQL（db-master）で動かす。名前が衝突しないよう、このテストだけの使い捨ての `APP_NAME`（nxt + 乱数）で
+ * mst は実物の MySQL（db-core）で動かす。名前が衝突しないよう、このテストだけの使い捨ての `APP_NAME`（nxt + 乱数）で
  * 基底 DB `{app}-testing-master` を作り、版の DB・作業用 DB もその接頭辞で作る。終了時に接頭辞の DB を全部消す。
  * tool・system 接続は SQLite のメモリに差し替え（tol_master_deploy_run と sys_* は最小の列で作る）、シートの API・ロック・
  * schedule キャッシュはモック、成果物の置き場は Storage::fake。

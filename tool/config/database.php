@@ -39,7 +39,7 @@ return [
         'admin' => [
             'driver' => 'mysql',
             'url' => env('DB_ADMIN_URL'),
-            'host' => env('DB_ADMIN_HOST', 'db-admin'),
+            'host' => env('DB_ADMIN_HOST', 'db-core'),
             'port' => env('DB_ADMIN_PORT', '3306'),
             'database' => env('DB_ADMIN_DATABASE', 'nexus-local-admin'),
             'username' => env('DB_ADMIN_USERNAME', 'root'),
@@ -59,7 +59,7 @@ return [
         'tool' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),
-            'host' => env('DB_TOOL_HOST', 'db-tool'),
+            'host' => env('DB_TOOL_HOST', 'db-core'),
             'port' => env('DB_TOOL_PORT', '3306'),
             'database' => env('DB_TOOL_DATABASE', 'nexus-local-tool'),
             'username' => env('DB_TOOL_USERNAME', 'root'),
@@ -116,30 +116,10 @@ return [
             ]) : [],
         ],
 
-        'shard3' => [
-            'driver' => 'mysql',
-            'url' => env('DB_URL'),
-            'host' => env('DB_SHARD3_HOST', 'db-shard3'),
-            'port' => env('DB_SHARD3_PORT', '3306'),
-            'database' => env('DB_SHARD_DATABASE', 'nexus-local-shard'),
-            'username' => env('DB_SHARD3_USERNAME', 'root'),
-            'password' => env('DB_SHARD3_PASSWORD', 'root'),
-            'unix_socket' => env('DB_SOCKET', ''),
-            'charset' => env('DB_CHARSET', 'utf8mb4'),
-            'collation' => env('DB_COLLATION', 'utf8mb4_unicode_ci'),
-            'prefix' => '',
-            'prefix_indexes' => true,
-            'strict' => true,
-            'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
-                (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
-            ]) : [],
-        ],
-
         'master' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),
-            'host' => env('DB_MASTER_HOST', 'db-master'),
+            'host' => env('DB_MASTER_HOST', 'db-core'),
             'port' => env('DB_MASTER_PORT', '3306'),
             'database' => env('DB_MASTER_DATABASE') ?: env('APP_NAME', 'laravel').'-'.env('APP_ENV', 'local').'-master',
             'username' => env('DB_MASTER_USERNAME', 'root'),
@@ -159,7 +139,7 @@ return [
         'system' => [
             'driver' => 'mysql',
             'url' => env('DB_URL'),
-            'host' => env('DB_SYSTEM_HOST', 'db-system'),
+            'host' => env('DB_SYSTEM_HOST', 'db-core'),
             'port' => env('DB_SYSTEM_PORT', '3306'),
             'database' => env('DB_SYSTEM_DATABASE', 'nexus-local-system'),
             'username' => env('DB_SYSTEM_USERNAME', 'root'),
