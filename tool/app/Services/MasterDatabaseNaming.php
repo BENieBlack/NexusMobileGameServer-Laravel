@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
  *
  * - DB 名: 版の DB は `{APP_NAME}-{env}-master-{deploy_key}-{hash の先頭 16 文字}`、作業用 DB は
  *   `{APP_NAME}-{env}-master-work-{UTC の YYYYMMDDHHMMSS}-{ランダム 4 文字}`。基底 DB は `{APP_NAME}-{env}-master`
- * - `MasterVersionDatabase` が委譲する。`DROP` の保護（`assertOwnName`）の例外は `MasterVersionDatabase` が投げる
+ * - `MasterVersionDatabase` が `naming` として公開し、呼び出し側が直接使う。`DROP` の保護（`assertOwnName`）の例外は `MasterVersionDatabase` が投げる
  */
 class MasterDatabaseNaming
 {

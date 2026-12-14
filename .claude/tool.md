@@ -56,11 +56,11 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 | finalize（追従検出 → `final.json`） | `MasterFinalizeRunner` | build |
 | rollback・cancel-schedule・cleanup・deactivate / activate・resolve-unknown | `MasterRollbackService`・`MasterCancelScheduleService`・`MasterCleanupService`・`MasterActivationService`・`MasterResolveUnknownService`（共通部分は `MasterDeployOperation`。実行記録は `MasterRunRecord`、start_at の検査は `MasterStartAtResolver` を使う） | どちらも可 |
 | target・artifact-list（読み取りだけ） | `MasterDeployTargetService` | どちらも可 |
-| 版の DB・作業用 DB・基底 DB の命名と設定の検査、識別子の引用 `quote`、hash の長さ `HASH_LENGTH`（DB に触れない。命名は `MasterVersionDatabase` が委譲。`quote`・`HASH_LENGTH` は各所が直接使う） | `MasterDatabaseNaming` | build・import |
+| 版の DB・作業用 DB・基底 DB の命名と設定の検査、識別子の引用 `quote`、hash の長さ `HASH_LENGTH`（DB に触れない。命名は `MasterVersionDatabase` の `naming` で公開。`quote`・`HASH_LENGTH` は各所が直接使う） | `MasterDatabaseNaming` | build・import |
 | 追従検出の row_digest の計算（現在のシートを T で畳み直す。作業用 DB を作って捨てる。`MasterBuildRunner::computeRowDigest` が委譲し、finalize の既定の `digestProvider` もこれを使う） | `MasterRowDigester` | build |
 | シート・マスター定義の読み込み・検証・畳み（build の read → validate → fold と追従検出が共有。実行記録には触れない。`MasterBuildRunner`・`MasterRowDigester` が使う） | `MasterSheetReader` | build |
-| 版の DB・基底 DB のスキーマ検査（`mst_%` の表の一覧・構造・スキーマ版。接続は呼び出し側が渡す。`MasterVersionDatabase` が委譲し、api 側 `MstSchemaFingerprint` と同じ算出） | `MasterSchemaInspector` | build・import |
-| 版の DB の行の入出力（畳み後の採用行・成果物の NDJSON の投入、DB 間の行のコピー、NDJSON の書き出し、往復検査、読み取り専用の接続。接続は呼び出し側が渡す。`MasterVersionDatabase` が委譲。`READ_CONNECTION`・`AUTO_COLUMNS`・`FIXED_TIMESTAMP` はここの定数） | `MasterRowStore` | build・import |
+| 版の DB・基底 DB のスキーマ検査（`mst_%` の表の一覧・構造・スキーマ版。接続は呼び出し側が渡す。`MasterVersionDatabase` の `inspector` で公開し、api 側 `MstSchemaFingerprint` と同じ算出） | `MasterSchemaInspector` | build・import |
+| 版の DB の行の入出力（畳み後の採用行・成果物の NDJSON の投入、DB 間の行のコピー、NDJSON の書き出し、往復検査、読み取り専用の接続。接続は呼び出し側が渡す。`MasterVersionDatabase` の `rows` で公開。`READ_CONNECTION`・`AUTO_COLUMNS`・`FIXED_TIMESTAMP` はここの定数） | `MasterRowStore` | build・import |
 | 利用者に出してよい例外の文言 `safeMessage`（状態を持たない static。QueryException の SQL・バインド値を出さない） | `MasterErrorMessage` | build・import |
 | 実行記録（`tol_master_deploy_run`）の作成・更新・summary の符号化・時刻の文字列化（状態を持たない。`runId`・`summary`・`created` は `MasterDeployOperation` が持って引数で渡す。各操作が `runRecord` として使う。排他・実行記録の流れ `runLocked` と失敗の後始末 `failRun` は `MasterDeployOperation` にあり、build も同じものを使う。失敗時の DROP は、sys の COMMIT の成否が不明なら版の DB を残し、作業用 DB は常に捨てる） | `MasterRunRecord` | build・import |
 | 明示された start_at の検査（過去・近すぎ・形式。状態を持たない。`MasterDeployOperation` が `startAtResolver` として持ち、build・import が使う） | `MasterStartAtResolver` | build・import |
@@ -95,7 +95,7 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 
 - 終了コード: 0 成功（警告つきを含む）/ 1 実行中の失敗・想定外 / 2 入力・検証の失敗 / 3 排他 / 4 環境・状態の前提で拒否（対応表は `App\Support\MasterDeployFailure::exitCode`）
 - 出力は結果の表と `error_list` を標準出力に。日時は UTC に JST を併記する。`adm_account_id` は null で記録される
-- `mst:migrate-versions`（api 側。版の DB 全部にマイグレーションを流して `schema_fingerprint` を更新する）は凍結後に使う。tool の build・import と同じ `MasterDeployLock` の名前のロックを取る。指紋の算出とロック名は tool と同じで、`packages/nexus-core/src/MasterDeploy/` と tool の `MasterSchemaInspector`（`MasterVersionDatabase` が委譲）・`MasterDeployLock` が互いのコメントで参照し、一致は tool の `MstSchemaFingerprintParityTest`・`MasterDeployLockNameParityTest` が確かめる
+- `mst:migrate-versions`（api 側。版の DB 全部にマイグレーションを流して `schema_fingerprint` を更新する）は凍結後に使う。tool の build・import と同じ `MasterDeployLock` の名前のロックを取る。指紋の算出とロック名は tool と同じで、`packages/nexus-core/src/MasterDeploy/` と tool の `MasterSchemaInspector`・`MasterDeployLock` が互いのコメントで参照し、一致は tool の `MstSchemaFingerprintParityTest`・`MasterDeployLockNameParityTest` が確かめる
 
 #### テスト
 

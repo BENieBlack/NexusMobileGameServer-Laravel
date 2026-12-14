@@ -29,7 +29,7 @@ class MasterRowStoreTest extends MasterVersionedTestCase
 
     private function newDatabase(): string
     {
-        $name = $this->databases->workName();
+        $name = $this->databases->naming->workName();
         $this->databases->createFromBase($name);
 
         return $name;
@@ -57,7 +57,7 @@ class MasterRowStoreTest extends MasterVersionedTestCase
      */
     private function definitionOf(string $database, string $table): array
     {
-        foreach ($this->databases->schemaDefinition($database) as $definition) {
+        foreach ($this->databases->inspector->schemaDefinition($this->databases->connection(), $database) as $definition) {
             if ($definition['name'] === $table) {
                 return $definition;
             }
@@ -185,7 +185,7 @@ class MasterRowStoreTest extends MasterVersionedTestCase
         $this->store->loadFolded(DB::connection('master'), $database, $this->folded());
         $connection = DB::connection('master');
         $tables = [];
-        foreach ($this->databases->schemaDefinition($database) as $definition) {
+        foreach ($this->databases->inspector->schemaDefinition($this->databases->connection(), $database) as $definition) {
             $result = $this->store->exportRows($database, $definition);
             $tables[] = ['name' => $definition['name'], 'row_count' => $result['row_count'], 'data_sha256' => $result['sha256']];
         }
@@ -218,7 +218,7 @@ class MasterRowStoreTest extends MasterVersionedTestCase
         try {
             $tables = [];
             $schemaTables = [];
-            foreach ($this->databases->schemaDefinition($source) as $definition) {
+            foreach ($this->databases->inspector->schemaDefinition($this->databases->connection(), $source) as $definition) {
                 $result = $this->store->exportRows($source, $definition, $dir.'/data/'.$definition['name'].'.ndjson');
                 $tables[] = ['name' => $definition['name'], 'row_count' => $result['row_count'], 'data_sha256' => $result['sha256']];
                 $schemaTables[] = [

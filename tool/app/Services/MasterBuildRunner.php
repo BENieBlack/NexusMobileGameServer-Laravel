@@ -92,7 +92,7 @@ class MasterBuildRunner extends MasterDeployOperation
         } catch (MasterDeployKeyException $e) {
             throw $this->fromKeyException($e);
         }
-        $this->databases->assertConfiguration();
+        $this->databases->naming->assertConfiguration();
 
         return $dryRun
             ? $this->runDry($target, $startAtInput)
@@ -157,11 +157,11 @@ class MasterBuildRunner extends MasterDeployOperation
 
             // work_db: 作業用 DB を作って採用行を入れる。この run が作った DB なので、失敗しても DROP してよい
             $this->runRecord->update($this->runId, ['phase' => 'work_db'], true);
-            $work = $this->databases->workName();
+            $work = $this->databases->naming->workName();
             $this->recordCreated($work, true);
             $this->databases->createFromBase($work);
             try {
-                $loaded = $this->databases->loadFolded($work, $prepared['folded']);
+                $loaded = $this->databases->rows->loadFolded($this->databases->connection(), $work, $prepared['folded']);
             } catch (Throwable $e) {
                 throw $this->sheetReader->loadFailed($e);
             }
@@ -355,7 +355,7 @@ class MasterBuildRunner extends MasterDeployOperation
      */
     private function ensureVersionDatabase(int $deployKey, array $built, string $work): array
     {
-        $baseFingerprint = $this->databases->schemaFingerprint($this->databases->baseDatabase());
+        $baseFingerprint = $this->databases->inspector->schemaFingerprint($this->databases->connection(), $this->databases->naming->baseDatabase());
         $existing = DB::connection('system')->table('sys_deploy_master')->where('deploy_key', $deployKey)->where('hash', $built['hash'])->first();
 
         $restored = false;
@@ -368,11 +368,11 @@ class MasterBuildRunner extends MasterDeployOperation
 
         // build の採用は「sys に行が無い孤児」だけ（行があれば collision）なので、採用してよい行 id は null
         $created = $this->provisioner->provision(
-            $this->databases->versionName($deployKey, $built['hash']),
+            $this->databases->naming->versionName($deployKey, $built['hash']),
             $built['schema_fingerprint'],
             $built['data_table_list'],
             null,
-            fn (string $n) => $this->databases->copyRows($work, $n),
+            fn (string $n) => $this->databases->rows->copyRows($this->databases->connection(), $work, $n),
             $this->beginCreate(...),
         );
 

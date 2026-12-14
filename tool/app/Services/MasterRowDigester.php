@@ -58,12 +58,12 @@ class MasterRowDigester
     public function compute(int $deployKey): array
     {
         $prepared = $this->sheetReader->prepare($deployKey, false);
-        $work = $this->databases->workName();
+        $work = $this->databases->naming->workName();
         $localDir = sys_get_temp_dir().'/nexus-digest-'.bin2hex(random_bytes(6));
         try {
             $this->databases->createFromBase($work);
             try {
-                $this->databases->loadFolded($work, $prepared['folded']);
+                $this->databases->rows->loadFolded($this->databases->connection(), $work, $prepared['folded']);
             } catch (Throwable $e) {
                 throw $this->sheetReader->loadFailed($e);
             }

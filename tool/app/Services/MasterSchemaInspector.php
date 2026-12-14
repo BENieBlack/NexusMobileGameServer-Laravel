@@ -9,7 +9,7 @@ use Illuminate\Database\ConnectionInterface;
  *
  * 設計: docs/design/master-distribution/db.md 4.4（スキーマ版）・4.8
  *
- * - 接続は呼び出し側（`MasterVersionDatabase`）が呼び出し時に渡す。`MasterVersionDatabase` の同名メソッドが委譲する
+ * - 接続は呼び出し側が呼び出し時に渡す（`MasterVersionDatabase::connection()`）。`MasterVersionDatabase` が `inspector` として公開し、呼び出し側が直接使う
  * - 算出は api 側の `packages/nexus-core/src/MasterDeploy/MstSchemaFingerprint.php` と同じにする（変えるときは両方を直す。
  *   一致は `MstSchemaFingerprintParityTest` が確かめる）
  */
