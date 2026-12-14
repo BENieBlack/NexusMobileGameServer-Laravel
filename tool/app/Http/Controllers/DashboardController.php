@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\AccessCacheService;
 use App\Services\RetentionCacheService;
+use App\Support\LogShardConnections;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -103,11 +104,8 @@ class DashboardController extends Controller
                 break;
             case 'all':
                 // 最古のデータから取得
-                $oldestRecord = DB::connection('shard1')
-                    ->table('log_action_in_app_purchase')
-                    ->orderBy('system_at', 'asc')
-                    ->first();
-                $startTime = $oldestRecord ? Carbon::parse($oldestRecord->system_at) : $now->copy()->subYear();
+                $oldestAt = $this->oldestPurchaseAt();
+                $startTime = $oldestAt !== null ? Carbon::parse($oldestAt) : $now->copy()->subYear();
                 $interval = 43200; // 1ヶ月（30日）
                 $format = 'Y/m';
                 $groupBy = 'month';
@@ -167,102 +165,23 @@ class DashboardController extends Controller
             $current->addMinutes($interval);
         }
 
-        // 通貨コードの取得
-        $currencies = DB::connection('shard1')
-            ->table('log_action_in_app_purchase')
-            ->where('status', 'Purchased') // 購入完了のみ
-            ->where('system_at', '>=', $startTime)
-            ->where('system_at', '<=', $now)
-            ->distinct()
-            ->pluck('currency_code')
-            ->toArray();
+        // 通貨コードの取得（プレイヤーは各シャードに分かれるので、全シャードの通貨を合わせる）
+        $currencies = $this->purchasedCurrencies($startTime, $now);
+
+        // 期間ごとの時間枠の式（log_action_in_app_purchase.system_at を丸める）
+        $slotExpression = $this->revenueSlotExpression($period);
 
         // 通貨別のデータセットを作成
         $datasets = [];
 
         foreach ($currencies as $currency) {
-            // log_in_app_purchaseテーブルから通貨別に集計
-            if (in_array($period, ['1month', '6months'])) {
-                // 1ヶ月・半年: 日単位で集計
-                $revenueData = DB::connection('shard1')
-                    ->table('log_action_in_app_purchase')
-                    ->selectRaw("
-                        DATE_FORMAT(system_at, '%Y-%m-%d 00:00:00') as time_slot,
-                        SUM(pay_amount) as total_amount
-                    ")
-                    ->where('status', 'Purchased')
-                    ->where('currency_code', $currency)
-                    ->where('system_at', '>=', $startTime)
-                    ->where('system_at', '<=', $now)
-                    ->groupBy('time_slot')
-                    ->orderBy('time_slot')
-                    ->get()
-                    ->keyBy('time_slot');
-            } elseif (in_array($period, ['1year', 'all'])) {
-                // 1年・通年: 月単位で集計
-                $revenueData = DB::connection('shard1')
-                    ->table('log_action_in_app_purchase')
-                    ->selectRaw("
-                        DATE_FORMAT(system_at, '%Y-%m-01 00:00:00') as time_slot,
-                        SUM(pay_amount) as total_amount
-                    ")
-                    ->where('status', 'Purchased')
-                    ->where('currency_code', $currency)
-                    ->where('system_at', '>=', $startTime)
-                    ->where('system_at', '<=', $now)
-                    ->groupBy('time_slot')
-                    ->orderBy('time_slot')
-                    ->get()
-                    ->keyBy('time_slot');
-            } elseif ($period === '1day') {
-                // 1日: 30分単位で集計
-                $revenueData = DB::connection('shard1')
-                    ->table('log_action_in_app_purchase')
-                    ->selectRaw("
-                        CONCAT(
-                            DATE_FORMAT(system_at, '%Y-%m-%d %H:'),
-                            CASE 
-                                WHEN MINUTE(system_at) < 30 THEN '00:00'
-                                ELSE '30:00'
-                            END
-                        ) as time_slot,
-                        SUM(pay_amount) as total_amount
-                    ")
-                    ->where('status', 'Purchased')
-                    ->where('currency_code', $currency)
-                    ->where('system_at', '>=', $startTime)
-                    ->where('system_at', '<=', $now)
-                    ->groupBy('time_slot')
-                    ->orderBy('time_slot')
-                    ->get()
-                    ->keyBy('time_slot');
-            } else {
-                // 1週間、2週間: 2時間または4時間単位で集計
-                $hours = $period === '1week' ? 2 : 4;
-                $revenueData = DB::connection('shard1')
-                    ->table('log_action_in_app_purchase')
-                    ->selectRaw("
-                        CONCAT(
-                            DATE_FORMAT(system_at, '%Y-%m-%d '),
-                            LPAD((HOUR(system_at) DIV {$hours}) * {$hours}, 2, '0'),
-                            ':00:00'
-                        ) as time_slot,
-                        SUM(pay_amount) as total_amount
-                    ")
-                    ->where('status', 'Purchased')
-                    ->where('currency_code', $currency)
-                    ->where('system_at', '>=', $startTime)
-                    ->where('system_at', '<=', $now)
-                    ->groupBy('time_slot')
-                    ->orderBy('time_slot')
-                    ->get()
-                    ->keyBy('time_slot');
-            }
+            // log_action_in_app_purchase を通貨別に、全シャードで時間枠ごとに合算する
+            $revenueData = $this->revenueBySlot($currency, $slotExpression, $startTime, $now);
 
             // データを時間枠にマッピング
             $amounts = [];
             foreach ($timeSlots as $slot) {
-                $amounts[] = isset($revenueData[$slot]) ? (float) $revenueData[$slot]->total_amount : 0;
+                $amounts[] = $revenueData[$slot] ?? 0;
             }
 
             $datasets[] = [
@@ -275,5 +194,116 @@ class DashboardController extends Controller
             'labels' => $labels,
             'datasets' => $datasets,
         ];
+    }
+
+    /**
+     * 全シャードのうち最も古い購入ログの日時（無ければ null）
+     */
+    private function oldestPurchaseAt(): ?string
+    {
+        $oldest = null;
+
+        foreach (LogShardConnections::names() as $connection) {
+            $at = DB::connection($connection)->table('log_action_in_app_purchase')->min('system_at');
+
+            if ($at !== null && ($oldest === null || (string) $at < $oldest)) {
+                $oldest = (string) $at;
+            }
+        }
+
+        return $oldest;
+    }
+
+    /**
+     * 期間内に購入完了があった通貨コード（全シャードの和集合。最初に見つかった順）
+     *
+     * @return list<string>
+     */
+    private function purchasedCurrencies(Carbon $startTime, Carbon $now): array
+    {
+        $currencies = [];
+
+        foreach (LogShardConnections::names() as $connection) {
+            $found = DB::connection($connection)
+                ->table('log_action_in_app_purchase')
+                ->where('status', 'Purchased') // 購入完了のみ
+                ->where('system_at', '>=', $startTime)
+                ->where('system_at', '<=', $now)
+                ->distinct()
+                ->pluck('currency_code')
+                ->toArray();
+
+            foreach ($found as $currency) {
+                $currencies[] = (string) $currency;
+            }
+        }
+
+        return array_values(array_unique($currencies));
+    }
+
+    /**
+     * 期間ごとの時間枠の SQL 式（system_at を、日・月・30 分・2 時間または 4 時間に丸める）
+     */
+    private function revenueSlotExpression(string $period): string
+    {
+        if (in_array($period, ['1month', '6months'])) {
+            // 1ヶ月・半年: 日単位
+            return "DATE_FORMAT(system_at, '%Y-%m-%d 00:00:00')";
+        }
+
+        if (in_array($period, ['1year', 'all'])) {
+            // 1年・通年: 月単位
+            return "DATE_FORMAT(system_at, '%Y-%m-01 00:00:00')";
+        }
+
+        if ($period === '1day') {
+            // 1日: 30分単位
+            return "CONCAT(
+                DATE_FORMAT(system_at, '%Y-%m-%d %H:'),
+                CASE
+                    WHEN MINUTE(system_at) < 30 THEN '00:00'
+                    ELSE '30:00'
+                END
+            )";
+        }
+
+        // 1週間、2週間: 2時間または4時間単位
+        $hours = $period === '1week' ? 2 : 4;
+
+        return "CONCAT(
+            DATE_FORMAT(system_at, '%Y-%m-%d '),
+            LPAD((HOUR(system_at) DIV {$hours}) * {$hours}, 2, '0'),
+            ':00:00'
+        )";
+    }
+
+    /**
+     * 通貨 1 つの購入金額を、時間枠ごとに全シャードで合算する
+     *
+     * @return array<string, float> 時間枠（Y-m-d H:i:s）=> 合計金額
+     */
+    private function revenueBySlot(string $currency, string $slotExpression, Carbon $startTime, Carbon $now): array
+    {
+        $totals = [];
+
+        foreach (LogShardConnections::names() as $connection) {
+            $rows = DB::connection($connection)
+                ->table('log_action_in_app_purchase')
+                ->selectRaw("{$slotExpression} as time_slot, SUM(pay_amount) as total_amount")
+                ->where('status', 'Purchased')
+                ->where('currency_code', $currency)
+                ->where('system_at', '>=', $startTime)
+                ->where('system_at', '<=', $now)
+                ->groupBy('time_slot')
+                ->orderBy('time_slot')
+                ->get();
+
+            foreach ($rows as $row) {
+                $slot = (string) $row->time_slot;
+                $totals[$slot] = ($totals[$slot] ?? 0) + (float) $row->total_amount;
+            }
+        }
+
+        return $totals;
     }
 }

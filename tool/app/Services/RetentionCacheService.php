@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\CalculateRetentionJob;
+use App\Support\LogShardConnections;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -116,36 +117,64 @@ class RetentionCacheService
      */
     public function calculateAndCache(string $cohortDate): ?object
     {
+        ['new_users' => $newUsers, 'retention' => $retentionData] = $this->aggregateFromLogs($cohortDate);
+
+        $this->upsert($cohortDate, $newUsers, $retentionData);
+
+        return DB::connection('tool')
+            ->table('tol_dashboard_retention')
+            ->where('cohort_date', $cohortDate)->first();
+    }
+
+    /**
+     * 指定コホート日の新規ユーザー数と継続率を、全シャードのアクセスログから求める（書き込みはしない）
+     *
+     * プレイヤーのログは 1 つのシャードにだけ入るので、各シャードで集計して合わせる。
+     *
+     * @return array{new_users: int, retention: array<string, float|null>}
+     */
+    public function aggregateFromLogs(string $cohortDate): array
+    {
         $today = Carbon::today();
         $cohort = Carbon::parse($cohortDate);
 
-        $newUserRows = DB::connection('shard1')
-            ->table('log_action_api_access')
-            ->selectRaw('sys_player_id, MIN(DATE(system_at)) as first_day')
-            ->groupBy('sys_player_id')
-            ->havingRaw('first_day = ?', [$cohortDate])
-            ->get();
+        // 各シャードで初回アクセス日を求め、コホート日が初回のプレイヤーを集める
+        $playerIds = [];
+        foreach (LogShardConnections::names() as $connection) {
+            $ids = DB::connection($connection)
+                ->table('log_action_api_access')
+                ->selectRaw('sys_player_id, MIN(DATE(system_at)) as first_day')
+                ->groupBy('sys_player_id')
+                ->havingRaw('first_day = ?', [$cohortDate])
+                ->pluck('sys_player_id')
+                ->all();
 
-        $newUsers = $newUserRows->count();
-
-        if ($newUsers === 0) {
-            $this->upsert($cohortDate, 0, array_fill_keys(
-                array_map(fn ($d) => "d{$d}", self::RETENTION_DAYS), null
-            ));
-
-            return DB::connection('tool')
-                ->table('tol_dashboard_retention')
-                ->where('cohort_date', $cohortDate)->first();
+            $playerIds = array_merge($playerIds, $ids);
         }
 
-        $playerIds = $newUserRows->pluck('sys_player_id')->all();
+        $newUsers = count($playerIds);
 
-        $allVisits = DB::connection('shard1')
-            ->table('log_action_api_access')
-            ->whereIn('sys_player_id', $playerIds)
-            ->selectRaw('sys_player_id, DATE(system_at) as visit_date')
-            ->distinct()
-            ->get()
+        if ($newUsers === 0) {
+            return [
+                'new_users' => 0,
+                'retention' => array_fill_keys(array_map(fn ($d) => "d{$d}", self::RETENTION_DAYS), null),
+            ];
+        }
+
+        // 訪問日は、プレイヤーのいるシャードにだけある（ほかのシャードでは該当しない）
+        $visitRows = collect();
+        foreach (LogShardConnections::names() as $connection) {
+            $visitRows = $visitRows->concat(
+                DB::connection($connection)
+                    ->table('log_action_api_access')
+                    ->whereIn('sys_player_id', $playerIds)
+                    ->selectRaw('sys_player_id, DATE(system_at) as visit_date')
+                    ->distinct()
+                    ->get()
+            );
+        }
+
+        $allVisits = $visitRows
             ->groupBy('sys_player_id')
             ->map(fn ($rows) => $rows->pluck('visit_date')->flip()->all());
 
@@ -166,11 +195,7 @@ class RetentionCacheService
             $retentionData["d{$days}"] = round($retained / $newUsers * 100, 2);
         }
 
-        $this->upsert($cohortDate, $newUsers, $retentionData);
-
-        return DB::connection('tool')
-            ->table('tol_dashboard_retention')
-            ->where('cohort_date', $cohortDate)->first();
+        return ['new_users' => $newUsers, 'retention' => $retentionData];
     }
 
     /**
