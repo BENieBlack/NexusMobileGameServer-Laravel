@@ -71,6 +71,15 @@ if [ "${ARGS[0]:-}" = "migrate" ]; then
     exit 1
 fi
 
+# up の前にビルドキャッシュを掃除する。
+# 溜まるとディスクが埋まり、MySQL が書けずにテスト用 DB が壊れる（errno 28）ため。
+# 消すのはビルドキャッシュだけ（データ・イメージ・ボリュームは消えない。次のビルドが少し遅くなる）。
+# 失敗しても up は続ける。
+if [ "${ARGS[0]:-}" = "up" ]; then
+    echo "Pruning Docker build cache..."
+    docker builder prune -f > /dev/null 2>&1 || echo "Warning: ビルドキャッシュの掃除に失敗しました（続行します）。"
+fi
+
 # Laravel Sail バイナリに委譲
 if [ "$SERVICE" = "tool-php" ]; then
     exec "$PROJECT_ROOT/tool/vendor/bin/sail" "${ARGS[@]}"
