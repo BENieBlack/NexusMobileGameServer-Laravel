@@ -2,8 +2,6 @@
 
 namespace App\Models\Master;
 
-use Illuminate\Database\Eloquent\Relations\HasMany;
-
 /**
  * MstTradeProduct Model
  *
@@ -54,14 +52,6 @@ class MstTradeProduct extends _BaseMst
     ];
 
     public $timestamps = true;
-
-    /**
-     * @return HasMany<MstTradeProductL10n, $this>
-     */
-    public function l10n(): HasMany
-    {
-        return $this->hasMany(MstTradeProductL10n::class, 'mst_trade_product_id', 'id');
-    }
 
     public function getId(): string
     {

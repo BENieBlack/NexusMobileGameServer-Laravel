@@ -100,7 +100,7 @@ public function handle(int $sysPlayerId, int $trxUnitId, string $mstItemId, int 
 - `toArray()` と `toResponseArray()` の使い分け: Model の `toArray()` は DB の列をそのまま出す内部用（ログ・デバッグなど）で、API のレスポンスには使わない。API に出す配列は必ず `toResponseArray()`（日付の ISO8601 化と内部列の除外をする）。Response / DTO の `toArray()` は Laravel の `Arrayable` の契約で、API の形そのものを返す。Response の中で Model を配列にするときは `toResponseArray()` を呼ぶ。
 - レスポンス用の配列は `toResponseArray()`。基底が `sys_player_id` / `uuid` / `created_at` / `updated_at` を除く。`id` を `{テーブル名}_id` に変えるときはオーバーライドする（`TrxUnit::toResponseArray()`）。
 - 定数は Model に置かず `Domain/{Context}/Constants/` かパッケージの `Constants/` に置く。
-- 多言語は l10n。`<親>__l10n` テーブルにもモデルを作り、親から `l10n(): HasMany` で引く（`api/app/Models/Master/MstMessageL10n.php`）。i18n は使わない。
+- 多言語は l10n。`<親>__l10n` にはモデルを作らず、`l10n()` リレーションも持たない（NoL10nModelTest）。親の Repository が親テーブルと JOIN して読み、親と一緒にキャッシュする（`api/app/Repositories/Master/MstMessageRepository.php`）。l10n の列は実在するカラムではないので `@property` に書かず、型付き getter（`getTitle()` など）だけを親モデルに足す。i18n は使わない。
 
 例: `api/app/Models/Shard/TrxUnit.php`
 

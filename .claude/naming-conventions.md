@@ -43,7 +43,7 @@
 | リスナー | `Domain/{Context}/Listeners/` | `{動作}On{Event}` | `RecoverStaminaOnPlayerLevelUp` |
 | 配布ハンドラ | `Domain/{Context}/Handlers/` | `{Name}DeliveryHandler` | `AlbumRecordingDeliveryHandler` |
 | 例外の変換 | `Domain/{Context}/Support/` | `{Context}ExceptionTranslator` | `FriendExceptionTranslator` |
-| Model | `api/app/Models/{System,Master,Shard}/` | テーブル名の PascalCase | `TrxUnit`, `SysFriendApply`, `MstMessageL10n` |
+| Model | `api/app/Models/{System,Master,Shard}/` | テーブル名の PascalCase | `TrxUnit`, `SysFriendApply`, `MstMessage` |
 | Repository | `api/app/Repositories/{System,Master,Shard}/` | `{Model}Repository`（Model と 1 対 1。組で書く Repository は作らない） | `TrxUnitRepository` |
 | Repository（パッケージ契約の実装） | 同上 | `{Name}RepositoryAdapter` | `GuildRepositoryAdapter` |
 | Repository の契約 | `packages/*/src/Repositories/` | `{Name}RepositoryInterface` | `FriendApplyRepositoryInterface` |
@@ -57,7 +57,7 @@
 - ServiceLayerTest がクラス名の末尾を検査する: `Domain/*/Services/` は `Service`（パッケージ契約の実装は除く）、`Domain/*/UseCases/` は `UseCase`、`Repositories/` は `Repository` / `RepositoryInterface` / `RepositoryAdapter`。
 - DTO にサフィックス（`Dto` / `DTO`）を付けず、ディレクトリは `DataTransferObjects` にする（DataTransferObjectNamingTest）。
 - `Request` は HTTP リクエストのクラス専用。申請を表すテーブル・モデルは `Apply` を使う（`sys_friend_apply` / `SysFriendApply`、`SysGuildApply`）。
-- 多言語は l10n で統一し i18n は使わない。テーブル `<親>__l10n`、モデル `{親Model}L10n`、親からのリレーション `l10n()`（`api/app/Models/Master/MstMessage.php`）。
+- 多言語は l10n で統一し i18n は使わない。テーブルは `<親>__l10n`。L10n のモデル（`{親Model}L10n`）と親の `l10n()` リレーションは作らない（NoL10nModelTest）。読み方は `api/app/Repositories/Master/MstMessageRepository.php`。
 
 ## ディレクトリ
 

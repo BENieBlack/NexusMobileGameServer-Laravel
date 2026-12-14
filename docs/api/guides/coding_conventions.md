@@ -688,6 +688,7 @@ class MstUnit extends _BaseMst
 #### ローカライズテーブル (L10n) の重要なルール
 - **ローカライズテーブル（`*_l10n`）にはModelクラスを作成しない**
 - マスターデータのJSON配信時に、メインテーブルとL10nテーブルをJOINしてJSON化する
+- API で読むときは、親の Repository が親テーブルと `__l10n` を JOIN し、親と一緒にキャッシュする（言語をキーに含める。`.claude/database.md` 6 節、見本は `MstMessageRepository`）
 - 理由:
   - ローカライズデータは単独で扱うことがなく、常にメインテーブルと一緒に使用される
   - Modelを作成すると無駄なファイルが増え、保守性が低下する
@@ -700,20 +701,26 @@ class MstUnit extends _BaseMst
 // App\Models\Master\MstItemL10n.php
 // App\Models\Master\MstEquipmentL10n.php
 
-// ✅ Repositoryで直接クエリ
-class MstUnitRepository extends _BaseMstRepository
+// ✅ 親の Repository が JOIN して読み、親と一緒に言語ごとにキャッシュする
+// 実例: api/app/Repositories/Master/MstMessageRepository.php
+class MstMessageRepository extends _BaseMstRepository
 {
-    public function selectAllWithL10n(string $locale): Collection
+    protected string $modelClass = MstMessage::class;
+
+    // 基底の「Model::all() を読む」部分を上書きし、リクエストの言語の行を JOIN する
+    protected function loadAllRecords(): iterable
     {
-        return DB::connection('master')
-            ->table('mst_unit')
-            ->leftJoin('mst_unit_l10n', function ($join) use ($locale) {
-                $join->on('mst_unit.id', '=', 'mst_unit_l10n.unit_id')
-                     ->where('mst_unit_l10n.locale', '=', $locale);
+        return $this->modelClass::query()
+            ->leftJoin('mst_message__l10n as l10n_req', function ($join) {
+                $join->on('l10n_req.mst_message_id', '=', 'mst_message.id')
+                    ->where('l10n_req.language', '=', ApiSession::getLanguage());
             })
-            ->select('mst_unit.*', 'mst_unit_l10n.name', 'mst_unit_l10n.description')
+            ->select('mst_message.*', 'l10n_req.title as l10n_title')
             ->get();
     }
+
+    // キャッシュのキーに言語を含める（mst:{DB名}:mst_message:{language}:all）。
+    // cacheKeysToClear() も上書きして、全サポート言語のキーを消す
 }
 ```
 

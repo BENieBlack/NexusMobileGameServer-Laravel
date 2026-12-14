@@ -28,7 +28,7 @@ sequenceDiagram
     Note over U: Request の検証（範囲外の category・priority は 422）
     U->>R: selectByPlayerId(自分, 絞り込み)
     R->>DB: category / priority があれば mst_mailbox から該当 ID を先に引く
-    R->>DB: trx_mailbox（自分・is_delete=0・期限内）+ mstMailbox・message.l10n・contentCollection・trxPlayer をまとめて読む
+    R->>DB: trx_mailbox（自分・is_delete=0・期限内）+ mstMailbox・contentCollection・trxPlayer をまとめて読む（メッセージの文言はマスターのキャッシュ `MstMessageRepository` から引く）
     R->>R: 優先度 → 作成日時の新しい順に PHP で並べる
     U->>R: countUnreadByCategory(自分)
     R->>DB: 自分・未削除・期限内・read_at が NULL（絞り込みの影響を受けない）

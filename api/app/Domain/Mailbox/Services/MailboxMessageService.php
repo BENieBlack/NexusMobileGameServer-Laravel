@@ -2,10 +2,8 @@
 
 namespace App\Domain\Mailbox\Services;
 
-use App\Models\Master\MstMessage;
-use App\Models\Master\MstMessageL10n;
 use App\Models\Shard\TrxMailbox;
-use App\Persistence\ApiSession;
+use App\Repositories\Master\MstMessageRepository;
 use Nexus\Core\Support\CustomCollection;
 
 /**
@@ -19,23 +17,22 @@ class MailboxMessageService
 {
     public function __construct(
         private readonly TemplateEngine $templateEngine,
+        private readonly MstMessageRepository $mstMessageRepository,
     ) {}
 
     /**
      * メールごとのタイトルと本文を、リクエストの言語でレンダリングして返す
+     *
+     * 言語の選択（該当言語の行が無ければ既定言語の行）は MstMessageRepository が JOIN で済ませている。
      *
      * @param  CustomCollection<int, TrxMailbox>  $trxMailboxCollection
      * @return array<int, array{title: string, body: string}> trx_mailbox.id をキーにした文言
      */
     public function renderMessages(CustomCollection $trxMailboxCollection): array
     {
-        // 言語はAccept-LanguageからResolveLanguageミドルウェアが決めている
-        $language = ApiSession::getLanguage();
-        $defaultLanguage = (string) config('language.default');
-
         $messages = [];
         foreach ($trxMailboxCollection as $trxMailbox) {
-            $messages[$trxMailbox->getId()] = $this->renderOne($trxMailbox, $language, $defaultLanguage);
+            $messages[$trxMailbox->getId()] = $this->renderOne($trxMailbox);
         }
 
         return $messages;
@@ -44,27 +41,19 @@ class MailboxMessageService
     /**
      * @return array{title: string, body: string}
      */
-    private function renderOne(TrxMailbox $trxMailbox, string $language, string $defaultLanguage): array
+    private function renderOne(TrxMailbox $trxMailbox): array
     {
-        $mstMessage = $trxMailbox->mstMailbox?->message;
-
-        // 該当言語の文言が無い場合は既定言語にフォールバックする（空文字を返さない）。
-        // l10n は一覧の取得時にまとめて読んであるので、ここでは SELECT しない
-        $l10n = $this->findL10n($mstMessage, $language)
-            ?? ($language === $defaultLanguage ? null : $this->findL10n($mstMessage, $defaultLanguage));
+        // マスターのキャッシュから引く（SELECT は出ない）。メッセージが無ければ空文字
+        $mstMessageId = $trxMailbox->mstMailbox?->getMstMessageId();
+        $mstMessage = $mstMessageId === null ? null : $this->mstMessageRepository->selectById($mstMessageId);
 
         // テンプレートレンダリング用のコンテキスト（alliance, battle などは必要に応じて追加）
         $context = ['player' => $trxMailbox->trxPlayer ?? null];
         $customParams = $trxMailbox->getCustomParams() ?? [];
 
         return [
-            'title' => $this->templateEngine->render($l10n?->getTitle() ?? '', $customParams, $context),
-            'body' => $this->templateEngine->render($l10n?->getBody() ?? '', $customParams, $context),
+            'title' => $this->templateEngine->render($mstMessage?->getTitle() ?? '', $customParams, $context),
+            'body' => $this->templateEngine->render($mstMessage?->getBody() ?? '', $customParams, $context),
         ];
-    }
-
-    private function findL10n(?MstMessage $mstMessage, string $language): ?MstMessageL10n
-    {
-        return $mstMessage?->l10n->first(fn (MstMessageL10n $l10n) => $l10n->getLanguage() === $language);
     }
 }

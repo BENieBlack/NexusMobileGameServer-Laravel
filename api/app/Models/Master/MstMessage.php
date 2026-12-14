@@ -2,8 +2,6 @@
 
 namespace App\Models\Master;
 
-use Illuminate\Database\Eloquent\Relations\HasMany;
-
 /**
  * MstMessage Model
  *
@@ -37,14 +35,22 @@ class MstMessage extends _BaseMst
     public $timestamps = true;
 
     /**
-     * 多言語データとのリレーション
+     * リクエストの言語のタイトル（該当言語の行が無ければ既定言語の行）
+     *
+     * l10n の列は mst_message の実在するカラムではない。MstMessageRepository が
+     * mst_message__l10n を JOIN して属性に載せたものを読む（載っていなければ空文字）。
      */
-    /**
-     * @return HasMany<MstMessageL10n, $this>
-     */
-    public function l10n(): HasMany
+    public function getTitle(): string
     {
-        return $this->hasMany(MstMessageL10n::class, 'mst_message_id', 'id');
+        return (string) $this->getAttribute('l10n_title');
+    }
+
+    /**
+     * リクエストの言語の本文（該当言語の行が無ければ既定言語の行）
+     */
+    public function getBody(): string
+    {
+        return (string) $this->getAttribute('l10n_body');
     }
 
     /**
