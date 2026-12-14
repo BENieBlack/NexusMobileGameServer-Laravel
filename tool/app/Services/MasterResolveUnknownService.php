@@ -30,13 +30,13 @@ class MasterResolveUnknownService extends MasterDeployOperation
     {
         $admAccountId = isset($options['adm_account_id']) ? (int) $options['adm_account_id'] : null;
 
-        return $this->withLockNoRecord(function () use ($runId, $admAccountId): array {
+        return $this->withLockOnly(function () use ($runId, $admAccountId): array {
             $tool = DB::connection('tool');
             $run = $tool->table('tol_master_deploy_run')->where('id', $runId)->first();
             if ($run === null || $run->error_code !== MasterDeployRunException::REGISTER_UNKNOWN) {
                 throw new MasterDeployRunException(MasterDeployRunException::RUN_NOT_FOUND, "register_unknown の実行記録（run_id={$runId}）がありません。", 404);
             }
-            $summary = $this->decode($run->summary);
+            $summary = $this->runRecord->decodeSummary($run->summary);
             if (isset($summary['resolved'])) {
                 return [
                     'status' => 'success',
@@ -117,18 +117,5 @@ class MasterResolveUnknownService extends MasterDeployOperation
     {
         $changes['summary'] = json_encode($changes['summary'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
         $this->runRecord->update($runId, $changes, true);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function decode(mixed $summary): array
-    {
-        if (is_array($summary)) {
-            return $summary;
-        }
-        $decoded = is_string($summary) ? json_decode($summary, true) : null;
-
-        return is_array($decoded) ? $decoded : [];
     }
 }

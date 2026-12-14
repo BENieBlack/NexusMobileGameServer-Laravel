@@ -37,6 +37,21 @@ class MasterRunRecord
     }
 
     /**
+     * 実行記録の summary 列（JSON 文字列。配列ならそのまま）を配列に戻す。読めなければ空配列
+     *
+     * @return array<string, mixed>
+     */
+    public function decodeSummary(mixed $summary): array
+    {
+        if (is_array($summary)) {
+            return $summary;
+        }
+        $decoded = is_string($summary) ? json_decode($summary, true) : null;
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
      * @param  array<string, mixed>  $extra  kind ごとの追加列（build の mode など）
      */
     public function create(string $kind, ?int $admAccountId, ?int $deployKey, array $extra = []): int

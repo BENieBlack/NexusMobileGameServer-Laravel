@@ -89,6 +89,27 @@ class MasterRunRecordTest extends TestCase
     }
 
     #[Test]
+    public function 復号は配列ならそのまま返す(): void
+    {
+        $this->assertSame(['a' => 1], $this->record->decodeSummary(['a' => 1]));
+    }
+
+    #[Test]
+    public function 復号は_json文字列を配列に戻す(): void
+    {
+        $this->assertSame(['a' => 1, 'b' => ['c']], $this->record->decodeSummary('{"a":1,"b":["c"]}'));
+    }
+
+    #[Test]
+    public function 復号は不正な_jsonとnullと配列でない_jsonで空配列を返す(): void
+    {
+        $this->assertSame([], $this->record->decodeSummary('{broken'));
+        $this->assertSame([], $this->record->decodeSummary(null));
+        $this->assertSame([], $this->record->decodeSummary('123'));
+        $this->assertSame([], $this->record->decodeSummary('"text"'));
+    }
+
+    #[Test]
     public function 作ると_runningで_lock_phaseの行ができ追加列も入る(): void
     {
         Config::set('app.env', 'testing');

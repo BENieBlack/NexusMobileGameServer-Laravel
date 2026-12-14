@@ -183,13 +183,13 @@ class MasterCleanupService extends MasterDeployOperation
         $referencedWork = [];
         $seen = [];
         foreach (DB::connection('tool')->table('tol_master_deploy_run')->get() as $run) {
-            $summary = $this->decodeSummary($run->summary);
+            $summary = $this->runRecord->decodeSummary($run->summary);
             if (isset($summary['work_database'])) {
                 $referencedWork[(string) $summary['work_database']] = true;
             }
         }
         foreach ($runs as $run) {
-            $summary = $this->decodeSummary($run->summary);
+            $summary = $this->runRecord->decodeSummary($run->summary);
             if ($run->error_code === MasterDeployRunException::REGISTER_UNKNOWN && ! isset($summary['resolved'])) {
                 continue; // 人が確認する（resolve-unknown）
             }
@@ -277,18 +277,5 @@ class MasterCleanupService extends MasterDeployOperation
                 $this->store->disk()->deleteDirectory($name);
                 break;
         }
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function decodeSummary(mixed $summary): array
-    {
-        if (is_array($summary)) {
-            return $summary;
-        }
-        $decoded = is_string($summary) ? json_decode($summary, true) : null;
-
-        return is_array($decoded) ? $decoded : [];
     }
 }
