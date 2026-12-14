@@ -68,7 +68,7 @@ class AdmAccount extends Authenticatable
 
     public function isSuperAdmin(): bool
     {
-        return $this->name === 'admin' && $this->email === 'admin@example.com';
+        return $this->name === 'admin' && $this->email === config('auth.super_admin_email');
     }
 
     public function canAccessPage(string $pageId): bool
