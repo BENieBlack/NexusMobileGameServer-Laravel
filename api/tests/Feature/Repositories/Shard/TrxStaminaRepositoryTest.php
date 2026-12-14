@@ -139,6 +139,30 @@ class TrxStaminaRepositoryTest extends TestCase
     }
 
     #[Test]
+    public function 他のプレイヤーの読み込みで例外が出ても_セッションは元のプレイヤーに戻る(): void
+    {
+        $this->insertRow($this->sysPlayerId, StaminaConst::TYPE_NORMAL, 40);
+        // 差し替えた後の読み込み（selectByType）が失敗する場面を作る
+        $repository = new class(app(ApiSession::class)) extends TrxStaminaRepository
+        {
+            public function selectByType(string $type): ?TrxStamina
+            {
+                throw new \RuntimeException('読み込みの失敗');
+            }
+        };
+
+        try {
+            $repository->selectByPlayerAndType($this->otherPlayerId, StaminaConst::TYPE_NORMAL);
+            $this->fail('例外が外に出るはず');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('読み込みの失敗', $e->getMessage());
+        }
+
+        $this->assertSame($this->sysPlayerId, app(ApiSession::class)->getPlayerId(), '例外でもセッションを元に戻す');
+        $this->assertSame('shard1', app(ApiSession::class)->resolveConnectionNameValue(), '自分のシャードの接続名に戻る');
+    }
+
+    #[Test]
     public function セッションが未設定のときは差し替えたまま_例外にならず引ける(): void
     {
         $this->insertRow($this->otherPlayerId, StaminaConst::TYPE_NORMAL, 7);

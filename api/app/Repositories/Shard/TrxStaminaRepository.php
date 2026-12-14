@@ -69,14 +69,14 @@ class TrxStaminaRepository extends _BaseTrxRepository
             : null;
         $this->apiSession->setSysPlayerId($sysPlayerId);
 
-        $stamina = $this->selectByType($type);
-
-        // ApiSessionを元に戻す
-        if ($originalPlayerId !== null) {
-            $this->apiSession->setSysPlayerId($originalPlayerId);
+        try {
+            return $this->selectByType($type);
+        } finally {
+            // 読み込みで例外が出ても、ApiSessionを元に戻す（戻さないと後続の処理が他人のシャードを掴む）
+            if ($originalPlayerId !== null) {
+                $this->apiSession->setSysPlayerId($originalPlayerId);
+            }
         }
-
-        return $stamina;
     }
 
     /**
