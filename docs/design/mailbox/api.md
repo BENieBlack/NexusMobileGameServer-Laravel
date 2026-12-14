@@ -215,7 +215,7 @@
 
 | 項目 | 型 | 必須 | 検証 | 説明 |
 | --- | --- | --- | --- | --- |
-| trx_mailbox_ids | array of int | 任意 | `nullable`・`array`・要素は `integer`・`min:1`（**件数の上限と `distinct` は無い**） | 無い・空配列なら「ID 指定なし」 |
+| trx_mailbox_ids | array of int | 任意 | `nullable`・`array`・`max:100`（`ReceiveAllRequest::MAX_TRX_MAILBOX_IDS`）・要素は `integer`・`min:1`（`distinct` は無い。重複はユースケースで 1 件に畳む） | 無い・空配列なら「ID 指定なし」 |
 | category | string | 任意 | `nullable`・`Category::all()` のどれか | **ID 指定なしのときだけ**絞り込みに使う。ID 指定では使われない |
 
 クライアントは **ID 指定なしだけ**を使う（overview N5）。そのため C4 の影響を受けないが、API としては両方を設計する。
@@ -296,7 +296,7 @@
 | list | 付けない | なし | 読み取りのみ。ただし `player.lock` は通る（認証後の POST は全て `auth.token` → `idempotency` → `player.lock` の下）。同じプレイヤーの別リクエスト処理中は待ち、取れなければ 409 |
 | open | 付ける | `FOR UPDATE`（N7 既定案。現行は無し） | 再実行で結果が変わらない |
 | receive | 付ける（必須の扱い） | `FOR UPDATE`（同上） | 別キーの再実行は ALREADY_RECEIVED |
-| receive_all | 付ける（必須の扱い） | ID 指定: ID ごとに `FOR UPDATE`。ID 指定なし: なし | |
+| receive_all | 付ける（必須の扱い） | ID 指定: ID ごとに `FOR UPDATE`（本人の行だけ。昇順。最大 100 件）。ID 指定なし: なし | 他人の行は読まず、ロックもしない（open・receive・lock も同じ） |
 | lock | 付ける | `FOR UPDATE`（現行） | |
 
 `player.lock` は同じプレイヤーの書き込みを直列にするが、**期限切れバッチは `player.lock` の外**で `is_delete` を書く。このため、バッチと競合する行ロックが要る（[sequence.md](sequence.md) の 5 節）。

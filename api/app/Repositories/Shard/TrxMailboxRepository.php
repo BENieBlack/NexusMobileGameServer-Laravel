@@ -155,13 +155,19 @@ class TrxMailboxRepository extends _BaseTrxRepository
      * 書く側が全員この行を押さえてから読み直し、ロック読みの値で判定して更新する。
      * トランザクション内で呼ぶこと（外なら LogicException）。
      *
+     * $sysPlayerId を渡すと、そのプレイヤーの行だけを読む（他人の行は読まず、ロックもしない）。
+     * 本人の API は、他人の行を押さえて待たせないよう、必ず渡す。バッチは行の持ち主を問わないので渡さない。
+     *
      * 既にキャッシュにある同じ行は最新の値で差し替える
      * （古い値のまま setModel() して他方の更新を巻き戻さないため）。
      */
-    public function selectByIdForUpdate(int $trxMailboxId): ?TrxMailbox
+    public function selectByIdForUpdate(int $trxMailboxId, ?int $sysPlayerId = null): ?TrxMailbox
     {
         /** @var TrxMailbox|null $trxMailbox */
-        $trxMailbox = $this->selectForUpdate()->find($trxMailboxId);
+        $trxMailbox = $this->selectForUpdate()
+            ->where('id', $trxMailboxId)
+            ->when($sysPlayerId !== null, fn ($query) => $query->where('sys_player_id', $sysPlayerId))
+            ->first();
 
         $this->replaceCachedModelIfPresent($trxMailboxId, $trxMailbox);
 

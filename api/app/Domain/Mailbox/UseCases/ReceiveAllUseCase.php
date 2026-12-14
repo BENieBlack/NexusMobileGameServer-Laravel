@@ -152,7 +152,7 @@ class ReceiveAllUseCase extends _BaseUseCase
 
         $locked = [];
         foreach ($lockOrder as $id) {
-            $locked[$id] = $this->trxMailboxRepository->selectByIdForUpdate($id);
+            $locked[$id] = $this->trxMailboxRepository->selectByIdForUpdate($id, $sysPlayerId);
         }
 
         $result = [];
