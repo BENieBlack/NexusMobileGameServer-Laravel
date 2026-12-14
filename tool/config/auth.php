@@ -114,4 +114,23 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Login Throttle
+    |--------------------------------------------------------------------------
+    |
+    | 運営ツールのログインの総当たり対策。失敗した試行を、次の 2 つの軸で数える。
+    | - IP アドレスごと: 分散元でなく 1 か所からの総当たりを抑える
+    | - メールアドレスごと: 特定のアカウントへの集中攻撃を抑える
+    | どちらかが上限に達すると、decay_seconds の間は（正しいパスワードでも）ログインできない。
+    | 成功したら、そのメールアドレスの失敗回数は 0 に戻る。
+    |
+    */
+
+    'login_throttle' => [
+        'max_attempts_per_ip' => (int) env('LOGIN_THROTTLE_MAX_PER_IP', 20),
+        'max_attempts_per_email' => (int) env('LOGIN_THROTTLE_MAX_PER_EMAIL', 10),
+        'decay_seconds' => (int) env('LOGIN_THROTTLE_DECAY_SECONDS', 900),
+    ],
+
 ];

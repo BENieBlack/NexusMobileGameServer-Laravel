@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Support\LoginThrottle;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,6 +13,8 @@ use Inertia\Response;
 
 class LoginController extends Controller
 {
+    public function __construct(private readonly LoginThrottle $loginThrottle) {}
+
     /**
      * ログインフォームを表示
      */
@@ -30,11 +33,17 @@ class LoginController extends Controller
             'password' => ['required'],
         ]);
 
+        // 上限に達していれば、パスワードを確かめる前に止める（正しいパスワードでも通さない）
+        $this->loginThrottle->ensureNotThrottled($request, $credentials['email']);
+
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
+            $this->loginThrottle->clearEmail($credentials['email']);
             $request->session()->regenerate();
 
             return redirect()->intended('/dashboard');
         }
+
+        $this->loginThrottle->hitFailure($request, $credentials['email']);
 
         throw ValidationException::withMessages([
             'email' => __('auth.failed'),
