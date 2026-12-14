@@ -27,7 +27,7 @@ php artisan shard:migrate   # trx と log のテーブルを全シャードに�
 ```
 
 これにより以下のテーブルが作成されます:
-- `log_trx_change` - シャード DB 統合変更ログ（PITR用）
+- `log_change_trx` - シャード DB 統合変更ログ（PITR用）
 - `log_pitr_recovery` - 復旧履歴
 - `log_pitr_verification` - 整合性検証ログ
 
@@ -78,7 +78,7 @@ class PlayerService
 
 ## データ構造
 
-### log_trx_change テーブル
+### log_change_trx テーブル
 
 | カラム | 型 | 説明 |
 |--------|-----|------|
@@ -142,3 +142,4 @@ Proprietary
 - [LogDBシャーディング設計（旧設計。現状と異なる）](../../../../docs/archive/log_db_sharding_design.md)
 - [同時トランザクション方式](../../../../docs/archive/trx_pitr_synchronized_transaction.md)
 - [実装完了サマリー](../../../../docs/archive/pitr_implementation_summary.md)
+- [部分コミット時の整合確認と復旧の運用手順](../../../../docs/api/guides/partial_commit_recovery.md)（表名は `log_change_trx` が正）
