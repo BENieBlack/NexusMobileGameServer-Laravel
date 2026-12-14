@@ -10,6 +10,7 @@ use App\Http\Middleware\ResolveLanguage;
 use App\Http\Middleware\ResolveMasterVersion;
 use App\Http\Middleware\ResolvePlatform;
 use App\Http\Middleware\VerifyAdminToken;
+use App\Support\TrustedProxies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -33,6 +34,12 @@ $app = Application::configure(basePath: dirname(__DIR__))
         'middleware' => ['auth.token', ResolveBroadcastUser::class],
     ])
     ->withMiddleware(function (Middleware $middleware): void {
+        // ロードバランサの背後で、クライアントの IP・スキームを X-Forwarded-* から読む（TRUSTED_PROXIES。未設定なら信頼しない）
+        $middleware->trustProxies(
+            at: TrustedProxies::fromEnv(env('TRUSTED_PROXIES')),
+            headers: TrustedProxies::headers(),
+        );
+
         // 全APIリクエストでAccept-Languageから言語を解決する
         $middleware->api(prepend: [
             ResolveLanguage::class,

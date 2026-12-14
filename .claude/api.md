@@ -58,6 +58,16 @@
 - 列挙値はスネークケースの文字列（`billing_platform` の `app_store`, `google_play` など）
 - 例: 課金 `POST /api/in_app_purchase/buy`（`BuyRequest`）は `mst_in_app_purchase_id`（**文字列**。`required`・`string`・`max:255`（mst の `id` が VARCHAR(255) なのでこの上限と一致する）。`iap_diamond_100` など。数値は 422。以前は整数だった破壊的変更）, `platform`, `billing_platform`, `receipt`, `transaction_id`（任意）, `product_id`
 
+### クライアントの IP（ロードバランサの背後）
+
+`$request->ip()` は、IP 制限（`ADMIN_ALLOWED_IPS`・メンテナンスの許可 IP）とレート制限（`throttle.auth` など）、tool のログインの制限で使う。ALB の背後では、何も設定しないと全員が ALB の IP になるため、環境変数 `TRUSTED_PROXIES` で「X-Forwarded-* を信じる範囲」を渡す（`App\Support\TrustedProxies`。api と tool の両方）。
+
+- 未設定・空: 何も信頼しない（ローカル・直接公開。従来どおり接続元のアドレス）
+- ALB の背後: ALB が属する VPC の CIDR（または `PRIVATE_SUBNETS`）をカンマ区切りで渡す
+- **`*` は渡さない。** 全員を信頼すると、クライアントが送った `X-Forwarded-For` の左端がクライアント IP になり、IP 制限・レート制限を偽装できる。CIDR で縛れば、ALB が右に足した実の接続元が使われる
+- 信頼するヘッダーは `X-Forwarded-For`・`-Port`・`-Proto` だけ（`-Host`・`-Prefix` は使わない）
+- 設定はインフラ側（タスク定義の環境変数）。本番に出す前に、ALB の背後の環境へ渡すこと
+
 ## レスポンスの規約
 
 - 成功は HTTP 200 で、Response クラスの `toArray()` をそのまま返す。`data` や `success` で包まない
