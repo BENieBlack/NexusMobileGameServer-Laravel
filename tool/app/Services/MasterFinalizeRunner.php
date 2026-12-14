@@ -85,7 +85,7 @@ class MasterFinalizeRunner extends MasterDeployOperation
         return $this->runLocked('finalize', $admAccountId, $manifestForKey === null ? null : (int) ($manifestForKey['deploy_key'] ?? 0), function () use ($artifactDir, $allowUnverified): array {
             $this->phase('check');
             $manifest = $this->assertTarget($artifactDir);
-            $this->updateRun([
+            $this->runRecord->update($this->runId, [
                 'deploy_key' => (int) $manifest['deploy_key'],
                 'master_hash' => (string) $manifest['hash'],
                 'artifact_dir' => $artifactDir,
@@ -105,7 +105,7 @@ class MasterFinalizeRunner extends MasterDeployOperation
             $final = [
                 'deploy_key' => (int) $manifest['deploy_key'],
                 'hash' => (string) $manifest['hash'],
-                'finalized_at' => $this->nowString(),
+                'finalized_at' => $this->runRecord->nowString(),
                 'finalized_by_env' => (string) config('app.env'),
             ];
             try {
@@ -210,7 +210,7 @@ class MasterFinalizeRunner extends MasterDeployOperation
     {
         $deployKey = (int) $manifest['deploy_key'];
         $artifactDir = $deployKey.'_'.substr((string) $manifest['hash'], 0, MasterVersionDatabase::HASH_LENGTH);
-        $base = ['checked_at' => $this->nowString(), 'artifact_dir' => $artifactDir, 'changed_deploy_key_list' => [], 'reason' => null];
+        $base = ['checked_at' => $this->runRecord->nowString(), 'artifact_dir' => $artifactDir, 'changed_deploy_key_list' => [], 'reason' => null];
 
         try {
             $current = ($this->digestProvider)($deployKey);

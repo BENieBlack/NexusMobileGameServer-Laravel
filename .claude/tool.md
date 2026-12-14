@@ -54,13 +54,15 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 | build（シート → 成果物と版の DB → system に登録） | `MasterBuildRunner` | build（develop・LD・QA） |
 | import（上流の成果物 → 版の DB → system に登録） | `MasterImportRunner` | import（review・production・staging） |
 | finalize（追従検出 → `final.json`） | `MasterFinalizeRunner` | build |
-| rollback・cancel-schedule・cleanup・deactivate / activate・resolve-unknown | `MasterRollbackService`・`MasterCancelScheduleService`・`MasterCleanupService`・`MasterActivationService`・`MasterResolveUnknownService`（共通部分は `MasterDeployOperation`） | どちらも可 |
+| rollback・cancel-schedule・cleanup・deactivate / activate・resolve-unknown | `MasterRollbackService`・`MasterCancelScheduleService`・`MasterCleanupService`・`MasterActivationService`・`MasterResolveUnknownService`（共通部分は `MasterDeployOperation`。実行記録は `MasterRunRecord`、start_at の検査は `MasterStartAtResolver` を使う） | どちらも可 |
 | target・artifact-list（読み取りだけ） | `MasterDeployTargetService` | どちらも可 |
 | 版の DB・作業用 DB・基底 DB の命名と設定の検査（DB に触れない。`MasterVersionDatabase` が委譲） | `MasterDatabaseNaming` | build・import |
 | 追従検出の row_digest の計算（現在のシートを T で畳み直す。作業用 DB を作って捨てる。`MasterBuildRunner::computeRowDigest` が委譲し、finalize の既定の `digestProvider` もこれを使う） | `MasterRowDigester` | build |
 | シート・マスター定義の読み込み・検証・畳み（build の read → validate → fold と追従検出が共有。実行記録には触れない。`MasterBuildRunner`・`MasterRowDigester` が使う） | `MasterSheetReader` | build |
 | 版の DB・基底 DB のスキーマ検査（`mst_%` の表の一覧・構造・スキーマ版。接続は呼び出し側が渡す。`MasterVersionDatabase` が委譲し、api 側 `MstSchemaFingerprint` と同じ算出） | `MasterSchemaInspector` | build・import |
 | 版の DB の行の入出力（畳み後の採用行・成果物の NDJSON の投入、DB 間の行のコピー、NDJSON の書き出し、往復検査、読み取り専用の接続。接続は呼び出し側が渡す。`MasterVersionDatabase` が委譲） | `MasterRowStore` | build・import |
+| 実行記録（`tol_master_deploy_run`）の作成・更新・summary の符号化・時刻の文字列化（状態を持たない。`runId`・`summary`・`created` は `MasterDeployOperation` が持って引数で渡す。各操作が `runRecord` として使い、失敗の後始末 `failRun` は `MasterDeployOperation` に残る） | `MasterRunRecord` | build・import |
+| 明示された start_at の検査（過去・近すぎ・形式。状態を持たない。`MasterDeployOperation` が `startAtResolver` として持ち、build・import が使う） | `MasterStartAtResolver` | build・import |
 
 - 順序と排他: 環境設定の検査（role・T・本番ガード）→ `GET_LOCK`（待たない。取れなければ `deploy_locked`）→ 実行記録 `tol_master_deploy_run` → 本処理。登録は system の 1 トランザクション。失敗したときはその run が新規に作った DB だけ `DROP` する。`dry_run` は実行記録を書かない（import の dry_run だけロックを取る）
 - T（畳みの上限）はリクエストにも CLI にも渡さない。`MASTER_DEPLOY_FIXED_KEY`（予約キー）か `MASTER_DEPLOY_KEY`（本物の形）のどちらか 1 つで決める

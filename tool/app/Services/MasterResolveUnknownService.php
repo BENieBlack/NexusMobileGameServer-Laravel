@@ -55,7 +55,7 @@ class MasterResolveUnknownService extends MasterDeployOperation
             } catch (Throwable $e) {
                 throw new MasterDeployRunException(MasterDeployRunException::SYS_UNREADABLE, 'sys を読めないため、登録済みかを確認できません。', 503, previous: $e);
             }
-            $now = $this->nowString();
+            $now = $this->runRecord->nowString();
             $summary['resolved_at'] = $now;
             $summary['resolved_by'] = $admAccountId;
 
@@ -116,7 +116,7 @@ class MasterResolveUnknownService extends MasterDeployOperation
     private function writeRun(int $runId, array $changes): void
     {
         $changes['summary'] = json_encode($changes['summary'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
-        DB::connection('tool')->table('tol_master_deploy_run')->where('id', $runId)->update([...$changes, 'updated_at' => $this->nowString()]);
+        $this->runRecord->update($runId, $changes, true);
     }
 
     /**

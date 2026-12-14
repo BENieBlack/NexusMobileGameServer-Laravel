@@ -49,7 +49,7 @@ class MasterCancelScheduleService extends MasterDeployOperation
                 );
             }
 
-            $this->updateRun([
+            $this->runRecord->update($this->runId, [
                 'deploy_key' => (int) $row->deploy_key,
                 'sys_deploy_master_id' => (int) $row->sys_deploy_master_id,
                 'sys_deploy_id' => (int) $row->id,

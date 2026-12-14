@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Exceptions\MasterDeployKeyException;
 use App\Exceptions\MasterDeployRunException;
-use Carbon\Carbon;
 use Closure;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -41,6 +40,10 @@ abstract class MasterDeployOperation
 
     protected readonly MasterArtifactVerifier $verifier;
 
+    protected readonly MasterRunRecord $runRecord;
+
+    protected readonly MasterStartAtResolver $startAtResolver;
+
     /** @var list<string> この run が新規に作った DB 名（失敗時の DROP の対象。db.md 4.7） */
     protected array $created = [];
 
@@ -63,6 +66,8 @@ abstract class MasterDeployOperation
         ?MasterDeployService $deployService = null,
         ?MasterDeploySelector $selector = null,
         ?MasterArtifactVerifier $verifier = null,
+        ?MasterRunRecord $runRecord = null,
+        ?MasterStartAtResolver $startAtResolver = null,
     ) {
         $this->lock = $lock ?? new MasterDeployLock;
         $this->databases = $databases ?? new MasterVersionDatabase;
@@ -71,6 +76,8 @@ abstract class MasterDeployOperation
         $this->deployService = $deployService ?? new MasterDeployService;
         $this->selector = $selector ?? new MasterDeploySelector;
         $this->verifier = $verifier ?? new MasterArtifactVerifier;
+        $this->runRecord = $runRecord ?? new MasterRunRecord;
+        $this->startAtResolver = $startAtResolver ?? new MasterStartAtResolver;
     }
 
     // ---- 排他・実行記録 ----
@@ -100,14 +107,14 @@ abstract class MasterDeployOperation
 
         $this->resetState();
         try {
-            $this->runId = $this->createRun($kind, $admAccountId, $deployKey);
+            $this->runId = $this->runRecord->create($kind, $admAccountId, $deployKey);
             $out = $body();
-            $this->updateRun([
+            $this->runRecord->update($this->runId, [
                 ...($out['run'] ?? []),
                 'status' => 'succeeded',
                 'phase' => 'done',
-                'summary' => $this->encodeSummary(),
-                'finished_at' => $this->nowString(),
+                'summary' => $this->runRecord->encodeSummary($this->summary, $this->created),
+                'finished_at' => $this->runRecord->nowString(),
             ], false);
             $out['response']['run_id'] = $this->runId;
 
@@ -181,69 +188,7 @@ abstract class MasterDeployOperation
 
     protected function phase(string $phase): void
     {
-        $this->updateRun(['phase' => $phase], true);
-    }
-
-    protected function nowString(): string
-    {
-        return now()->utc()->format('Y-m-d H:i:s');
-    }
-
-    protected function encodeSummary(): ?string
-    {
-        $summary = $this->summary;
-        $summary['created_database_list'] = $this->created;
-        try {
-            return json_encode($summary, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
-        } catch (Throwable) {
-            return null;
-        }
-    }
-
-    /**
-     * @param  array<string, mixed>  $extra  kind ごとの追加列（build の mode など）
-     */
-    protected function createRun(string $kind, ?int $admAccountId, ?int $deployKey, array $extra = []): int
-    {
-        $now = $this->nowString();
-        // ロックを取れているので、残っている古い running はプロセスが落ちた跡として aborted に直す
-        DB::connection('tool')->table('tol_master_deploy_run')->where('status', 'running')
-            ->update(['status' => 'aborted', 'finished_at' => $now, 'updated_at' => $now]);
-
-        return (int) DB::connection('tool')->table('tol_master_deploy_run')->insertGetId([
-            'kind' => $kind,
-            'deploy_key' => $deployKey,
-            'status' => 'running',
-            'phase' => 'lock',
-            'adm_account_id' => $admAccountId,
-            'app_env' => mb_substr((string) config('app.env'), 0, 32),
-            'started_at' => $now,
-            'created_at' => $now,
-            'updated_at' => $now,
-            ...$extra,
-        ]);
-    }
-
-    /**
-     * 実行記録を更新する。sys の COMMIT の前（$strict = true）は、書けなければ例外で中止する（db.md 5.2）。後（false）は握ってログに残す
-     *
-     * @param  array<string, mixed>  $changes
-     */
-    protected function updateRun(array $changes, bool $strict): void
-    {
-        if ($this->runId === null) {
-            return;
-        }
-        try {
-            DB::connection('tool')->table('tol_master_deploy_run')
-                ->where('id', $this->runId)
-                ->update([...$changes, 'updated_at' => $this->nowString()]);
-        } catch (Throwable $e) {
-            if ($strict) {
-                throw $e;
-            }
-            Log::error('マスターデプロイの実行記録の更新に失敗（処理は続ける）', ['exception' => $e, 'run_id' => $this->runId, 'changes' => array_keys($changes)]);
-        }
+        $this->runRecord->update($this->runId, ['phase' => $phase], true);
     }
 
     /**
@@ -264,19 +209,19 @@ abstract class MasterDeployOperation
                 $this->summary[$key] = $e->extra[$key];
             }
         }
-        $this->updateRun([
+        $this->runRecord->update($this->runId, [
             'status' => 'failed',
             'error_code' => $e->errorCode,
             'error_message' => $e->getMessage(),
-            'summary' => $this->encodeSummary(),
-            'finished_at' => $this->nowString(),
+            'summary' => $this->runRecord->encodeSummary($this->summary, $this->created),
+            'finished_at' => $this->runRecord->nowString(),
         ], false);
     }
 
     protected function recordCreated(string $name): void
     {
         $this->created[] = $name;
-        $this->updateRun(['summary' => $this->encodeSummary()], true);
+        $this->runRecord->update($this->runId, ['summary' => $this->runRecord->encodeSummary($this->summary, $this->created)], true);
     }
 
     /**
@@ -320,47 +265,6 @@ abstract class MasterDeployOperation
             File::deleteDirectory($dir);
         }
         $this->tempDirs = [];
-    }
-
-    // ---- start_at（I6。db.md 3.6） ----
-
-    /**
-     * 明示された start_at の検査（DB を作る前）。null は「すぐ」（登録の直前の現在時刻）
-     *
-     * @return array{start_at: string|null, warning_list: list<array{code: string, message: string}>}
-     *
-     * @throws MasterDeployRunException start_at_past
-     */
-    protected function resolveStartAt(?string $input): array
-    {
-        if ($input === null) {
-            return ['start_at' => null, 'warning_list' => []];
-        }
-        try {
-            $startAt = Carbon::createFromFormat('Y-m-d H:i:s', $input, 'UTC');
-        } catch (Throwable) {
-            $startAt = null;
-        }
-        if ($startAt === null || $startAt->format('Y-m-d H:i:s') !== $input) {
-            throw new MasterDeployRunException(MasterDeployRunException::START_AT_PAST, "start_at の形式が不正です（Y-m-d H:i:s の UTC）: {$input}", 422);
-        }
-        $now = now()->utc();
-        $grace = (int) config('master_deploy.start_at_past_grace');
-        $pastSeconds = $now->getTimestamp() - $startAt->getTimestamp();
-        if ($pastSeconds > 0) {
-            if ($pastSeconds > $grace && (bool) config('master_deploy.reject_past_start_at')) {
-                throw new MasterDeployRunException(MasterDeployRunException::START_AT_PAST, "start_at が過去です（許容幅 {$grace} 秒を超えています）: {$input}", 422);
-            }
-            if ($pastSeconds <= $grace) {
-                $startAt = $now->copy();
-            }
-        }
-        $warningList = [];
-        if ($startAt->getTimestamp() < $now->getTimestamp() + 2 * (int) config('master_deploy.schedule_ttl')) {
-            $warningList[] = ['code' => 'start_at_too_soon', 'message' => 'start_at が近いため、他のサーバーへの反映が遅れる可能性があります（API の切り替え予定のキャッシュ TTL）'];
-        }
-
-        return ['start_at' => $startAt->format('Y-m-d H:i:s'), 'warning_list' => $warningList];
     }
 
     // ---- 版の DB（version_db。db.md 6.6） ----
@@ -418,7 +322,7 @@ abstract class MasterDeployOperation
         }
 
         // 作る直前に名前を実行記録へ書く（異常終了で残った DB を孤児として追えるように。db.md 4.7）
-        $this->updateRun(['mst_database' => $name], true);
+        $this->runRecord->update($this->runId, ['mst_database' => $name], true);
         $this->recordCreated($name);
         try {
             $this->databases->createFromBase($name);

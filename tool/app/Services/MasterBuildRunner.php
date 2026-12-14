@@ -107,7 +107,7 @@ class MasterBuildRunner extends MasterDeployOperation
      */
     private function runDry(array $target, ?string $startAtInput): array
     {
-        $start = $this->resolveStartAt($startAtInput);
+        $start = $this->startAtResolver->resolve($startAtInput);
         $prepared = $this->prepare($target['deploy_key'], true, null);
 
         $warningList = [...$start['warning_list'], ...$prepared['validation']['warning_list']];
@@ -169,16 +169,16 @@ class MasterBuildRunner extends MasterDeployOperation
         $localDir = null;
         $deployKey = $target['deploy_key'];
         try {
-            $this->runId = $this->createRun('build', $admAccountId, $deployKey, ['mode' => $target['mode']]);
+            $this->runId = $this->runRecord->create('build', $admAccountId, $deployKey, ['mode' => $target['mode']]);
 
             // I6: start_at の検査（DB を作る前）
-            $start = $this->resolveStartAt($startAtInput);
+            $start = $this->startAtResolver->resolve($startAtInput);
             $warningList = $start['warning_list'];
 
             $prepared = $this->prepare($deployKey, false, $this->runId);
 
             // work_db: 作業用 DB を作って採用行を入れる。この run が作った DB なので、失敗しても DROP してよい
-            $this->updateRun(['phase' => 'work_db'], true);
+            $this->runRecord->update($this->runId, ['phase' => 'work_db'], true);
             $work = $this->databases->workName();
             $this->recordCreated($work, 'work_database');
             $this->databases->createFromBase($work);
@@ -190,7 +190,7 @@ class MasterBuildRunner extends MasterDeployOperation
             $this->summary['loaded'] = $loaded;
 
             // artifact: 作業用 DB から成果物をローカルの作業ディレクトリに作る（hash の確定。まだストレージに置かない）
-            $this->updateRun(['phase' => 'artifact'], true);
+            $this->runRecord->update($this->runId, ['phase' => 'artifact'], true);
             $localDir = sys_get_temp_dir().'/nexus-artifact-'.bin2hex(random_bytes(6));
             try {
                 $built = $this->builder->build($work, $deployKey, $localDir, $this->sheetReader->buildDeployKeyLookup($prepared['folded']), [
@@ -210,25 +210,25 @@ class MasterBuildRunner extends MasterDeployOperation
                 );
             }
             $this->summary['row_digest'] = $built['row_digest_list'];
-            $this->updateRun([
+            $this->runRecord->update($this->runId, [
                 'master_hash' => $built['hash'],
                 'artifact_dir' => $built['artifact_dir'],
                 'schema_fingerprint' => $built['schema_fingerprint'],
-                'summary' => $this->encodeSummary(),
+                'summary' => $this->runRecord->encodeSummary($this->summary, $this->created),
             ], true);
 
             // version_db: 版の DB を確定する。作業用 DB はここで捨てる（この run が作った）
-            $this->updateRun(['phase' => 'version_db'], true);
+            $this->runRecord->update($this->runId, ['phase' => 'version_db'], true);
             $version = $this->ensureVersionDatabase($deployKey, $built, $work);
             $this->dropCreated($work);
-            $this->updateRun(['mst_database' => $version['name'], 'summary' => $this->encodeSummary()], true);
+            $this->runRecord->update($this->runId, ['mst_database' => $version['name'], 'summary' => $this->runRecord->encodeSummary($this->summary, $this->created)], true);
 
             // store: 成果物をストレージに置く（manifest.json は最後。同じディレクトリに完成した成果物があれば作り直さず既存を使う）
-            $this->updateRun(['phase' => 'store'], true);
+            $this->runRecord->update($this->runId, ['phase' => 'store'], true);
             $artifact = $this->storeArtifact($built, $localDir);
 
             // register: sys に 1 トランザクションで登録する
-            $this->updateRun(['phase' => 'register'], true);
+            $this->runRecord->update($this->runId, ['phase' => 'register'], true);
             $startAt = $start['start_at'] ?? now()->utc()->format('Y-m-d H:i:s');
             // COMMIT の成否が不明のときの確認・版の DB を DROP しない扱いは registerSys が行う（警告 register_confirmed_after_error も付く）
             $registration = $this->registerSys([
@@ -255,7 +255,7 @@ class MasterBuildRunner extends MasterDeployOperation
             $this->summary['warning_list'] = $warningList;
             $this->summary['cache_invalidated'] = $cache['invalidated'];
             $this->summary['database_reused'] = $version['reused'];
-            $this->updateRun([
+            $this->runRecord->update($this->runId, [
                 'status' => 'succeeded',
                 'phase' => 'done',
                 'deploy_key' => $deployKey,
@@ -264,8 +264,8 @@ class MasterBuildRunner extends MasterDeployOperation
                 'sys_deploy_id' => $registration['sys_deploy_id'],
                 'is_new' => $registration['is_new'],
                 'mst_database' => $registration['mst_database'],
-                'summary' => $this->encodeSummary(),
-                'finished_at' => $this->nowString(),
+                'summary' => $this->runRecord->encodeSummary($this->summary, $this->created),
+                'finished_at' => $this->runRecord->nowString(),
             ], false);
 
             return [
@@ -353,7 +353,7 @@ class MasterBuildRunner extends MasterDeployOperation
     {
         return $this->sheetReader->prepare($deployKey, $dryRun, function (string $phase) use ($runId): void {
             if ($runId !== null) {
-                $this->updateRun(['phase' => $phase], true);
+                $this->runRecord->update($this->runId, ['phase' => $phase], true);
             }
         });
     }
@@ -433,7 +433,7 @@ class MasterBuildRunner extends MasterDeployOperation
         }
 
         // 作る直前に名前を実行記録へ書く（異常終了で残った DB を孤児として追えるように。db.md 4.7）
-        $this->updateRun(['mst_database' => $name], true);
+        $this->runRecord->update($this->runId, ['mst_database' => $name], true);
         $this->recordCreated($name);
         try {
             $this->databases->createFromBase($name);
@@ -531,12 +531,12 @@ class MasterBuildRunner extends MasterDeployOperation
                 $this->summary[$key] = $e->extra[$key];
             }
         }
-        $this->updateRun([
+        $this->runRecord->update($this->runId, [
             'status' => 'failed',
             'error_code' => $e->errorCode,
             'error_message' => $e->getMessage(),
-            'summary' => $this->encodeSummary(),
-            'finished_at' => $this->nowString(),
+            'summary' => $this->runRecord->encodeSummary($this->summary, $this->created),
+            'finished_at' => $this->runRecord->nowString(),
         ], false);
     }
 }
