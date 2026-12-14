@@ -34,6 +34,8 @@ class MasterImportRunner extends MasterDeployOperation
 
     private readonly MasterDeployKeyPolicy $policy;
 
+    private readonly MasterArtifactPlacer $placer;
+
     public function __construct(
         ?MasterArtifactStore $upstream = null,
         ?MasterDeployKeyPolicy $policy = null,
@@ -43,10 +45,12 @@ class MasterImportRunner extends MasterDeployOperation
         ?MasterArtifactStore $store = null,
         ?MasterDeployService $deployService = null,
         ?MasterArtifactVerifier $verifier = null,
+        ?MasterArtifactPlacer $placer = null,
     ) {
         parent::__construct($lock, $databases, $invalidator, $store, $deployService, null, $verifier);
         $this->upstream = $upstream ?? new MasterArtifactStore('master_artifact_upstream');
         $this->policy = $policy ?? MasterDeployKeyPolicy::fromConfig();
+        $this->placer = $placer ?? new MasterArtifactPlacer($this->store);
     }
 
     /**
@@ -431,7 +435,7 @@ class MasterImportRunner extends MasterDeployOperation
     }
 
     /**
-     * 成果物を自環境のストレージに置く。同じ `{deploy_key}_{hash16}` に完成した成果物があれば、完全な hash が同じなら作り直さず既存を使い、違えば artifact_dir_collision
+     * 成果物を自環境のストレージに置く（置き方は MasterArtifactPlacer）
      *
      * @param  array<string, mixed>  $manifest
      * @return array{reused: bool, tables: array<string, array{hash: string, file_name: string, file_size: int, public_url: string}>}
@@ -441,44 +445,7 @@ class MasterImportRunner extends MasterDeployOperation
     private function storeArtifact(array $manifest, string $localDir): array
     {
         $artifactDir = (int) $manifest['deploy_key'].'_'.substr((string) $manifest['hash'], 0, MasterDatabaseNaming::HASH_LENGTH);
-        try {
-            $existing = $this->store->manifest($artifactDir);
-            if ($existing === null) {
-                $this->store->put($localDir, $artifactDir);
 
-                return ['reused' => false, 'tables' => $this->tableMap($manifest, $artifactDir)];
-            }
-        } catch (Throwable $e) {
-            Log::error('マスターの成果物の配置に失敗', ['exception' => $e]);
-            throw new MasterDeployRunException(MasterDeployRunException::STORE_FAILED, '成果物のストレージへの配置に失敗しました: '.MasterErrorMessage::safeMessage($e), 500, previous: $e);
-        }
-        if (($existing['hash'] ?? null) !== $manifest['hash']) {
-            throw new MasterDeployRunException(
-                MasterDeployRunException::ARTIFACT_DIR_COLLISION,
-                "同じ名前の成果物ディレクトリが既にあり、完全な hash が違います（先頭 16 文字だけが同じ）: {$artifactDir}",
-                500,
-            );
-        }
-
-        return ['reused' => true, 'tables' => $this->tableMap($existing, $artifactDir)];
-    }
-
-    /**
-     * @param  array<string, mixed>  $manifest
-     * @return array<string, array{hash: string, file_name: string, file_size: int, public_url: string}>
-     */
-    private function tableMap(array $manifest, string $artifactDir): array
-    {
-        $tables = [];
-        foreach ((array) ($manifest['group_list'] ?? []) as $group) {
-            $tables[(string) $group['group']] = [
-                'hash' => (string) $group['sqlite_sha256'],
-                'file_name' => (string) $group['file_name'],
-                'file_size' => (int) $group['file_size'],
-                'public_url' => '/masterdata/'.$artifactDir.'/'.$group['file_name'],
-            ];
-        }
-
-        return $tables;
+        return $this->placer->place($artifactDir, (string) $manifest['hash'], $this->placer->tableMap($manifest, $artifactDir), $localDir);
     }
 }

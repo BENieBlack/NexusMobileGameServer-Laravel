@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Services\MasterActivationService;
+use App\Services\MasterArtifactPlacer;
 use App\Services\MasterBuildRunner;
 use App\Services\MasterCacheInvalidator;
 use App\Services\MasterCancelScheduleService;
@@ -31,6 +32,7 @@ class AppServiceProvider extends ServiceProvider
         // `?Repository $cache` に既定のキャッシュストア（Redis とは限らない）が入ってしまうので、明示的に作る
         foreach ([
             MasterCacheInvalidator::class,
+            MasterArtifactPlacer::class,
             MasterBuildRunner::class,
             MasterImportRunner::class,
             MasterFinalizeRunner::class,

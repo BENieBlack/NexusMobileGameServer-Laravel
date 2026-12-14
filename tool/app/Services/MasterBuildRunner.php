@@ -40,6 +40,8 @@ class MasterBuildRunner extends MasterDeployOperation
 
     private readonly MasterRowDigester $rowDigester;
 
+    private readonly MasterArtifactPlacer $placer;
+
     /**
      * @param  Closure(): GoogleSpreadsheetService|null  $sheetServiceFactory  Google の認証情報が無いとコンストラクタが例外を投げるので、使うときに作る
      */
@@ -55,6 +57,7 @@ class MasterBuildRunner extends MasterDeployOperation
         ?MasterDeployService $deployService = null,
         ?MasterCacheInvalidator $invalidator = null,
         ?MasterSheetReader $sheetReader = null,
+        ?MasterArtifactPlacer $placer = null,
     ) {
         $this->policy = $policy ?? MasterDeployKeyPolicy::fromConfig();
         $importService ??= new MasterImportService;
@@ -63,6 +66,7 @@ class MasterBuildRunner extends MasterDeployOperation
         $this->builder = $builder ?? new MasterArtifactBuilder($databases, new MasterDataExporter);
         $this->rowDigester = new MasterRowDigester($this->policy, null, null, $importService, $databases, $this->builder, $this->sheetReader);
         parent::__construct($lock, $databases, $invalidator, $store, $deployService);
+        $this->placer = $placer ?? new MasterArtifactPlacer($this->store);
     }
 
     /**
@@ -203,7 +207,7 @@ class MasterBuildRunner extends MasterDeployOperation
 
             // store: 成果物をストレージに置く（manifest.json は最後。同じディレクトリに完成した成果物があれば作り直さず既存を使う）
             $this->runRecord->update($this->runId, ['phase' => 'store'], true);
-            $artifact = $this->storeArtifact($built, $localDir);
+            $artifact = $this->placer->place($built['artifact_dir'], $built['hash'], $built['tables'], $localDir);
 
             // register: sys に 1 トランザクションで登録する
             $this->runRecord->update($this->runId, ['phase' => 'register'], true);
@@ -377,51 +381,5 @@ class MasterBuildRunner extends MasterDeployOperation
         );
 
         return ['name' => $created['name'], 'reused' => $created['adopted'], 'restored' => $restored];
-    }
-
-    /**
-     * 成果物をストレージに置く。同じ `{deploy_key}_{hash16}` に完成した成果物（manifest.json）があれば、hash を比べて
-     * 同じなら作り直さず既存を使い（配信 SQLite のバイトが違っても既存が正。db.md 6.5.2）、違えば artifact_dir_collision で止める
-     *
-     * @param  array{artifact_dir: string, hash: string, tables: array<string, array{hash: string, file_name: string, file_size: int, public_url: string}>}  $built
-     * @return array{reused: bool, tables: array<string, array{hash: string, file_name: string, file_size: int, public_url: string}>}
-     */
-    private function storeArtifact(array $built, string $localDir): array
-    {
-        try {
-            $existing = $this->store->manifest($built['artifact_dir']);
-            if ($existing === null) {
-                $this->store->put($localDir, $built['artifact_dir']);
-
-                return ['reused' => false, 'tables' => $built['tables']];
-            }
-        } catch (Throwable $e) {
-            Log::error('マスターの成果物の配置に失敗', ['exception' => $e]);
-            throw new MasterDeployRunException(
-                MasterDeployRunException::STORE_FAILED,
-                '成果物のストレージへの配置に失敗しました: '.MasterErrorMessage::safeMessage($e),
-                500,
-                previous: $e,
-            );
-        }
-
-        if (($existing['hash'] ?? null) !== $built['hash']) {
-            throw new MasterDeployRunException(
-                MasterDeployRunException::ARTIFACT_DIR_COLLISION,
-                "同じ名前の成果物ディレクトリが既にあり、完全な hash が違います（先頭 16 文字だけが同じ）: {$built['artifact_dir']}",
-                500,
-            );
-        }
-        $tables = [];
-        foreach ((array) ($existing['group_list'] ?? []) as $group) {
-            $tables[(string) $group['group']] = [
-                'hash' => (string) $group['sqlite_sha256'],
-                'file_name' => (string) $group['file_name'],
-                'file_size' => (int) $group['file_size'],
-                'public_url' => '/masterdata/'.$built['artifact_dir'].'/'.$group['file_name'],
-            ];
-        }
-
-        return ['reused' => true, 'tables' => $tables];
     }
 }
