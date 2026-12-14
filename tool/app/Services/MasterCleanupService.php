@@ -259,8 +259,8 @@ class MasterCleanupService extends MasterDeployOperation
                 // DROP を先、mst_dropped_at の更新を後（途中で止まっても再実行で冪等に完了する）
                 $this->databases->drop($name);
                 DB::connection('system')->table('sys_deploy_master')->where('id', (int) $item['sys_deploy_master_id'])->update([
-                    'mst_dropped_at' => $this->nowString(),
-                    'updated_at' => $this->nowString(),
+                    'mst_dropped_at' => $this->runRecord->nowString(),
+                    'updated_at' => $this->runRecord->nowString(),
                 ]);
                 break;
             case 'orphan':

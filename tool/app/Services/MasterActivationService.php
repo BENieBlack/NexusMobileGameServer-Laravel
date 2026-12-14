@@ -53,7 +53,7 @@ class MasterActivationService extends MasterDeployOperation
                 throw new MasterDeployRunException(MasterDeployRunException::DEPLOY_NOT_FOUND, "切り替え行（sys_deploy.id={$sysDeployId}）がありません。", 404);
             }
             $this->summary['is_active'] = $active;
-            $this->updateRun([
+            $this->runRecord->update($this->runId, [
                 'deploy_key' => (int) $row->deploy_key,
                 'sys_deploy_master_id' => (int) $row->sys_deploy_master_id,
                 'sys_deploy_id' => (int) $row->id,
@@ -77,7 +77,7 @@ class MasterActivationService extends MasterDeployOperation
 
                 $this->phase('register');
                 $restored = $restore['restored'];
-                $updatedAt = $this->nowString();
+                $updatedAt = $this->runRecord->nowString();
                 if ($restored) {
                     // COMMIT の成否が不明でも復元した DB を DROP しない（登録済みなら消すと Unknown database になるため）
                     $this->keepDatabases = true;

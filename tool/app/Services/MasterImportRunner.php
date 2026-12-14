@@ -17,7 +17,7 @@ use Throwable;
  * - I1: manifest・hash の再計算・ディレクトリ名・各ファイルの SHA-256・final.json（require_finalized）。I2: production・staging で予約帯の成果物は reserved_key_forbidden。
  *   I3: 成果物のスキーマ版 == 自環境の基底 DB（schema_mismatch）
  * - I4: 同じ deploy_key の別 hash は全 import 環境で confirmed_key_modified（R3）。参照版 A（deploy_key が最大の master）より小さい新しい master は
- *   production（enforce_confirmed_rows）だけ deploy_key_regression（既存の master を再利用するときは前進を省略）。I6: start_at（resolveStartAt）
+ *   production（enforce_confirmed_rows）だけ deploy_key_regression（既存の master を再利用するときは前進を省略）。I6: start_at（startAtResolver）
  * - I5（production。既存の master を再利用するときは省略）: 新しい版の行のうち deploy_key <= K のものは、A の DB に同じ id・同じ内容で存在すること
  *   （`<=>` の逆結合。created_at・updated_at を除く）。A の DB が使えなければ A の成果物から復元して比べる（実行では A の mst_database・mst_dropped_at も更新し、
  *   dry run では一時の DB に復元して捨てる）。A の成果物も無い・復元できないなら reference_unavailable
@@ -111,7 +111,7 @@ class MasterImportRunner extends MasterDeployOperation
         $deployKey = (int) $manifest['deploy_key'];
         $hash = (string) $manifest['hash'];
         $tables = $this->manifestTables($manifest);
-        $this->updateRun(['deploy_key' => $deployKey, 'master_hash' => $hash, 'artifact_dir' => $artifactDir, 'schema_fingerprint' => (string) $manifest['schema_fingerprint']], true);
+        $this->runRecord->update($this->runId, ['deploy_key' => $deployKey, 'master_hash' => $hash, 'artifact_dir' => $artifactDir, 'schema_fingerprint' => (string) $manifest['schema_fingerprint']], true);
 
         if (in_array((string) config('app.env'), (array) config('master_deploy.fixed_key_forbidden_envs'), true) && $this->policy->isReservedBand($deployKey)) {
             throw new MasterDeployRunException(MasterDeployRunException::RESERVED_KEY_FORBIDDEN, "予約帯の成果物（deploy_key={$deployKey}）はこの環境では import できません。", 403);
@@ -152,7 +152,7 @@ class MasterImportRunner extends MasterDeployOperation
             }
         }
         $checkList[] = ['check' => 'I4', 'result' => $existing !== null || ! $enforce ? 'skipped' : 'passed', 'detail' => $existing !== null ? '既存の版を再利用（前進の検査を省略）' : ''];
-        $start = $this->resolveStartAt($startAtInput);
+        $start = $this->startAtResolver->resolve($startAtInput);
         $checkList[] = ['check' => 'I6', 'result' => $start['warning_list'] === [] ? 'passed' : 'warned', 'detail' => ''];
         $warningList = $start['warning_list'];
 
@@ -170,7 +170,7 @@ class MasterImportRunner extends MasterDeployOperation
             $databaseName = $created['name'];
             $loaded = $created['adopted'] ? [] : array_column($tables, 'row_count', 'name');
         }
-        $this->updateRun(['mst_database' => $dryRun ? null : $databaseName], true);
+        $this->runRecord->update($this->runId, ['mst_database' => $dryRun ? null : $databaseName], true);
 
         // check_rows: I5（production。既存の master の再利用では省略）
         $referenceResult = null;
@@ -218,7 +218,7 @@ class MasterImportRunner extends MasterDeployOperation
 
         // register
         $this->phase('register');
-        $startAt = $start['start_at'] ?? $this->nowString();
+        $startAt = $start['start_at'] ?? $this->runRecord->nowString();
         $registration = $this->registerSys([
             'deploy_key' => $deployKey,
             'hash' => $hash,
@@ -410,7 +410,7 @@ class MasterImportRunner extends MasterDeployOperation
                     'mst_database' => $name,
                     'schema_fingerprint' => $baseFingerprint,
                     'mst_dropped_at' => null,
-                    'updated_at' => $this->nowString(),
+                    'updated_at' => $this->runRecord->nowString(),
                 ]);
                 // sys が指す A の DB になったので、以後の失敗では DROP しない（6.6 の手順 4）
                 $this->forgetCreated($name);

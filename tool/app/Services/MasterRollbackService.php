@@ -50,7 +50,7 @@ class MasterRollbackService extends MasterDeployOperation
             $this->phase('check');
             $plan = $this->plan($sysDeployMasterId, false);
             $master = $plan['master'];
-            $this->updateRun([
+            $this->runRecord->update($this->runId, [
                 'deploy_key' => (int) $master->deploy_key,
                 'master_hash' => (string) $master->hash,
                 'artifact_dir' => (string) $master->artifact_dir,
