@@ -10,6 +10,7 @@
 - 画面は Inertia + Vue（`resources/js/Pages/`）と Blade（`resources/views/`。管理者管理とプレイヤー画面）が混在している
 - `app/Console/Commands/` に `master:*` コマンドがある（下の「マスターデータの build・import・切り替え」）
 - ログインはセッション認証で、ユーザーモデルは `App\Models\Admin\AdmAccount`（`config/auth.php`）。`AdminAccountSeeder` が `admin@example.com` / `admin` を作る
+- ログインは総当たり対策で、失敗した試行を IP とメールアドレス（ハッシュにして保存）の 2 軸で数える（`App\Support\LoginThrottle`）。上限は IP 20 回・メールアドレス 10 回・窓 15 分（`config/auth.php` の `login_throttle`。環境変数 `LOGIN_THROTTLE_MAX_PER_IP`・`LOGIN_THROTTLE_MAX_PER_EMAIL`・`LOGIN_THROTTLE_DECAY_SECONDS`）。どちらかに達すると、正しいパスワードでもログインできず、フォームのエラー（メールアドレス欄）で待ち秒数を返す。成功するとそのメールアドレスの失敗回数が戻る。キャッシュ（`CACHE_STORE`）に載るので、Redis が止まるとログインが 500 になりうる
 
 ## DB 接続
 
