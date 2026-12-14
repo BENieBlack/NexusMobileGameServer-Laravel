@@ -6,7 +6,6 @@ use App\Exceptions\MasterDeployKeyException;
 use App\Exceptions\MasterDeployRunException;
 use Closure;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use JsonException;
 use Throwable;
@@ -26,9 +25,8 @@ use Throwable;
  * `created_database_list` に入れないので消さない。sys の COMMIT の成否が不明（register の COMMIT 中のエラー）のときは版の DB を `DROP` しない
  * （読み直して登録済みなら成功＝警告 register_confirmed_after_error、行が無ければ register_failed で閉じて孤児掃除に回す、sys を読めなければ register_unknown）。
  *
- * 基底（MasterDeployOperation）との差異: runLocked は使わず run() で排他・実行記録を直に扱う（dry_run がロックも記録も使わず、work DB の掃除・
- * 失敗時の DROP の範囲〔COMMIT 不明時も作業用 DB は捨てる＝failBuild〕・作業ディレクトリの置き場が build 固有のため）。ensureVersionDatabase も
- * 作業用 DB からの INSERT SELECT で版の DB を作るので、基底の createVersionDatabase（NDJSON 投入）とは別に持つ。それ以外は基底を使う。
+ * 基底（MasterDeployOperation）との差異: 排他・実行記録・失敗時の後始末は基底の runLocked・failRun を使う（create に mode を足す）。dry_run は
+ * ロックも記録も使わない。ensureVersionDatabase は作業用 DB からの INSERT SELECT で版の DB を作るので、基底の createVersionDatabase（NDJSON 投入）とは別に持つ。
  *
  * dry_run はロック・実行記録・DB・ストレージ・sys・キャッシュを一切使わない（読み込み・検証・畳み・棚卸し・start_at の検査まで）。
  */
@@ -148,29 +146,9 @@ class MasterBuildRunner extends MasterDeployOperation
      */
     private function runReal(array $target, ?int $admAccountId, ?string $startAtInput): array
     {
-        try {
-            $acquired = $this->lock->acquire();
-        } catch (Throwable $e) {
-            Log::error('マスター build のロック取得でエラー', ['exception' => $e]);
-            throw new MasterDeployRunException(
-                MasterDeployRunException::INTERNAL_ERROR,
-                'ロックの取得でエラーが発生しました。ログの詳細を確認してください。',
-                500,
-                previous: $e,
-            );
-        }
-        if (! $acquired) {
-            // 実行記録は作らない（ロックが無く、古い running を判断できないため）
-            throw $this->locked();
-        }
-
-        // run の作成に失敗したときは runId が null のまま catch に入る
-        $this->resetState();
-        $localDir = null;
         $deployKey = $target['deploy_key'];
-        try {
-            $this->runId = $this->runRecord->create('build', $admAccountId, $deployKey, ['mode' => $target['mode']]);
 
+        return $this->runLocked('build', $admAccountId, $deployKey, function () use ($target, $deployKey, $startAtInput): array {
             // I6: start_at の検査（DB を作る前）
             $start = $this->startAtResolver->resolve($startAtInput);
             $warningList = $start['warning_list'];
@@ -180,7 +158,7 @@ class MasterBuildRunner extends MasterDeployOperation
             // work_db: 作業用 DB を作って採用行を入れる。この run が作った DB なので、失敗しても DROP してよい
             $this->runRecord->update($this->runId, ['phase' => 'work_db'], true);
             $work = $this->databases->workName();
-            $this->recordCreated($work, 'work_database');
+            $this->recordCreated($work, true);
             $this->databases->createFromBase($work);
             try {
                 $loaded = $this->databases->loadFolded($work, $prepared['folded']);
@@ -191,7 +169,7 @@ class MasterBuildRunner extends MasterDeployOperation
 
             // artifact: 作業用 DB から成果物をローカルの作業ディレクトリに作る（hash の確定。まだストレージに置かない）
             $this->runRecord->update($this->runId, ['phase' => 'artifact'], true);
-            $localDir = sys_get_temp_dir().'/nexus-artifact-'.bin2hex(random_bytes(6));
+            $localDir = $this->newTempDir();
             try {
                 $built = $this->builder->build($work, $deployKey, $localDir, $this->sheetReader->buildDeployKeyLookup($prepared['folded']), [
                     'built_env' => (string) config('app.env'),
@@ -255,20 +233,16 @@ class MasterBuildRunner extends MasterDeployOperation
             $this->summary['warning_list'] = $warningList;
             $this->summary['cache_invalidated'] = $cache['invalidated'];
             $this->summary['database_reused'] = $version['reused'];
-            $this->runRecord->update($this->runId, [
-                'status' => 'succeeded',
-                'phase' => 'done',
+            $registrationRun = [
                 'deploy_key' => $deployKey,
                 'start_at' => $registration['start_at'],
                 'sys_deploy_master_id' => $registration['sys_deploy_master_id'],
                 'sys_deploy_id' => $registration['sys_deploy_id'],
                 'is_new' => $registration['is_new'],
                 'mst_database' => $registration['mst_database'],
-                'summary' => $this->runRecord->encodeSummary($this->summary, $this->created),
-                'finished_at' => $this->runRecord->nowString(),
-            ], false);
+            ];
 
-            return [
+            $response = [
                 'status' => 'success',
                 'message' => $registration['is_new']
                     ? "新しい版を登録しました（deploy_key={$deployKey}）。"
@@ -299,29 +273,9 @@ class MasterBuildRunner extends MasterDeployOperation
                 ],
                 'cache' => ['invalidated' => $cache['invalidated']],
             ];
-        } catch (MasterDeployRunException $e) {
-            $this->failBuild($e);
-            throw $e->withRunId($this->runId);
-        } catch (Throwable $e) {
-            Log::error('マスター build で想定外のエラー', ['exception' => $e, 'run_id' => $this->runId]);
-            $error = new MasterDeployRunException(
-                MasterDeployRunException::INTERNAL_ERROR,
-                '想定外のエラーが発生しました。ログの詳細を確認してください。',
-                500,
-                previous: $e,
-            );
-            $this->failBuild($error);
-            throw $error->withRunId($this->runId);
-        } finally {
-            if ($localDir !== null) {
-                File::deleteDirectory($localDir);
-            }
-            try {
-                $this->lock->release();
-            } catch (Throwable $e) {
-                Log::error('マスター build のロックの解放に失敗', ['exception' => $e]);
-            }
-        }
+
+            return ['response' => $response, 'run' => $registrationRun];
+        }, ['mode' => $target['mode']]);
     }
 
     /**
@@ -496,47 +450,5 @@ class MasterBuildRunner extends MasterDeployOperation
         }
 
         return ['reused' => true, 'tables' => $tables];
-    }
-
-    // ---- この run が作った DB（失敗時の DROP の対象。db.md 4.7） ----
-
-    /**
-     * 作る直前に名前を記録する（summary.created_database_list。work は summary.work_database にも）
-     */
-    protected function recordCreated(string $name, ?string $summaryKey = null): void
-    {
-        if ($summaryKey !== null) {
-            $this->summary[$summaryKey] = $name;
-        }
-        parent::recordCreated($name);
-    }
-
-    /**
-     * 失敗の後始末: この run が作った DB だけを DROP する（sys の COMMIT の成否が不明のときは版の DB を残す）。失敗を実行記録に残す
-     */
-    private function failBuild(MasterDeployRunException $e): void
-    {
-        $work = $this->summary['work_database'] ?? null;
-        foreach ($this->created as $name) {
-            if ($this->keepDatabases && $name !== $work) {
-                continue;
-            }
-            $this->dropCreated($name);
-        }
-        if ($this->runId === null) {
-            return;
-        }
-        foreach (['error_total', 'error_count_by_code'] as $key) {
-            if (isset($e->extra[$key])) {
-                $this->summary[$key] = $e->extra[$key];
-            }
-        }
-        $this->runRecord->update($this->runId, [
-            'status' => 'failed',
-            'error_code' => $e->errorCode,
-            'error_message' => $e->getMessage(),
-            'summary' => $this->runRecord->encodeSummary($this->summary, $this->created),
-            'finished_at' => $this->runRecord->nowString(),
-        ], false);
     }
 }
