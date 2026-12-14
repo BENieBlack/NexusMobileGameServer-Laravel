@@ -329,7 +329,7 @@ abstract class MasterDeployOperation
             $this->databases->loadNdjson($name, $localDir, $tables);
         } catch (Throwable $e) {
             Log::error('マスターの DB への投入に失敗', ['exception' => $e]);
-            throw new MasterDeployRunException(MasterDeployRunException::LOAD_FAILED, 'DB への投入に失敗しました: '.MasterVersionDatabase::safeMessage($e), 500, previous: $e);
+            throw new MasterDeployRunException(MasterDeployRunException::LOAD_FAILED, 'DB への投入に失敗しました: '.MasterErrorMessage::safeMessage($e), 500, previous: $e);
         }
         if (! $this->databases->roundTripMatches($name, $tables)) {
             throw new MasterDeployRunException(MasterDeployRunException::LOAD_FAILED, "版の DB に入れた行が成果物と一致しません（往復検査の不一致）: {$name}", 500);
@@ -383,7 +383,7 @@ abstract class MasterDeployOperation
         try {
             $this->store->pull((string) $master->artifact_dir, $localDir);
         } catch (Throwable $e) {
-            throw new MasterDeployRunException($unavailableCode, '成果物の読み込みに失敗したため復元できません: '.MasterVersionDatabase::safeMessage($e), 422, previous: $e);
+            throw new MasterDeployRunException($unavailableCode, '成果物の読み込みに失敗したため復元できません: '.MasterErrorMessage::safeMessage($e), 422, previous: $e);
         }
         $created = $this->createVersionDatabase($verified, $localDir, $master);
 

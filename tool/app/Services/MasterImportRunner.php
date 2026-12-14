@@ -97,7 +97,7 @@ class MasterImportRunner extends MasterDeployOperation
             $pulled = $this->upstream->pull($artifactDir, $local);
         } catch (Throwable $e) {
             Log::error('上流の成果物の pull に失敗', ['exception' => $e]);
-            throw new MasterDeployRunException(MasterDeployRunException::PULL_FAILED, '上流の成果物の取得に失敗しました: '.MasterVersionDatabase::safeMessage($e), 502, previous: $e);
+            throw new MasterDeployRunException(MasterDeployRunException::PULL_FAILED, '上流の成果物の取得に失敗しました: '.MasterErrorMessage::safeMessage($e), 502, previous: $e);
         }
         if (! $pulled) {
             throw new MasterDeployRunException(MasterDeployRunException::ARTIFACT_NOT_FOUND, "上流に成果物がありません（manifest.json が無い・未完成を含む）: {$artifactDir}", 404);
@@ -315,7 +315,7 @@ class MasterImportRunner extends MasterDeployOperation
             if (! in_array('deploy_key', $columnNames, true)) {
                 continue; // deploy_key 列を持たない表（mst_vip_login_bonus 系）は比べられない
             }
-            $dataColumns = array_values(array_filter($columnNames, static fn (string $c): bool => ! in_array($c, MasterVersionDatabase::AUTO_COLUMNS, true)));
+            $dataColumns = array_values(array_filter($columnNames, static fn (string $c): bool => ! in_array($c, MasterRowStore::AUTO_COLUMNS, true)));
             $primary = [];
             foreach ($table['indexes'] as $index) {
                 if ($index['name'] === 'PRIMARY') {
@@ -325,19 +325,19 @@ class MasterImportRunner extends MasterDeployOperation
             if ($primary === []) {
                 $primary = [$dataColumns[0]];
             }
-            $b = MasterVersionDatabase::quote($newDatabase).'.'.MasterVersionDatabase::quote($name);
-            $pkSql = implode(', ', array_map(static fn (string $c): string => 'b.'.MasterVersionDatabase::quote($c), $primary));
+            $b = MasterDatabaseNaming::quote($newDatabase).'.'.MasterDatabaseNaming::quote($name);
+            $pkSql = implode(', ', array_map(static fn (string $c): string => 'b.'.MasterDatabaseNaming::quote($c), $primary));
             if (! isset($aTables[$name])) {
                 $from = "FROM {$b} b WHERE b.`deploy_key` <= ?";
                 $bindings = [$k];
             } else {
                 $aColumns = array_column($aTables[$name]['columns'], 'name');
                 $join = implode(' AND ', array_map(
-                    static fn (string $c): string => 'b.'.MasterVersionDatabase::quote($c).' <=> a.'.MasterVersionDatabase::quote($c),
+                    static fn (string $c): string => 'b.'.MasterDatabaseNaming::quote($c).' <=> a.'.MasterDatabaseNaming::quote($c),
                     array_values(array_intersect($dataColumns, $aColumns)),
                 ));
-                $a = MasterVersionDatabase::quote($aDatabase).'.'.MasterVersionDatabase::quote($name);
-                $from = "FROM {$b} b LEFT JOIN {$a} a ON {$join} WHERE b.`deploy_key` <= ? AND a.".MasterVersionDatabase::quote($primary[0]).' IS NULL';
+                $a = MasterDatabaseNaming::quote($aDatabase).'.'.MasterDatabaseNaming::quote($name);
+                $from = "FROM {$b} b LEFT JOIN {$a} a ON {$join} WHERE b.`deploy_key` <= ? AND a.".MasterDatabaseNaming::quote($primary[0]).' IS NULL';
                 $bindings = [$k];
             }
             $count = (int) ($connection->selectOne("SELECT COUNT(*) AS c {$from}", $bindings)->c ?? 0);
@@ -440,7 +440,7 @@ class MasterImportRunner extends MasterDeployOperation
      */
     private function storeArtifact(array $manifest, string $localDir): array
     {
-        $artifactDir = (int) $manifest['deploy_key'].'_'.substr((string) $manifest['hash'], 0, MasterVersionDatabase::HASH_LENGTH);
+        $artifactDir = (int) $manifest['deploy_key'].'_'.substr((string) $manifest['hash'], 0, MasterDatabaseNaming::HASH_LENGTH);
         try {
             $existing = $this->store->manifest($artifactDir);
             if ($existing === null) {
@@ -450,7 +450,7 @@ class MasterImportRunner extends MasterDeployOperation
             }
         } catch (Throwable $e) {
             Log::error('マスターの成果物の配置に失敗', ['exception' => $e]);
-            throw new MasterDeployRunException(MasterDeployRunException::STORE_FAILED, '成果物のストレージへの配置に失敗しました: '.MasterVersionDatabase::safeMessage($e), 500, previous: $e);
+            throw new MasterDeployRunException(MasterDeployRunException::STORE_FAILED, '成果物のストレージへの配置に失敗しました: '.MasterErrorMessage::safeMessage($e), 500, previous: $e);
         }
         if (($existing['hash'] ?? null) !== $manifest['hash']) {
             throw new MasterDeployRunException(

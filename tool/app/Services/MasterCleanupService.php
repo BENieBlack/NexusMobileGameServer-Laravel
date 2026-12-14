@@ -68,7 +68,7 @@ class MasterCleanupService extends MasterDeployOperation
                     $dropped[] = ['kind' => $item['kind'], 'name' => $item['name']];
                 } catch (Throwable $e) {
                     Log::warning('掃除で消せなかった', ['exception' => $e, 'item' => $item]);
-                    $failed[] = ['kind' => $item['kind'], 'name' => $item['name'], 'message' => MasterVersionDatabase::safeMessage($e)];
+                    $failed[] = ['kind' => $item['kind'], 'name' => $item['name'], 'message' => MasterErrorMessage::safeMessage($e)];
                 }
             }
             $this->summary['dropped_list'] = $dropped;

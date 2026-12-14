@@ -88,7 +88,7 @@ class MasterArtifactBuilder
             'schema_fingerprint' => $fingerprint,
             'tables' => $dataTableList,
         ], self::JSON_FLAGS));
-        $artifactDir = $deployKey.'_'.substr($hash, 0, MasterVersionDatabase::HASH_LENGTH);
+        $artifactDir = $deployKey.'_'.substr($hash, 0, MasterDatabaseNaming::HASH_LENGTH);
 
         $sqlite = $this->exporter->withDatabase($database)->exportSqliteGroups($localDir);
         $groupList = [];
@@ -108,7 +108,7 @@ class MasterArtifactBuilder
         foreach ($definition as $table) {
             $table['data_columns'] = array_values(array_filter(
                 array_column($table['columns'], 'name'),
-                static fn (string $column): bool => ! in_array($column, MasterVersionDatabase::AUTO_COLUMNS, true),
+                static fn (string $column): bool => ! in_array($column, MasterRowStore::AUTO_COLUMNS, true),
             ));
             $schemaTables[] = $table;
         }

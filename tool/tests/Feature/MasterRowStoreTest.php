@@ -77,8 +77,8 @@ class MasterRowStoreTest extends MasterVersionedTestCase
         $this->assertSame(['a', 'b'], array_column($rows, 'id'));
         $this->assertSame('100', (string) $rows[0]->price);
         $this->assertNull($rows[1]->price);
-        $this->assertSame(MasterVersionDatabase::FIXED_TIMESTAMP, (string) $rows[0]->created_at);
-        $this->assertSame(MasterVersionDatabase::FIXED_TIMESTAMP, (string) $rows[1]->updated_at);
+        $this->assertSame(MasterRowStore::FIXED_TIMESTAMP, (string) $rows[0]->created_at);
+        $this->assertSame(MasterRowStore::FIXED_TIMESTAMP, (string) $rows[1]->updated_at);
     }
 
     #[Test]
@@ -223,7 +223,7 @@ class MasterRowStoreTest extends MasterVersionedTestCase
                 $tables[] = ['name' => $definition['name'], 'row_count' => $result['row_count'], 'data_sha256' => $result['sha256']];
                 $schemaTables[] = [
                     'name' => $definition['name'],
-                    'data_columns' => array_values(array_diff(array_column($definition['columns'], 'name'), MasterVersionDatabase::AUTO_COLUMNS)),
+                    'data_columns' => array_values(array_diff(array_column($definition['columns'], 'name'), MasterRowStore::AUTO_COLUMNS)),
                 ];
             }
             file_put_contents($dir.'/schema.json', json_encode(['tables' => $schemaTables]));
@@ -267,7 +267,7 @@ class MasterRowStoreTest extends MasterVersionedTestCase
     {
         $connection = $this->store->readConnection();
 
-        $this->assertSame(MasterVersionDatabase::READ_CONNECTION, $connection->getName());
+        $this->assertSame(MasterRowStore::READ_CONNECTION, $connection->getName());
         $this->assertSame('1', (string) $connection->selectOne('SELECT 1 AS n')->n);
         $this->assertIsString($connection->selectOne('SELECT 1 AS n')->n);
         $this->assertSame($connection, $this->store->readConnection());
@@ -277,7 +277,7 @@ class MasterRowStoreTest extends MasterVersionedTestCase
         $this->assertNotSame($connection, $this->store->readConnection());
         $this->assertSame(
             $this->originalMstDatabase,
-            config('database.connections.'.MasterVersionDatabase::READ_CONNECTION.'.database'),
+            config('database.connections.'.MasterRowStore::READ_CONNECTION.'.database'),
         );
     }
 }

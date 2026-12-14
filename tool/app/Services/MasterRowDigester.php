@@ -77,7 +77,7 @@ class MasterRowDigester
                 throw $this->sheetReader->loadFailed($e);
             } catch (Throwable $e) {
                 Log::error('追従検出の成果物の書き出しに失敗', ['exception' => $e]);
-                throw new MasterDeployRunException(MasterDeployRunException::EXPORT_FAILED, '追従検出の書き出しに失敗しました: '.MasterVersionDatabase::safeMessage($e), 500, previous: $e);
+                throw new MasterDeployRunException(MasterDeployRunException::EXPORT_FAILED, '追従検出の書き出しに失敗しました: '.MasterErrorMessage::safeMessage($e), 500, previous: $e);
             }
 
             return $built['row_digest_list'];

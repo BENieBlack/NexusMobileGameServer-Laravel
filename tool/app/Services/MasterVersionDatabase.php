@@ -5,10 +5,8 @@ namespace App\Services;
 use App\Exceptions\MasterDeployRunException;
 use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
-use Throwable;
 
 /**
  * 版ごとの mst DB（版の DB・作業用 DB）の命名・作成・削除・スキーマ版・投入・行データの書き出し。命名・スキーマ検査・行の入出力の実体は
@@ -24,21 +22,6 @@ use Throwable;
  */
 class MasterVersionDatabase
 {
-    /** 行データの読み取り専用の接続名（`mst` と同じ設定に、値を MySQL の表記のまま文字列で返す PDO 属性を足したもの。db.md 6.5.1 の書き出しの正規化） */
-    public const READ_CONNECTION = 'mst_artifact_read';
-
-    /** 版の DB・配信 SQLite に入れる created_at・updated_at の固定値（build のたびに時刻が変わって hash が変わるのを避ける。db.md 6.5.1。仮置き） */
-    public const FIXED_TIMESTAMP = '1970-01-01 00:00:00';
-
-    /** 行データ（NDJSON）に含めず、投入時に固定値を入れる列 */
-    public const AUTO_COLUMNS = ['created_at', 'updated_at'];
-
-    /** DB 名に使う hash の長さ（先頭 16 文字。決定） */
-    public const HASH_LENGTH = MasterDatabaseNaming::HASH_LENGTH;
-
-    /** `len(APP_NAME) + len(env)` の上限（hash 16 文字が 64 文字の名前に収まる条件。db.md 4.2） */
-    public const NAME_BASE_MAX = MasterDatabaseNaming::NAME_BASE_MAX;
-
     private ?MasterDatabaseNaming $naming = null;
 
     private ?MasterSchemaInspector $inspector = null;
@@ -156,10 +139,10 @@ class MasterVersionDatabase
     {
         $this->assertOwnName($database);
         $connection = $this->connection();
-        $quoted = self::quote($database);
+        $quoted = MasterDatabaseNaming::quote($database);
         $connection->statement("CREATE DATABASE {$quoted} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
         foreach ($this->listTables($this->baseDatabase()) as $table) {
-            $connection->statement('CREATE TABLE '.$quoted.'.'.self::quote($table).' LIKE '.self::quote($this->baseDatabase()).'.'.self::quote($table));
+            $connection->statement('CREATE TABLE '.$quoted.'.'.MasterDatabaseNaming::quote($table).' LIKE '.MasterDatabaseNaming::quote($this->baseDatabase()).'.'.MasterDatabaseNaming::quote($table));
         }
         $this->copyMigrationsTable($database);
     }
@@ -178,9 +161,9 @@ class MasterVersionDatabase
         if ($found === null) {
             return;
         }
-        $quoted = self::quote($database);
-        $this->connection()->statement('CREATE TABLE '.$quoted.'.`migrations` LIKE '.self::quote($base).'.`migrations`');
-        $this->connection()->statement('INSERT INTO '.$quoted.'.`migrations` SELECT * FROM '.self::quote($base).'.`migrations`');
+        $quoted = MasterDatabaseNaming::quote($database);
+        $this->connection()->statement('CREATE TABLE '.$quoted.'.`migrations` LIKE '.MasterDatabaseNaming::quote($base).'.`migrations`');
+        $this->connection()->statement('INSERT INTO '.$quoted.'.`migrations` SELECT * FROM '.MasterDatabaseNaming::quote($base).'.`migrations`');
     }
 
     /**
@@ -191,7 +174,7 @@ class MasterVersionDatabase
     public function drop(string $database): void
     {
         $this->assertOwnName($database);
-        $this->connection()->statement('DROP DATABASE IF EXISTS '.self::quote($database));
+        $this->connection()->statement('DROP DATABASE IF EXISTS '.MasterDatabaseNaming::quote($database));
     }
 
     /**
@@ -297,22 +280,5 @@ class MasterVersionDatabase
     public function roundTripMatches(string $database, array $manifestTables): bool
     {
         return $this->rowStore()->roundTripMatches($this->connection(), $database, $manifestTables);
-    }
-
-    public static function quote(string $name): string
-    {
-        return '`'.str_replace('`', '``', $name).'`';
-    }
-
-    /**
-     * 利用者に出してよい例外の文言。QueryException の message は SQL とバインド値（シートの値）を含むので、中の PDOException（DB の文言だけ）を使う
-     */
-    public static function safeMessage(Throwable $e): string
-    {
-        if ($e instanceof QueryException) {
-            return mb_substr($e->getPrevious()?->getMessage() ?? 'DB がクエリを拒否しました', 0, 500);
-        }
-
-        return mb_substr($e->getMessage(), 0, 500);
     }
 }
