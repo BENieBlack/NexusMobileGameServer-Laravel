@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\CalculateAccessCacheJob;
+use App\Support\LogShardConnections;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -26,15 +27,13 @@ class AccessCacheService
     private const CACHE_DAYS = 90;  // 最大保持日数
 
     /**
-     * 全 log シャード接続名（DB_SHARD_COUNT 分。config('database.shard_count')）
+     * 全 log シャード接続名（DB_SHARD_COUNT 分）
      *
      * @return list<string>
      */
     private function logConnections(): array
     {
-        $count = max(1, (int) config('database.shard_count', 2));
-
-        return array_map(static fn (int $i): string => "shard{$i}", range(1, $count));
+        return LogShardConnections::names();
     }
 
     /**
