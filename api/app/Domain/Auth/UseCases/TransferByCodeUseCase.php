@@ -37,7 +37,8 @@ class TransferByCodeUseCase extends _BaseUseCase
         [$checkedHash, $passwordMatches] = $this->verifyBeforeTransaction($transferCode, $password);
 
         $result = $this->executeWithTransaction(function () use ($transferCode, $deviceId, $deviceInfo, $checkedHash, $passwordMatches) {
-            $sysPlayerTransferCode = $this->sysPlayerTransferCodeRepository->selectByTransferCode($transferCode);
+            // 同じコードの同時使用を防ぐため、行を FOR UPDATE で読み直す（トランザクション前の読みはロックしない）
+            $sysPlayerTransferCode = $this->sysPlayerTransferCodeRepository->selectByTransferCodeForUpdate($transferCode);
 
             if ($sysPlayerTransferCode === null) {
                 throw new GameException(GameErrorCode::TRANSFER_CODE_INVALID, 'Transfer code or password is invalid');

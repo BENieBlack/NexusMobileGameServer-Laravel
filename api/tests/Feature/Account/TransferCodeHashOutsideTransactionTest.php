@@ -247,4 +247,66 @@ class TransferCodeHashOutsideTransactionTest extends TestCase
         // コードは消えていない（引き継ぎは起きていない）
         $this->assertSame(1, DB::connection('system')->table('sys_player_transfer_code')->where('sys_player_id', $this->sysPlayerId)->count());
     }
+
+    /**
+     * 引き継ぎコードの行を読む SELECT のうち、FOR UPDATE 付きかどうかを順に返す
+     *
+     * @param  array<int, array{query: string}>  $queryLog
+     * @return list<bool>
+     */
+    private function transferCodeSelectLockFlags(array $queryLog): array
+    {
+        $flags = [];
+        foreach ($queryLog as $entry) {
+            $sql = strtolower($entry['query']);
+            if (str_starts_with($sql, 'select') && str_contains($sql, 'sys_player_transfer_code')) {
+                $flags[] = str_contains($sql, 'for update');
+            }
+        }
+
+        return $flags;
+    }
+
+    #[Test]
+    public function トランザクション内の読み直しだけが_fo_r_updat_eで_事前の読みはロックしない(): void
+    {
+        $this->spyOnHeavyWork();
+        $code = $this->issue();
+
+        $connection = DB::connection('system');
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+        $this->transfer($code, self::PASSWORD)->assertOk();
+        $log = $connection->getQueryLog();
+        $connection->disableQueryLog();
+
+        // 1 件目: トランザクション前の読み（ロックなし）、2 件目: トランザクション内の読み直し（FOR UPDATE）
+        $this->assertSame([false, true], $this->transferCodeSelectLockFlags($log));
+    }
+
+    #[Test]
+    public function fo_r_updat_eで読んだ行でも_失敗の記録と削除ができる(): void
+    {
+        $this->spyOnHeavyWork();
+        $code = $this->issue();
+
+        // 失敗の記録（FOR UPDATE で読んだモデルを setModel に渡す）
+        $this->assertBusinessError($this->transfer($code, 'wrong-pass'), GameErrorCode::TRANSFER_CODE_INVALID);
+        $this->assertSame(1, $this->failedCount());
+
+        // 成功時は行が削除される
+        $this->transfer($code, self::PASSWORD)->assertOk();
+        $this->assertSame(0, DB::connection('system')->table('sys_player_transfer_code')->where('sys_player_id', $this->sysPlayerId)->count());
+
+        // 使い終わったコードは再び使えない
+        $this->assertBusinessError($this->transfer($code, self::PASSWORD), GameErrorCode::TRANSFER_CODE_INVALID);
+    }
+
+    #[Test]
+    public function fo_r_updat_e読みはトランザクションの外で呼ぶと_logic_exceptionになる(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        $this->app->make(SysPlayerTransferCodeRepository::class)->selectByTransferCodeForUpdate('ZZZZZZZZZZZZ');
+    }
 }
