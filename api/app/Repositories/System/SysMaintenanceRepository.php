@@ -27,6 +27,8 @@ class SysMaintenanceRepository extends _BaseSysRepository implements Maintenance
     {
         $cacheKey = $this->buildCacheKey('current_maintenance');
 
+        // メンテナンスが無い（null）のが通常の結果で、null はキャッシュに保存されない。
+        // ロックしても効果がなく待ちだけ増えるので、スタンピード対策（StampedeLockedCache）の対象にしない
         return Cache::store($this->cacheDriver)->remember(
             $cacheKey,
             $this->cacheTtl,
