@@ -212,8 +212,10 @@ class MasterBuildRunner extends MasterDeployOperation
             // register: sys に 1 トランザクションで登録する
             $this->runRecord->update($this->runId, ['phase' => 'register'], true);
             $startAt = $start['start_at'] ?? now()->utc()->format('Y-m-d H:i:s');
-            // COMMIT の成否が不明のときの確認・版の DB を DROP しない扱いは registerSys が行う（警告 register_confirmed_after_error も付く）
-            $registration = $this->registerSys([
+            // COMMIT の成否が不明のときの確認・版の DB を DROP しない扱いは MasterSysRegistrar が行う（警告 register_confirmed_after_error も付く）
+            $registration = $this->sysRegistrar->register(runId: $this->runId, onUnknown: function (): void {
+                $this->keepDatabases = true;
+            }, input: [
                 'deploy_key' => $deployKey,
                 'hash' => $built['hash'],
                 'artifact_dir' => $built['artifact_dir'],
@@ -230,9 +232,9 @@ class MasterBuildRunner extends MasterDeployOperation
             $warningList = [...$warningList, ...$registration['warning_list']];
 
             // ここから先は sys も確定済み。キャッシュの破棄の失敗は成功のまま警告にする
-            $cache = $this->forgetSchedule();
+            $cache = $this->sysRegistrar->forgetSchedule();
             if (! $cache['invalidated']) {
-                $warningList[] = ['code' => 'schedule_cache_not_invalidated', 'message' => 'API の切り替え予定のキャッシュを破棄できませんでした。再試行するか clear-cache を実行してください'];
+                $warningList[] = $this->sysRegistrar->cacheWarning();
             }
             $this->summary['warning_list'] = $warningList;
             $this->summary['cache_invalidated'] = $cache['invalidated'];

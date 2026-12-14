@@ -46,6 +46,8 @@ abstract class MasterDeployOperation
 
     protected readonly MasterVersionDatabaseProvisioner $provisioner;
 
+    protected readonly MasterSysRegistrar $sysRegistrar;
+
     /** @var list<string> この run が新規に作った DB 名（失敗時の DROP の対象。db.md 4.7） */
     protected array $created = [];
 
@@ -73,6 +75,7 @@ abstract class MasterDeployOperation
         ?MasterArtifactVerifier $verifier = null,
         ?MasterRunRecord $runRecord = null,
         ?MasterStartAtResolver $startAtResolver = null,
+        ?MasterSysRegistrar $sys = null,
     ) {
         $this->lock = $lock ?? new MasterDeployLock;
         $this->databases = $databases ?? new MasterVersionDatabase;
@@ -84,6 +87,7 @@ abstract class MasterDeployOperation
         $this->runRecord = $runRecord ?? new MasterRunRecord;
         $this->startAtResolver = $startAtResolver ?? new MasterStartAtResolver;
         $this->provisioner = new MasterVersionDatabaseProvisioner($this->databases);
+        $this->sysRegistrar = $sys ?? new MasterSysRegistrar($this->deployService, $this->invalidator);
     }
 
     // ---- 排他・実行記録 ----
@@ -381,98 +385,5 @@ abstract class MasterDeployOperation
     protected function manifestTables(array $manifest): array
     {
         return array_map(static fn (array $t): array => ['name' => (string) $t['name'], 'row_count' => (int) $t['row_count'], 'data_sha256' => (string) $t['data_sha256']], (array) ($manifest['tables'] ?? []));
-    }
-
-    // ---- 登録（sys の 1 トランザクション。COMMIT の成否が不明のときの扱いは db.md 4.7） ----
-
-    /**
-     * 登録する。COMMIT 処理中のエラーは、sys を読み直して登録済みなら成功（警告 register_confirmed_after_error）、行が無ければ register_failed
-     * （DB は DROP せず孤児掃除に回す）、sys を読めなければ register_unknown
-     *
-     * @param  array<string, mixed>  $input  MasterDeployService::registerBuild の入力
-     * @return array{sys_deploy_master_id: int, sys_deploy_id: int, deploy_key: int, hash: string, mst_database: string, start_at: string, is_new: bool, warning_list: list<array{code: string, message: string}>}
-     *
-     * @throws MasterDeployRunException
-     */
-    protected function registerSys(array $input): array
-    {
-        try {
-            return $this->deployService->registerBuild($input);
-        } catch (MasterDeployKeyException $e) {
-            if ($e->errorCode !== MasterDeployKeyException::REGISTER_COMMIT_UNKNOWN) {
-                throw $this->fromKeyException($e);
-            }
-            $this->keepDatabases = true;
-            $registration = $this->resolveUnknownCommit($e, (string) $input['mst_database'], (string) $input['start_at']);
-            $registration['warning_list'][] = ['code' => 'register_confirmed_after_error', 'message' => 'sys の COMMIT 中にエラーがありましたが、読み直したところ登録されていました'];
-
-            return $registration;
-        }
-    }
-
-    /**
-     * @return array{sys_deploy_master_id: int, sys_deploy_id: int, deploy_key: int, hash: string, mst_database: string, start_at: string, is_new: bool, warning_list: list<array{code: string, message: string}>}
-     *
-     * @throws MasterDeployRunException
-     */
-    private function resolveUnknownCommit(MasterDeployKeyException $cause, string $database, string $startAt): array
-    {
-        Log::error('sys の COMMIT 中にエラー（登録されたか確認する）', ['exception' => $cause, 'run_id' => $this->runId]);
-        try {
-            $sys = DB::connection('system');
-            $master = $sys->table('sys_deploy_master')->where('mst_database', $database)->first();
-            $deploy = null;
-            if ($master !== null) {
-                $deploy = $sys->table('sys_deploy')->where('sys_deploy_master_id', $master->id)->where('start_at', $startAt)->orderByDesc('id')->first();
-            }
-        } catch (Throwable $e) {
-            throw new MasterDeployRunException(
-                MasterDeployRunException::REGISTER_UNKNOWN,
-                'sys の COMMIT 中にエラーが発生し、sys も読めないため、登録されたか分かりません。DB は削除していません。人が確認してください。',
-                500,
-                previous: $e,
-            );
-        }
-        if ($master === null || $deploy === null) {
-            throw new MasterDeployRunException(
-                MasterDeployRunException::REGISTER_FAILED,
-                'sys への登録に失敗しました（COMMIT 中のエラー。登録は確認できませんでした）。版の DB は孤児として残り、掃除の対象になります。',
-                500,
-                previous: $cause,
-            );
-        }
-
-        return [
-            'sys_deploy_master_id' => (int) $master->id,
-            'sys_deploy_id' => (int) $deploy->id,
-            'deploy_key' => (int) $master->deploy_key,
-            'hash' => (string) $master->hash,
-            'mst_database' => (string) $master->mst_database,
-            'start_at' => $startAt,
-            'is_new' => false,
-            'warning_list' => [],
-        ];
-    }
-
-    /**
-     * @return array{invalidated: bool}
-     */
-    protected function forgetSchedule(): array
-    {
-        try {
-            return ['invalidated' => $this->invalidator->forgetSchedule()['invalidated']];
-        } catch (Throwable $e) {
-            Log::error('schedule キャッシュの破棄に失敗', ['exception' => $e]);
-
-            return ['invalidated' => false];
-        }
-    }
-
-    /**
-     * @return array{code: string, message: string}
-     */
-    protected function cacheWarning(): array
-    {
-        return ['code' => 'schedule_cache_not_invalidated', 'message' => 'API の切り替え予定のキャッシュを破棄できませんでした。同じ操作をもう一度実行する（破棄だけ行われる）か、clear-cache を実行してください'];
     }
 }

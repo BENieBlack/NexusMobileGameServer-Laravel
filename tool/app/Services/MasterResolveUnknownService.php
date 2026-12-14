@@ -63,9 +63,9 @@ class MasterResolveUnknownService extends MasterDeployOperation
                 $summary['resolved'] = 'registered';
                 $this->writeRun($runId, ['status' => 'succeeded', 'summary' => $summary]);
                 $warningList = [];
-                $cache = $this->forgetSchedule();
+                $cache = $this->sysRegistrar->forgetSchedule();
                 if (! $cache['invalidated']) {
-                    $warningList[] = $this->cacheWarning();
+                    $warningList[] = $this->sysRegistrar->cacheWarning();
                 }
 
                 return [
