@@ -112,7 +112,7 @@ class MasterFinalizeRunner extends MasterDeployOperation
                 $this->store->writeFile($artifactDir, 'final.json', json_encode($final, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n");
             } catch (Throwable $e) {
                 Log::error('final.json の書き込みに失敗', ['exception' => $e]);
-                throw new MasterDeployRunException(MasterDeployRunException::STORE_FAILED, 'final.json の書き込みに失敗しました: '.MasterVersionDatabase::safeMessage($e), 500, previous: $e);
+                throw new MasterDeployRunException(MasterDeployRunException::STORE_FAILED, 'final.json の書き込みに失敗しました: '.MasterErrorMessage::safeMessage($e), 500, previous: $e);
             }
             $warningList = $this->unverifiedWarning($followCheck);
             $this->summary['warning_list'] = $warningList;
@@ -142,7 +142,7 @@ class MasterFinalizeRunner extends MasterDeployOperation
         } catch (MasterDeployRunException $e) {
             throw $e;
         } catch (Throwable $e) {
-            throw new MasterDeployRunException(MasterDeployRunException::PULL_FAILED, '成果物の読み込みに失敗しました: '.MasterVersionDatabase::safeMessage($e), 502, previous: $e);
+            throw new MasterDeployRunException(MasterDeployRunException::PULL_FAILED, '成果物の読み込みに失敗しました: '.MasterErrorMessage::safeMessage($e), 502, previous: $e);
         }
         $deployKey = (int) $manifest['deploy_key'];
         if ($this->policy->isReservedBand($deployKey)) {
@@ -209,7 +209,7 @@ class MasterFinalizeRunner extends MasterDeployOperation
     private function followCheck(array $manifest, bool $allowUnverified): array
     {
         $deployKey = (int) $manifest['deploy_key'];
-        $artifactDir = $deployKey.'_'.substr((string) $manifest['hash'], 0, MasterVersionDatabase::HASH_LENGTH);
+        $artifactDir = $deployKey.'_'.substr((string) $manifest['hash'], 0, MasterDatabaseNaming::HASH_LENGTH);
         $base = ['checked_at' => $this->runRecord->nowString(), 'artifact_dir' => $artifactDir, 'changed_deploy_key_list' => [], 'reason' => null];
 
         try {

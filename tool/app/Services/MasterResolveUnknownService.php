@@ -92,7 +92,7 @@ class MasterResolveUnknownService extends MasterDeployOperation
                 $this->databases->drop($database);
             } catch (Throwable $e) {
                 Log::error('register_unknown の DB の DROP に失敗', ['exception' => $e, 'run_id' => $runId]);
-                throw new MasterDeployRunException(MasterDeployRunException::DROP_FAILED, 'DROP に失敗しました（run は register_unknown のままです。再実行できます）: '.MasterVersionDatabase::safeMessage($e), 500, previous: $e);
+                throw new MasterDeployRunException(MasterDeployRunException::DROP_FAILED, 'DROP に失敗しました（run は register_unknown のままです。再実行できます）: '.MasterErrorMessage::safeMessage($e), 500, previous: $e);
             }
             $summary['resolved'] = 'dropped';
             $summary['created_database_list'] = array_values(array_filter($created, static fn (string $n): bool => $n !== $database));

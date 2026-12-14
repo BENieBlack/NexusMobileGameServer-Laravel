@@ -204,7 +204,7 @@ class MasterBuildRunner extends MasterDeployOperation
                 Log::error('マスターの成果物の書き出しに失敗', ['exception' => $e]);
                 throw new MasterDeployRunException(
                     MasterDeployRunException::EXPORT_FAILED,
-                    '成果物（行データ・配信 SQLite・schema.json・マニフェスト）の書き出しに失敗しました: '.MasterVersionDatabase::safeMessage($e),
+                    '成果物（行データ・配信 SQLite・schema.json・マニフェスト）の書き出しに失敗しました: '.MasterErrorMessage::safeMessage($e),
                     500,
                     previous: $e,
                 );
@@ -472,7 +472,7 @@ class MasterBuildRunner extends MasterDeployOperation
             Log::error('マスターの成果物の配置に失敗', ['exception' => $e]);
             throw new MasterDeployRunException(
                 MasterDeployRunException::STORE_FAILED,
-                '成果物のストレージへの配置に失敗しました: '.MasterVersionDatabase::safeMessage($e),
+                '成果物のストレージへの配置に失敗しました: '.MasterErrorMessage::safeMessage($e),
                 500,
                 previous: $e,
             );

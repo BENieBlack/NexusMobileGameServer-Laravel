@@ -179,7 +179,7 @@ class MasterSheetReader
 
         return new MasterDeployRunException(
             MasterDeployRunException::LOAD_FAILED,
-            'DB への投入に失敗しました: '.MasterVersionDatabase::safeMessage($e),
+            'DB への投入に失敗しました: '.MasterErrorMessage::safeMessage($e),
             500,
             previous: $e,
         );

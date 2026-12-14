@@ -96,4 +96,10 @@ class MasterDatabaseNaming
             );
         }
     }
+
+    /** 識別子（DB 名・表名・列名）をバッククォートで引用する（中のバッククォートは二重にする） */
+    public static function quote(string $name): string
+    {
+        return '`'.str_replace('`', '``', $name).'`';
+    }
 }

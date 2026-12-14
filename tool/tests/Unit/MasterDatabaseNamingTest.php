@@ -4,7 +4,6 @@ namespace Tests\Unit;
 
 use App\Exceptions\MasterDeployRunException;
 use App\Services\MasterDatabaseNaming;
-use App\Services\MasterVersionDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Config;
 use PHPUnit\Framework\Attributes\Test;
@@ -149,9 +148,12 @@ class MasterDatabaseNamingTest extends TestCase
     }
 
     #[Test]
-    public function 定数は_master_version_databaseと同じ値(): void
+    public function quoteはバッククォートで囲み中のバッククォートを二重にする(): void
     {
-        $this->assertSame(MasterDatabaseNaming::HASH_LENGTH, MasterVersionDatabase::HASH_LENGTH);
-        $this->assertSame(MasterDatabaseNaming::NAME_BASE_MAX, MasterVersionDatabase::NAME_BASE_MAX);
+        $this->assertSame('`mst_item`', MasterDatabaseNaming::quote('mst_item'));
+        $this->assertSame('`a``b`', MasterDatabaseNaming::quote('a`b'));
+        $this->assertSame('````', MasterDatabaseNaming::quote('`'));
+        $this->assertSame('``', MasterDatabaseNaming::quote(''));
+        $this->assertSame('`nexus-qa-master`', MasterDatabaseNaming::quote('nexus-qa-master'));
     }
 }

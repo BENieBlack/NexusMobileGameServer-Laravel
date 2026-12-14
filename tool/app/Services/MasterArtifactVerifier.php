@@ -39,7 +39,7 @@ class MasterArtifactVerifier
             || ! is_string($manifest['hash']) || preg_match('/^[0-9a-f]{64}$/D', $manifest['hash']) !== 1 || ! is_array($manifest['tables'])) {
             throw $this->invalid('manifest.json の形が不正です');
         }
-        if ($artifactDir !== ((int) $manifest['deploy_key']).'_'.substr($manifest['hash'], 0, MasterVersionDatabase::HASH_LENGTH)) {
+        if ($artifactDir !== ((int) $manifest['deploy_key']).'_'.substr($manifest['hash'], 0, MasterDatabaseNaming::HASH_LENGTH)) {
             throw $this->invalid('ディレクトリ名とマニフェストの deploy_key・hash が一致しません');
         }
 

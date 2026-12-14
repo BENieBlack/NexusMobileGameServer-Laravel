@@ -16,10 +16,19 @@ use Throwable;
  *
  * - 接続は呼び出し側（`MasterVersionDatabase`）が呼び出し時に渡す。トランザクションは渡された接続の上で張る。
  *   読み取り専用の接続（`readConnection`）だけは、ここで `master` 接続の設定から作る
- * - `MasterVersionDatabase` の同名メソッドが委譲する。`quote`・`safeMessage`・定数は `MasterVersionDatabase` のものを使う
+ * - `MasterVersionDatabase` の同名メソッドが委譲する。識別子の引用は `MasterDatabaseNaming::quote`、例外の文言は `MasterErrorMessage::safeMessage` を使う
  */
 class MasterRowStore
 {
+    /** 行データの読み取り専用の接続名（`mst` と同じ設定に、値を MySQL の表記のまま文字列で返す PDO 属性を足したもの。db.md 6.5.1 の書き出しの正規化） */
+    public const READ_CONNECTION = 'mst_artifact_read';
+
+    /** 版の DB・配信 SQLite に入れる created_at・updated_at の固定値（build のたびに時刻が変わって hash が変わるのを避ける。db.md 6.5.1。仮置き） */
+    public const FIXED_TIMESTAMP = '1970-01-01 00:00:00';
+
+    /** 行データ（NDJSON）に含めず、投入時に固定値を入れる列 */
+    public const AUTO_COLUMNS = ['created_at', 'updated_at'];
+
     private const INSERT_CHUNK = 500;
 
     private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
@@ -37,12 +46,12 @@ class MasterRowStore
         $options[PDO::ATTR_STRINGIFY_FETCHES] = true;
         $options[PDO::ATTR_EMULATE_PREPARES] = true;
         $config['options'] = $options;
-        if (config('database.connections.'.MasterVersionDatabase::READ_CONNECTION) !== $config) {
-            config(['database.connections.'.MasterVersionDatabase::READ_CONNECTION => $config]);
-            DB::purge(MasterVersionDatabase::READ_CONNECTION);
+        if (config('database.connections.'.self::READ_CONNECTION) !== $config) {
+            config(['database.connections.'.self::READ_CONNECTION => $config]);
+            DB::purge(self::READ_CONNECTION);
         }
 
-        return DB::connection(MasterVersionDatabase::READ_CONNECTION);
+        return DB::connection(self::READ_CONNECTION);
     }
 
     /**
@@ -86,7 +95,7 @@ class MasterRowStore
                 // ロールバックの失敗は元の例外を優先する（DB ごと DROP される）
             }
 
-            throw new RuntimeException(($current !== '' ? "{$current}: " : '').MasterVersionDatabase::safeMessage($e), 0, $e);
+            throw new RuntimeException(($current !== '' ? "{$current}: " : '').MasterErrorMessage::safeMessage($e), 0, $e);
         }
 
         return $loaded;
@@ -128,17 +137,17 @@ class MasterRowStore
         }
         $headers = array_values(array_filter(
             array_keys($headerSet),
-            static fn (string $header): bool => in_array($header, $existing, true) && ! in_array($header, MasterVersionDatabase::AUTO_COLUMNS, true),
+            static fn (string $header): bool => in_array($header, $existing, true) && ! in_array($header, self::AUTO_COLUMNS, true),
         ));
         if ($headers === []) {
             throw new RuntimeException('シートの列が表の列に 1 つも対応しません');
         }
-        $auto = array_values(array_intersect(MasterVersionDatabase::AUTO_COLUMNS, $existing));
+        $auto = array_values(array_intersect(self::AUTO_COLUMNS, $existing));
         $rarity = $import->rarityColumnsOf($tableName, $headers);
 
-        $columnSql = implode(', ', array_map([MasterVersionDatabase::class, 'quote'], [...$headers, ...$auto]));
+        $columnSql = implode(', ', array_map([MasterDatabaseNaming::class, 'quote'], [...$headers, ...$auto]));
         $rowPlaceholder = '('.implode(', ', array_fill(0, count($headers) + count($auto), '?')).')';
-        $target = MasterVersionDatabase::quote($database).'.'.MasterVersionDatabase::quote($tableName);
+        $target = MasterDatabaseNaming::quote($database).'.'.MasterDatabaseNaming::quote($tableName);
 
         foreach (array_chunk($rows, self::INSERT_CHUNK) as $chunk) {
             $bindings = [];
@@ -147,7 +156,7 @@ class MasterRowStore
                     $bindings[] = $import->convertValue($header, $row[$header] ?? '', isset($nullable[$header]), $rarity[$header] ?? null);
                 }
                 foreach ($auto as $_) {
-                    $bindings[] = MasterVersionDatabase::FIXED_TIMESTAMP;
+                    $bindings[] = self::FIXED_TIMESTAMP;
                 }
             }
             $connection->insert(
@@ -200,10 +209,10 @@ class MasterRowStore
                     (array) ($dataColumns[$name] ?? []),
                     static fn ($column): bool => in_array($column, $actualColumns[$name], true),
                 ));
-                $auto = array_values(array_intersect(MasterVersionDatabase::AUTO_COLUMNS, $actualColumns[$name]));
-                $columnSql = implode(', ', array_map([MasterVersionDatabase::class, 'quote'], [...$columns, ...$auto]));
+                $auto = array_values(array_intersect(self::AUTO_COLUMNS, $actualColumns[$name]));
+                $columnSql = implode(', ', array_map([MasterDatabaseNaming::class, 'quote'], [...$columns, ...$auto]));
                 $placeholder = '('.implode(', ', array_fill(0, count($columns) + count($auto), '?')).')';
-                $target = MasterVersionDatabase::quote($database).'.'.MasterVersionDatabase::quote($name);
+                $target = MasterDatabaseNaming::quote($database).'.'.MasterDatabaseNaming::quote($name);
 
                 $handle = fopen($localDir.'/data/'.$name.'.ndjson', 'rb');
                 if ($handle === false) {
@@ -236,7 +245,7 @@ class MasterRowStore
             } catch (Throwable) {
             }
 
-            throw new RuntimeException(($current !== '' ? "{$current}: " : '').MasterVersionDatabase::safeMessage($e), 0, $e);
+            throw new RuntimeException(($current !== '' ? "{$current}: " : '').MasterErrorMessage::safeMessage($e), 0, $e);
         }
 
         return $loaded;
@@ -256,7 +265,7 @@ class MasterRowStore
                 $bindings[] = $value === null ? null : (string) $value;
             }
             foreach ($auto as $_) {
-                $bindings[] = MasterVersionDatabase::FIXED_TIMESTAMP;
+                $bindings[] = self::FIXED_TIMESTAMP;
             }
         }
         $connection->insert("INSERT INTO {$target} ({$columnSql}) VALUES ".implode(', ', array_fill(0, count($rows), $placeholder)), $bindings);
@@ -276,7 +285,7 @@ class MasterRowStore
             foreach ($this->inspector->listTables($connection, $fromDatabase) as $table) {
                 $current = $table;
                 $connection->statement(
-                    'INSERT INTO '.MasterVersionDatabase::quote($toDatabase).'.'.MasterVersionDatabase::quote($table).' SELECT * FROM '.MasterVersionDatabase::quote($fromDatabase).'.'.MasterVersionDatabase::quote($table)
+                    'INSERT INTO '.MasterDatabaseNaming::quote($toDatabase).'.'.MasterDatabaseNaming::quote($table).' SELECT * FROM '.MasterDatabaseNaming::quote($fromDatabase).'.'.MasterDatabaseNaming::quote($table)
                 );
             }
             $connection->commit();
@@ -286,7 +295,7 @@ class MasterRowStore
             } catch (Throwable) {
             }
 
-            throw new RuntimeException(($current !== '' ? "{$current}: " : '').MasterVersionDatabase::safeMessage($e), 0, $e);
+            throw new RuntimeException(($current !== '' ? "{$current}: " : '').MasterErrorMessage::safeMessage($e), 0, $e);
         }
     }
 
@@ -308,10 +317,10 @@ class MasterRowStore
     {
         $columns = array_values(array_filter(
             array_column($tableDefinition['columns'], 'name'),
-            static fn (string $name): bool => ! in_array($name, MasterVersionDatabase::AUTO_COLUMNS, true),
+            static fn (string $name): bool => ! in_array($name, self::AUTO_COLUMNS, true),
         ));
-        $select = implode(', ', array_map([MasterVersionDatabase::class, 'quote'], $columns));
-        $sql = "SELECT {$select} FROM ".MasterVersionDatabase::quote($database).'.'.MasterVersionDatabase::quote($tableDefinition['name']).' ORDER BY '.$this->orderBy($tableDefinition);
+        $select = implode(', ', array_map([MasterDatabaseNaming::class, 'quote'], $columns));
+        $sql = "SELECT {$select} FROM ".MasterDatabaseNaming::quote($database).'.'.MasterDatabaseNaming::quote($tableDefinition['name']).' ORDER BY '.$this->orderBy($tableDefinition);
 
         $context = hash_init('sha256');
         $handle = $path === null ? null : fopen($path, 'wb');
@@ -400,7 +409,7 @@ class MasterRowStore
         }
         $parts = [];
         foreach ($keyColumns as $name) {
-            $quoted = MasterVersionDatabase::quote($name);
+            $quoted = MasterDatabaseNaming::quote($name);
             $numeric = preg_match('/^(int|bigint|tinyint|smallint|mediumint|decimal|float|double|numeric)/', $types[$name] ?? '') === 1;
             $parts[] = $numeric ? "{$quoted} ASC" : "BINARY {$quoted} ASC";
         }
