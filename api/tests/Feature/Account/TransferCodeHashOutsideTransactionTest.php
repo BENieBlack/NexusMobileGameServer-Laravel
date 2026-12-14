@@ -309,4 +309,47 @@ class TransferCodeHashOutsideTransactionTest extends TestCase
 
         $this->app->make(SysPlayerTransferCodeRepository::class)->selectByTransferCodeForUpdate('ZZZZZZZZZZZZ');
     }
+
+    #[Test]
+    public function 発行は既存の行を_fo_r_updat_eで読み直してから上書きする(): void
+    {
+        $this->spyOnHeavyWork();
+        $this->issue();
+
+        $connection = DB::connection('system');
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+        $this->issue();
+        $log = $connection->getQueryLog();
+        $connection->disableQueryLog();
+
+        // 1 件目: コードの重なりの確認 exists（ロックなし）、2 件目: 発行し直しの行の読み直し（FOR UPDATE）
+        $this->assertSame([false, true], $this->transferCodeSelectLockFlags($log));
+    }
+
+    #[Test]
+    public function 失敗を数えた後に発行し直すと_失敗回数が戻り_前のコードは使えない(): void
+    {
+        $this->spyOnHeavyWork();
+        $oldCode = $this->issue();
+        $this->assertBusinessError($this->transfer($oldCode, 'wrong-pass'), GameErrorCode::TRANSFER_CODE_INVALID);
+        $this->assertSame(1, $this->failedCount());
+
+        // FOR UPDATE で読んだ行を上書きして、失敗回数とロックを解く
+        $newCode = $this->issue();
+
+        $this->assertNotSame($oldCode, $newCode);
+        $this->assertSame(0, $this->failedCount());
+        $this->assertSame(1, DB::connection('system')->table('sys_player_transfer_code')->where('sys_player_id', $this->sysPlayerId)->count());
+        $this->assertBusinessError($this->transfer($oldCode, self::PASSWORD), GameErrorCode::TRANSFER_CODE_INVALID);
+        $this->transfer($newCode, self::PASSWORD)->assertOk();
+    }
+
+    #[Test]
+    public function プレイヤーの行の_fo_r_updat_e読みはトランザクションの外で呼ぶと_logic_exceptionになる(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        $this->app->make(SysPlayerTransferCodeRepository::class)->selectByPlayerIdForUpdate($this->sysPlayerId);
+    }
 }
