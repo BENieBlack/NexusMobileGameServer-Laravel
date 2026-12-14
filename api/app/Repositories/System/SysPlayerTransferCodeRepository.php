@@ -27,6 +27,22 @@ class SysPlayerTransferCodeRepository extends _BaseSysRepository
     }
 
     /**
+     * プレイヤーの引き継ぎコードの行を FOR UPDATE で読む（発行し直しの mutex。まだ発行していなければ null）
+     *
+     * 行は、発行する本人の API のほかに、新端末の引き継ぎ（認証前。成功すると行を削除し、
+     * 間違えると失敗回数を更新する）も書く。本人の API が行ロックなしで読んで全列を書くと、
+     * 引き継ぎの削除や失敗回数の更新と競合するため、発行もこの行を先に押さえてから書く。
+     * 行が無いときの FOR UPDATE はギャップロックで、「無い」の判定を直列にするものではない
+     * （行が無いうちは引き継ぎ側が書く行も無く、本人の発行は player.lock で直列になる）。
+     * キャッシュを通さない。トランザクションの中で呼ぶこと。
+     */
+    public function selectByPlayerIdForUpdate(int $sysPlayerId): ?SysPlayerTransferCode
+    {
+        /** @var SysPlayerTransferCode|null */
+        return $this->selectForUpdate()->where('sys_player_id', $sysPlayerId)->first();
+    }
+
+    /**
      * 引き継ぎコードから取得（キャッシュを通さない）
      *
      * 引き継ぎは認証前に行うため、自分スコープを使えない
@@ -65,6 +81,8 @@ class SysPlayerTransferCodeRepository extends _BaseSysRepository
     /**
      * 引き継ぎコードを発行する（発行済みなら上書きし、失敗回数とロックを解く）
      *
+     * 既存の行は FOR UPDATE で読み直してから上書きする。トランザクションの中で呼ぶこと。
+     *
      * @param  string  $expiresAt  有効期限（Y-m-d H:i:s形式）
      */
     public function upsertTransferCode(
@@ -73,7 +91,7 @@ class SysPlayerTransferCodeRepository extends _BaseSysRepository
         string $passwordHash,
         string $expiresAt,
     ): SysPlayerTransferCode {
-        $sysPlayerTransferCode = $this->selectByPlayerId($sysPlayerId);
+        $sysPlayerTransferCode = $this->selectByPlayerIdForUpdate($sysPlayerId);
 
         if ($sysPlayerTransferCode === null) {
             $sysPlayerTransferCode = new SysPlayerTransferCode(['sys_player_id' => $sysPlayerId]);
