@@ -15,7 +15,7 @@ use Illuminate\Database\ConnectionInterface;
  */
 class MasterSchemaInspector
 {
-    /** `MasterVersionDatabase::JSON_FLAGS` と同じ値の二重定義（あちらは行の書き出し `exportRows` も使う。行の入出力を分ける次の PR で整理する予定） */
+    /** `MasterRowStore::JSON_FLAGS`（行の書き出し）・`MasterArtifactBuilder::JSON_FLAGS` と同じ値の定義（それぞれ private。値を変えるときは揃える） */
     private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
 
     /**

@@ -7,12 +7,12 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use PDO;
 use RuntimeException;
 use Throwable;
 
 /**
- * 版ごとの mst DB（版の DB・作業用 DB）の命名・作成・削除・スキーマ版・投入・行データの書き出し
+ * 版ごとの mst DB（版の DB・作業用 DB）の命名・作成・削除・スキーマ版・投入・行データの書き出し。命名・スキーマ検査・行の入出力の実体は
+ * MasterDatabaseNaming・MasterSchemaInspector・MasterRowStore で、ここは同名のメソッドで委譲するファサード
  *
  * 設計: docs/design/master-distribution/db.md 4.1〜4.7（命名・作り方・スキーマ版・権限・孤児）、6.5.1（行データ）、6.6（version_db）
  *
@@ -39,13 +39,11 @@ class MasterVersionDatabase
     /** `len(APP_NAME) + len(env)` の上限（hash 16 文字が 64 文字の名前に収まる条件。db.md 4.2） */
     public const NAME_BASE_MAX = MasterDatabaseNaming::NAME_BASE_MAX;
 
-    private const INSERT_CHUNK = 500;
-
-    private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
-
     private ?MasterDatabaseNaming $naming = null;
 
     private ?MasterSchemaInspector $inspector = null;
+
+    private ?MasterRowStore $rowStore = null;
 
     public function __construct(private readonly ?MasterImportService $importService = null) {}
 
@@ -109,6 +107,11 @@ class MasterVersionDatabase
         return $this->inspector ??= new MasterSchemaInspector;
     }
 
+    private function rowStore(): MasterRowStore
+    {
+        return $this->rowStore ??= new MasterRowStore($this->inspector(), $this->importService);
+    }
+
     // ---- DB の存在・作成・削除（4.3・4.6） ----
 
     public function connection(): ConnectionInterface
@@ -116,20 +119,10 @@ class MasterVersionDatabase
         return DB::connection('master');
     }
 
-    /** 行データの読み取り専用の接続（STRINGIFY_FETCHES・EMULATE_PREPARES。値は MySQL が返す表記のままの文字列になる） */
+    /** 行データの読み取り専用の接続（STRINGIFY_FETCHES・EMULATE_PREPARES。値は MySQL が返す表記のままの文字列になる）。実体は MasterRowStore */
     public function readConnection(): ConnectionInterface
     {
-        $config = (array) config('database.connections.master');
-        $options = (array) ($config['options'] ?? []);
-        $options[PDO::ATTR_STRINGIFY_FETCHES] = true;
-        $options[PDO::ATTR_EMULATE_PREPARES] = true;
-        $config['options'] = $options;
-        if (config('database.connections.'.self::READ_CONNECTION) !== $config) {
-            config(['database.connections.'.self::READ_CONNECTION => $config]);
-            DB::purge(self::READ_CONNECTION);
-        }
-
-        return DB::connection(self::READ_CONNECTION);
+        return $this->rowStore()->readConnection();
     }
 
     public function databaseExists(string $database): bool
@@ -231,7 +224,7 @@ class MasterVersionDatabase
         return $this->inspector()->schemaFingerprint($this->connection(), $database, $definition);
     }
 
-    // ---- 投入（6.6 の work_db・version_db） ----
+    // ---- 投入（6.6 の work_db・version_db）・行データ（6.5.1 の NDJSON・往復検査）。実体は MasterRowStore ----
 
     /**
      * 畳み後の採用行を DB に入れる。DDL を終えた後に、全表を 1 つのトランザクションで入れる（500 行ずつ。db.md 6.6 の h）
@@ -246,106 +239,7 @@ class MasterVersionDatabase
      */
     public function loadFolded(string $database, array $folded): array
     {
-        $definition = [];
-        foreach ($this->schemaDefinition($database) as $table) {
-            $definition[$table['name']] = $table;
-        }
-        $import = $this->importService ?? new MasterImportService;
-        $connection = $this->connection();
-        $loaded = [];
-
-        $connection->beginTransaction();
-        $current = '';
-        try {
-            foreach ($folded as $tableName => $fold) {
-                if ($fold['adopted'] === []) {
-                    continue;
-                }
-                $current = $tableName;
-                if (! isset($definition[$tableName])) {
-                    throw new RuntimeException('基底 DB に表がありません');
-                }
-                $loaded[$tableName] = $this->loadTable($connection, $import, $database, $definition[$tableName], $tableName, $fold['adopted']);
-            }
-            $connection->commit();
-        } catch (Throwable $e) {
-            try {
-                $connection->rollBack();
-            } catch (Throwable) {
-                // ロールバックの失敗は元の例外を優先する（DB ごと DROP される）
-            }
-
-            throw new RuntimeException(($current !== '' ? "{$current}: " : '').self::safeMessage($e), 0, $e);
-        }
-
-        return $loaded;
-    }
-
-    /**
-     * @param  array{name: string, columns: list<array{name: string, nullable: bool}>}  $tableDefinition
-     * @param  array<int, array<string, mixed>>  $adopted
-     */
-    private function loadTable(ConnectionInterface $connection, MasterImportService $import, string $database, array $tableDefinition, string $tableName, array $adopted): int
-    {
-        $isL10n = str_ends_with($tableName, '__l10n');
-        $idColumn = $isL10n ? substr($tableName, 0, -strlen('__l10n')).'_id' : 'id';
-
-        $rows = [];
-        $headerSet = [];
-        foreach ($adopted as $entry) {
-            $row = [$idColumn => $entry['id']];
-            if ($isL10n) {
-                $row['language'] = $entry['language'];
-            }
-            foreach ((array) $entry['columns'] as $column => $value) {
-                $row[$column] = $value;
-            }
-            $row['deploy_key'] = $entry['deploy_key'];
-            foreach (array_keys($row) as $column) {
-                $headerSet[(string) $column] = true;
-            }
-            $rows[] = $row;
-        }
-
-        $nullable = [];
-        $existing = [];
-        foreach ($tableDefinition['columns'] as $column) {
-            $existing[] = $column['name'];
-            if ($column['nullable']) {
-                $nullable[$column['name']] = true;
-            }
-        }
-        $headers = array_values(array_filter(
-            array_keys($headerSet),
-            static fn (string $header): bool => in_array($header, $existing, true) && ! in_array($header, self::AUTO_COLUMNS, true),
-        ));
-        if ($headers === []) {
-            throw new RuntimeException('シートの列が表の列に 1 つも対応しません');
-        }
-        $auto = array_values(array_intersect(self::AUTO_COLUMNS, $existing));
-        $rarity = $import->rarityColumnsOf($tableName, $headers);
-
-        $columnSql = implode(', ', array_map([self::class, 'quote'], [...$headers, ...$auto]));
-        $rowPlaceholder = '('.implode(', ', array_fill(0, count($headers) + count($auto), '?')).')';
-        $target = self::quote($database).'.'.self::quote($tableName);
-
-        foreach (array_chunk($rows, self::INSERT_CHUNK) as $chunk) {
-            $bindings = [];
-            foreach ($chunk as $row) {
-                foreach ($headers as $header) {
-                    $bindings[] = $import->convertValue($header, $row[$header] ?? '', isset($nullable[$header]), $rarity[$header] ?? null);
-                }
-                foreach ($auto as $_) {
-                    $bindings[] = self::FIXED_TIMESTAMP;
-                }
-            }
-            $connection->insert(
-                "INSERT INTO {$target} ({$columnSql}) VALUES ".implode(', ', array_fill(0, count($chunk), $rowPlaceholder)),
-                $bindings,
-            );
-        }
-
-        return count($rows);
+        return $this->rowStore()->loadFolded($this->connection(), $database, $folded);
     }
 
     /**
@@ -361,95 +255,7 @@ class MasterVersionDatabase
      */
     public function loadNdjson(string $database, string $localDir, array $manifestTables): array
     {
-        $localDir = rtrim($localDir, '/');
-        $schema = json_decode((string) file_get_contents($localDir.'/schema.json'), true);
-        $dataColumns = [];
-        foreach ((array) ($schema['tables'] ?? []) as $table) {
-            $dataColumns[(string) $table['name']] = (array) ($table['data_columns'] ?? []);
-        }
-        $existingTables = $this->listTables($database);
-        $actualColumns = [];
-        foreach ($this->schemaDefinition($database) as $table) {
-            $actualColumns[$table['name']] = array_column($table['columns'], 'name');
-        }
-        $connection = $this->connection();
-        $loaded = [];
-        $current = '';
-        $connection->beginTransaction();
-        try {
-            foreach ($manifestTables as $tableEntry) {
-                $name = (string) $tableEntry['name'];
-                if ((int) $tableEntry['row_count'] === 0) {
-                    continue;
-                }
-                $current = $name;
-                if (! in_array($name, $existingTables, true)) {
-                    throw new RuntimeException('基底 DB に表がありません');
-                }
-                $columns = array_values(array_filter(
-                    (array) ($dataColumns[$name] ?? []),
-                    static fn ($column): bool => in_array($column, $actualColumns[$name], true),
-                ));
-                $auto = array_values(array_intersect(self::AUTO_COLUMNS, $actualColumns[$name]));
-                $columnSql = implode(', ', array_map([self::class, 'quote'], [...$columns, ...$auto]));
-                $placeholder = '('.implode(', ', array_fill(0, count($columns) + count($auto), '?')).')';
-                $target = self::quote($database).'.'.self::quote($name);
-
-                $handle = fopen($localDir.'/data/'.$name.'.ndjson', 'rb');
-                if ($handle === false) {
-                    throw new RuntimeException('行データを開けません');
-                }
-                $count = 0;
-                try {
-                    $chunk = [];
-                    while (($line = fgets($handle)) !== false) {
-                        $row = json_decode(rtrim($line, "\n"), true, 512, JSON_THROW_ON_ERROR);
-                        $chunk[] = $row;
-                        $count++;
-                        if (count($chunk) >= self::INSERT_CHUNK) {
-                            $this->insertNdjsonChunk($connection, $target, $columnSql, $placeholder, $columns, $auto, $chunk);
-                            $chunk = [];
-                        }
-                    }
-                    if ($chunk !== []) {
-                        $this->insertNdjsonChunk($connection, $target, $columnSql, $placeholder, $columns, $auto, $chunk);
-                    }
-                } finally {
-                    fclose($handle);
-                }
-                $loaded[$name] = $count;
-            }
-            $connection->commit();
-        } catch (Throwable $e) {
-            try {
-                $connection->rollBack();
-            } catch (Throwable) {
-            }
-
-            throw new RuntimeException(($current !== '' ? "{$current}: " : '').self::safeMessage($e), 0, $e);
-        }
-
-        return $loaded;
-    }
-
-    /**
-     * @param  list<string>  $columns
-     * @param  list<string>  $auto
-     * @param  list<array<string, string|null>>  $rows
-     */
-    private function insertNdjsonChunk(ConnectionInterface $connection, string $target, string $columnSql, string $placeholder, array $columns, array $auto, array $rows): void
-    {
-        $bindings = [];
-        foreach ($rows as $row) {
-            foreach ($columns as $column) {
-                $value = $row[$column] ?? null;
-                $bindings[] = $value === null ? null : (string) $value;
-            }
-            foreach ($auto as $_) {
-                $bindings[] = self::FIXED_TIMESTAMP;
-            }
-        }
-        $connection->insert("INSERT INTO {$target} ({$columnSql}) VALUES ".implode(', ', array_fill(0, count($rows), $placeholder)), $bindings);
+        return $this->rowStore()->loadNdjson($this->connection(), $database, $localDir, $manifestTables);
     }
 
     /**
@@ -460,28 +266,8 @@ class MasterVersionDatabase
      */
     public function copyRows(string $fromDatabase, string $toDatabase): void
     {
-        $connection = $this->connection();
-        $connection->beginTransaction();
-        $current = '';
-        try {
-            foreach ($this->listTables($fromDatabase) as $table) {
-                $current = $table;
-                $connection->statement(
-                    'INSERT INTO '.self::quote($toDatabase).'.'.self::quote($table).' SELECT * FROM '.self::quote($fromDatabase).'.'.self::quote($table)
-                );
-            }
-            $connection->commit();
-        } catch (Throwable $e) {
-            try {
-                $connection->rollBack();
-            } catch (Throwable) {
-            }
-
-            throw new RuntimeException(($current !== '' ? "{$current}: " : '').self::safeMessage($e), 0, $e);
-        }
+        $this->rowStore()->copyRows($this->connection(), $fromDatabase, $toDatabase);
     }
-
-    // ---- 行データ（6.5.1 の NDJSON・往復検査） ----
 
     /**
      * 1 つの表の行を、主キー昇順（BINARY）・列は表の列順（created_at・updated_at を除く）の NDJSON にして、行数と SHA-256 を返す。
@@ -497,42 +283,7 @@ class MasterVersionDatabase
      */
     public function exportRows(string $database, array $tableDefinition, ?string $path = null, ?callable $onRow = null): array
     {
-        $columns = array_values(array_filter(
-            array_column($tableDefinition['columns'], 'name'),
-            static fn (string $name): bool => ! in_array($name, self::AUTO_COLUMNS, true),
-        ));
-        $select = implode(', ', array_map([self::class, 'quote'], $columns));
-        $sql = "SELECT {$select} FROM ".self::quote($database).'.'.self::quote($tableDefinition['name']).' ORDER BY '.$this->orderBy($tableDefinition);
-
-        $context = hash_init('sha256');
-        $handle = $path === null ? null : fopen($path, 'wb');
-        if ($path !== null && $handle === false) {
-            throw new RuntimeException("行データを書けません: {$path}");
-        }
-        $count = 0;
-        try {
-            foreach ($this->readConnection()->cursor($sql) as $row) {
-                $values = [];
-                foreach ((array) $row as $name => $value) {
-                    $values[(string) $name] = $value === null ? null : (string) $value;
-                }
-                $line = json_encode($values, self::JSON_FLAGS)."\n";
-                hash_update($context, $line);
-                if ($handle !== null) {
-                    fwrite($handle, $line);
-                }
-                if ($onRow !== null) {
-                    $onRow($values);
-                }
-                $count++;
-            }
-        } finally {
-            if ($handle !== null) {
-                fclose($handle);
-            }
-        }
-
-        return ['row_count' => $count, 'sha256' => hash_final($context)];
+        return $this->rowStore()->exportRows($database, $tableDefinition, $path, $onRow);
     }
 
     /**
@@ -545,58 +296,7 @@ class MasterVersionDatabase
      */
     public function roundTripMatches(string $database, array $manifestTables): bool
     {
-        $definition = [];
-        foreach ($this->schemaDefinition($database) as $table) {
-            $definition[$table['name']] = $table;
-        }
-        if (count($definition) !== count($manifestTables)) {
-            return false;
-        }
-        try {
-            foreach ($manifestTables as $expected) {
-                if (! isset($definition[$expected['name']])) {
-                    return false;
-                }
-                $actual = $this->exportRows($database, $definition[$expected['name']]);
-                if ($actual['sha256'] !== $expected['data_sha256'] || $actual['row_count'] !== (int) $expected['row_count']) {
-                    return false;
-                }
-            }
-        } catch (Throwable) {
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
-     * 主キー（複合は構成列の順）の昇順。文字列列は BINARY（照合順序に依らない）、数値列は数値順。主キーが無い表は全列
-     *
-     * @param  array{columns: list<array{name: string, type: string}>, indexes: list<array{name: string, columns: list<string>}>}  $tableDefinition
-     */
-    private function orderBy(array $tableDefinition): string
-    {
-        $types = [];
-        foreach ($tableDefinition['columns'] as $column) {
-            $types[$column['name']] = strtolower($column['type']);
-        }
-        $keyColumns = [];
-        foreach ($tableDefinition['indexes'] as $index) {
-            if ($index['name'] === 'PRIMARY') {
-                $keyColumns = $index['columns'];
-            }
-        }
-        if ($keyColumns === []) {
-            $keyColumns = array_keys($types);
-        }
-        $parts = [];
-        foreach ($keyColumns as $name) {
-            $quoted = self::quote($name);
-            $numeric = preg_match('/^(int|bigint|tinyint|smallint|mediumint|decimal|float|double|numeric)/', $types[$name] ?? '') === 1;
-            $parts[] = $numeric ? "{$quoted} ASC" : "BINARY {$quoted} ASC";
-        }
-
-        return implode(', ', $parts);
+        return $this->rowStore()->roundTripMatches($this->connection(), $database, $manifestTables);
     }
 
     public static function quote(string $name): string
