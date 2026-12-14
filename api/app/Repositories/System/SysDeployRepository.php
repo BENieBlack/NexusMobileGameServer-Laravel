@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Cache;
 use Nexus\Core\Support\CustomCollection;
 use Nexus\Core\Support\StampedeLockedCache;
 use Nexus\Core\Utilities\ClockUtility;
+use Throwable;
 
 /**
  * SysDeployRepository
@@ -64,6 +65,7 @@ class SysDeployRepository extends _BaseSysRepository
      * - start_at <= t0 のうち「最新」の並びで先頭の 1 行（いまの版）
      * is_active と本番の予約帯の除外は、一覧を作るときに適用する（環境ごとに固定の条件）。
      * 旧キーは、一覧を作り直すたびに消す（切り替えの初回に Redis に残る旧キーの掃除。残っていても読まない）。
+     * Redis が使えないとき（障害）は、キャッシュを使わず DB から直接読む（可用性を優先する。マスターの全件キャッシュと同じ縮退）。
      *
      * @return list<SysDeploy>
      */
@@ -75,7 +77,7 @@ class SysDeployRepository extends _BaseSysRepository
             $this->scheduleCacheKey(),
             (int) config('master_deploy.schedule_ttl'),
             function () {
-                Cache::store($this->cacheDriver)->forget($this->legacyLatestDownloadableCacheKey());
+                $this->forgetLegacyLatestDownloadable();
 
                 $future = $this->modelClass::with(['deployMaster', 'deployAsset'])
                     ->where('is_active', true)
@@ -86,10 +88,26 @@ class SysDeployRepository extends _BaseSysRepository
                 $current = $this->buildLatestDownloadableQuery()->first();
 
                 return array_values($current !== null ? [...$future, $current] : $future);
-            }
+            },
+            true
         );
 
         return $schedule;
+    }
+
+    /**
+     * 旧キーを消す（ベストエフォート）
+     *
+     * 一覧を作り直す読み込みの中で呼ぶ。Redis 障害で消せなくても、一覧の読み込み自体は止めない
+     * （旧キーは読まないので、残っていても害は無い）。
+     */
+    private function forgetLegacyLatestDownloadable(): void
+    {
+        try {
+            Cache::store($this->cacheDriver)->forget($this->legacyLatestDownloadableCacheKey());
+        } catch (Throwable) {
+            // Redis が使えない。旧キーは TTL（最大 3600 秒）で消える
+        }
     }
 
     /**
@@ -152,7 +170,8 @@ class SysDeployRepository extends _BaseSysRepository
                 }
 
                 return $sysDeploy;
-            }
+            },
+            true
         );
     }
 
@@ -191,7 +210,8 @@ class SysDeployRepository extends _BaseSysRepository
                 }
 
                 return $sysDeploy;
-            }
+            },
+            true
         );
     }
 }
