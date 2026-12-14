@@ -100,9 +100,9 @@ class MasterActivationService extends MasterDeployOperation
             }
 
             // 更新（または already_in_state）の後に schedule キーを破棄する
-            $cache = $this->forgetSchedule();
+            $cache = $this->sysRegistrar->forgetSchedule();
             if (! $cache['invalidated']) {
-                $warningList[] = $this->cacheWarning();
+                $warningList[] = $this->sysRegistrar->cacheWarning();
                 $warningList[] = ['code' => 'stale_cache_possible', 'message' => '最大 '.(int) config('master_deploy.schedule_ttl').' 秒、止める前の判断（キャッシュ）が API に残りうります。'];
             }
             $this->summary['warning_list'] = $warningList;

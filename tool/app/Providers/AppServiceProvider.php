@@ -13,6 +13,7 @@ use App\Services\MasterFinalizeRunner;
 use App\Services\MasterImportRunner;
 use App\Services\MasterResolveUnknownService;
 use App\Services\MasterRollbackService;
+use App\Services\MasterSysRegistrar;
 use App\Services\MasterVersionDatabaseProvisioner;
 use App\Support\S3WithoutAclDisk;
 use Illuminate\Support\Facades\Storage;
@@ -33,6 +34,7 @@ class AppServiceProvider extends ServiceProvider
         foreach ([
             MasterCacheInvalidator::class,
             MasterArtifactPlacer::class,
+            MasterSysRegistrar::class,
             MasterBuildRunner::class,
             MasterImportRunner::class,
             MasterFinalizeRunner::class,

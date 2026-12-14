@@ -11,6 +11,7 @@ use App\Services\MasterCacheInvalidator;
 use App\Services\MasterDeployLock;
 use App\Services\MasterDeployService;
 use App\Services\MasterSchemaInspector;
+use App\Services\MasterSysRegistrar;
 use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Carbon;
@@ -730,6 +731,7 @@ class MasterBuildRunnerTest extends TestCase
 
         $this->assertFalse($result['cache']['invalidated']);
         $this->assertContains('schedule_cache_not_invalidated', array_column($result['build']['warning_list'], 'code'));
+        $this->assertContains((new MasterSysRegistrar)->cacheWarning(), $result['build']['warning_list'], '文言は他の操作と同じ cacheWarning');
         $this->assertSame('succeeded', $this->run1()->status);
     }
 

@@ -58,7 +58,9 @@ class MasterRollbackService extends MasterDeployOperation
             ], true);
 
             $this->phase('register');
-            $registration = $this->registerSys([
+            $registration = $this->sysRegistrar->register(runId: $this->runId, onUnknown: function (): void {
+                $this->keepDatabases = true;
+            }, input: [
                 'deploy_key' => (int) $master->deploy_key,
                 'hash' => (string) $master->hash,
                 'artifact_dir' => (string) $master->artifact_dir,
@@ -74,9 +76,9 @@ class MasterRollbackService extends MasterDeployOperation
             ]);
             $warningList = [...$plan['warning_list'], ...$registration['warning_list']];
 
-            $cache = $this->forgetSchedule();
+            $cache = $this->sysRegistrar->forgetSchedule();
             if (! $cache['invalidated']) {
-                $warningList[] = $this->cacheWarning();
+                $warningList[] = $this->sysRegistrar->cacheWarning();
             }
             $this->summary['warning_list'] = $warningList;
             $this->summary['cache_invalidated'] = $cache['invalidated'];

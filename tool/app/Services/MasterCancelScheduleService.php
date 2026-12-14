@@ -63,9 +63,9 @@ class MasterCancelScheduleService extends MasterDeployOperation
             }
 
             $warningList = [];
-            $cache = $this->forgetSchedule();
+            $cache = $this->sysRegistrar->forgetSchedule();
             if (! $cache['invalidated']) {
-                $warningList[] = $this->cacheWarning();
+                $warningList[] = $this->sysRegistrar->cacheWarning();
             }
             $this->summary['warning_list'] = $warningList;
             $this->summary['cache_invalidated'] = $cache['invalidated'];

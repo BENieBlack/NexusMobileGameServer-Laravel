@@ -66,6 +66,7 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 | 明示された start_at の検査（過去・近すぎ・形式。状態を持たない。`MasterDeployOperation` が `startAtResolver` として持ち、build・import が使う） | `MasterStartAtResolver` | build・import |
 | 成果物の配置（同じ `{deploy_key}_{hash16}` に完成した成果物があれば hash を比べて再利用、違えば `artifact_dir_collision`、置けなければ `store_failed`。manifest の `group_list` から表の一覧 `tableMap` を作る。状態を持たない。build・import が `placer` として持つ） | `MasterArtifactPlacer` | build・import |
 | 版の DB の採否・作成（既存の master が使えるかの判定 `isUsable`、同名 DB の採用・collision、作成と往復検査。投入元は Closure で渡す: import 系は NDJSON、build は作業用 DB からのコピー。状態を持たない。`MasterDeployOperation` が `provisioner` として持ち、`createVersionDatabase`・`ensureMasterUsable`・build の `ensureVersionDatabase` が使う） | `MasterVersionDatabaseProvisioner` | build・import |
+| sys への登録と schedule キャッシュの破棄（`register`: 登録・COMMIT 不明の読み直し、`forgetSchedule`・`cacheWarning`。状態を持たない。COMMIT 不明の経路に入ったことは結果の `unknown` と `onUnknown` で返し、`keepDatabases` は呼び出し側が立てる。`MasterDeployOperation` が `sysRegistrar` として持つ。`stale_cache_possible` は activate 固有で、ここには置かない） | `MasterSysRegistrar` | build・import・rollback・activate・cancel・resolve-unknown |
 
 - 順序と排他: 環境設定の検査（role・T・本番ガード）→ `GET_LOCK`（待たない。取れなければ `deploy_locked`）→ 実行記録 `tol_master_deploy_run` → 本処理。登録は system の 1 トランザクション。失敗したときはその run が新規に作った DB だけ `DROP` する（build も `runLocked` の流れ）。`dry_run` は実行記録を書かない（import の dry_run だけロックを取る）
 - T（畳みの上限）はリクエストにも CLI にも渡さない。`MASTER_DEPLOY_FIXED_KEY`（予約キー）か `MASTER_DEPLOY_KEY`（本物の形）のどちらか 1 つで決める

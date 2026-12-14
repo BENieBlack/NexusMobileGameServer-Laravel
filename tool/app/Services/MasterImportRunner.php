@@ -223,7 +223,9 @@ class MasterImportRunner extends MasterDeployOperation
         // register
         $this->phase('register');
         $startAt = $start['start_at'] ?? $this->runRecord->nowString();
-        $registration = $this->registerSys([
+        $registration = $this->sysRegistrar->register(runId: $this->runId, onUnknown: function (): void {
+            $this->keepDatabases = true;
+        }, input: [
             'deploy_key' => $deployKey,
             'hash' => $hash,
             'artifact_dir' => $artifactDir,
@@ -240,9 +242,9 @@ class MasterImportRunner extends MasterDeployOperation
         ]);
         $warningList = [...$warningList, ...$registration['warning_list']];
 
-        $cache = $this->forgetSchedule();
+        $cache = $this->sysRegistrar->forgetSchedule();
         if (! $cache['invalidated']) {
-            $warningList[] = $this->cacheWarning();
+            $warningList[] = $this->sysRegistrar->cacheWarning();
         }
         $this->summary['warning_list'] = $warningList;
         $this->summary['cache_invalidated'] = $cache['invalidated'];
