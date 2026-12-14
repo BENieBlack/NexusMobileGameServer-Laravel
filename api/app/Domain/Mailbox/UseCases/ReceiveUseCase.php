@@ -31,7 +31,7 @@ class ReceiveUseCase extends _BaseUseCase
     {
         return $this->executeWithTransaction(function () use ($sysPlayerId, $trxMailboxId) {
             // メールボックス取得（バッチ・同時実行との競合を避けるため FOR UPDATE で読む）
-            $trxMailbox = $this->trxMailboxRepository->selectByIdForUpdate($trxMailboxId);
+            $trxMailbox = $this->trxMailboxRepository->selectByIdForUpdate($trxMailboxId, $sysPlayerId);
 
             // 存在しない・他人・論理削除済みは区別せず NOT_FOUND（C2）
             if ($trxMailbox === null || $trxMailbox->getSysPlayerId() !== $sysPlayerId || $trxMailbox->getIsDelete()) {

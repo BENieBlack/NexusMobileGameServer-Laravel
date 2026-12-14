@@ -8,12 +8,14 @@ use App\Domain\Mailbox\UseCases\ReceiveAllUseCase;
 use App\Domain\Mailbox\UseCases\ReceiveUseCase;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
+use App\Http\Requests\Mailbox\ReceiveAllRequest;
 use App\Models\Master\MstMailboxContent;
 use App\Models\Shard\TrxMailbox;
 use App\Persistence\ApiSession;
 use App\Repositories\Shard\TrxMailboxRepository;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Nexus\Core\Models\_BaseModel;
 use Nexus\Core\ResourceDelivery\Contracts\ItemGranterInterface;
 use Nexus\Core\UnitOfWork\Persistence\QueryManager;
@@ -483,6 +485,50 @@ class MailboxApiFixesTest extends TestCase
         $this->assertErrorCode(GameErrorCode::MAILBOX_NOT_FOUND, fn () => $this->receive($mailbox->id));
     }
 
+    // ---- ID 指定の一括受け取りの上限・本人の行だけをロックする ----
+
+    #[Test]
+    public function receive_allの_i_d指定は100件まで_101件は検証で弾く(): void
+    {
+        $rules = (new ReceiveAllRequest)->rules();
+
+        $this->assertSame(100, ReceiveAllRequest::MAX_TRX_MAILBOX_IDS);
+        $this->assertFalse(Validator::make(['trx_mailbox_ids' => range(1, 100)], $rules)->fails());
+        $this->assertTrue(Validator::make(['trx_mailbox_ids' => range(1, 101)], $rules)->fails());
+        // ID 指定なし（null・空配列）は従来どおり通る
+        $this->assertFalse(Validator::make(['trx_mailbox_ids' => null], $rules)->fails());
+        $this->assertFalse(Validator::make(['trx_mailbox_ids' => []], $rules)->fails());
+    }
+
+    #[Test]
+    public function 他人のメールは行ロックを取らず_receive_allでもreceiveでもnot_foundになる(): void
+    {
+        $this->makeContent('gold', 'gold', 1, 100);
+        $others = $this->makeMailboxOfOtherPlayer();
+
+        $locks = [];
+        DB::listen(function (QueryExecuted $query) use (&$locks) {
+            if ($this->isMailboxForUpdateSelect($query->sql)) {
+                $locks[] = ['sql' => strtolower($query->sql), 'bindings' => $query->bindings];
+            }
+        });
+
+        // ID 指定で他人の行だけを指定すると、読めず対象が 0 件になる
+        $this->assertErrorCode(GameErrorCode::MAILBOX_NOT_FOUND, fn () => $this->receiveAll([$others->id]));
+        $this->assertErrorCode(GameErrorCode::MAILBOX_NOT_FOUND, fn () => $this->receive($others->id));
+
+        $this->assertCount(2, $locks);
+        foreach ($locks as $lock) {
+            // 行ロックの SELECT が、持ち主（自分）の条件つきで、他人の行にはかからない
+            $this->assertStringContainsString('sys_player_id', $lock['sql']);
+            $this->assertContains($this->sysPlayerId, array_map('intval', $lock['bindings']));
+        }
+        // 他人の行は何も変わっていない
+        $row = DB::connection($this->playerConnection($this->sysPlayerId))->table('trx_mailbox')->where('id', $others->id)->first();
+        $this->assertNotNull($row);
+        $this->assertSame(0, (int) $row->is_received);
+    }
+
     // ---- helpers ----
 
     private function assertErrorCode(int $expected, \Closure $callback): void
@@ -570,6 +616,30 @@ class MailboxApiFixesTest extends TestCase
         $this->assertNotNull($row);
 
         return $row;
+    }
+
+    /**
+     * 別のプレイヤーのメール（同じシャードの行）を 1 通作る
+     */
+    private function makeMailboxOfOtherPlayer(): TrxMailbox
+    {
+        $connection = $this->playerConnection($this->sysPlayerId);
+
+        return _BaseModel::allowDirectWrites(function () use ($connection) {
+            $mailbox = new TrxMailbox([
+                'sys_player_id' => $this->sysPlayerId + 100000,
+                'mst_mailbox_id' => self::MST_MAILBOX_ID,
+                'is_opened' => false,
+                'is_received' => false,
+                'is_delete' => false,
+                'is_protected' => false,
+                'expires_at' => '2026-04-14 12:00:00',
+            ]);
+            $mailbox->setConnection($connection);
+            $mailbox->save();
+
+            return $mailbox;
+        });
     }
 
     private function makeMailbox(

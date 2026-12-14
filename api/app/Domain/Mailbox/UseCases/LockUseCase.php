@@ -30,7 +30,7 @@ class LockUseCase extends _BaseUseCase
             // バッチ（mailbox:delete-expired）も同じ行の is_protected / is_delete を書くため、
             // FOR UPDATE で読み直してから判定・更新する（ロックの外で読んだ値で書かない）。
             // 先に押さえた側が終わるまで待つので、削除済みかどうかの判定も最新の値になる
-            $trxMailbox = $this->trxMailboxRepository->selectByIdForUpdate($trxMailboxId);
+            $trxMailbox = $this->trxMailboxRepository->selectByIdForUpdate($trxMailboxId, $sysPlayerId);
 
             if ($trxMailbox === null || $trxMailbox->getSysPlayerId() !== $sysPlayerId) {
                 throw new GameException(GameErrorCode::MAILBOX_NOT_FOUND, 'Mailbox not found');
