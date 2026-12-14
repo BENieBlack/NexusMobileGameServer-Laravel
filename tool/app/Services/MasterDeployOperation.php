@@ -48,6 +48,8 @@ abstract class MasterDeployOperation
 
     protected readonly MasterSysRegistrar $sysRegistrar;
 
+    protected readonly MasterVersionRestorer $restorer;
+
     /** @var list<string> この run が新規に作った DB 名（失敗時の DROP の対象。db.md 4.7） */
     protected array $created = [];
 
@@ -76,6 +78,7 @@ abstract class MasterDeployOperation
         ?MasterRunRecord $runRecord = null,
         ?MasterStartAtResolver $startAtResolver = null,
         ?MasterSysRegistrar $sys = null,
+        ?MasterVersionRestorer $restorer = null,
     ) {
         $this->lock = $lock ?? new MasterDeployLock;
         $this->databases = $databases ?? new MasterVersionDatabase;
@@ -88,6 +91,7 @@ abstract class MasterDeployOperation
         $this->startAtResolver = $startAtResolver ?? new MasterStartAtResolver;
         $this->provisioner = new MasterVersionDatabaseProvisioner($this->databases);
         $this->sysRegistrar = $sys ?? new MasterSysRegistrar($this->deployService, $this->invalidator);
+        $this->restorer = $restorer ?? new MasterVersionRestorer($this->databases, $this->provisioner, $this->store, $this->verifier);
     }
 
     // ---- 排他・実行記録 ----
@@ -287,103 +291,12 @@ abstract class MasterDeployOperation
         $this->tempDirs = [];
     }
 
-    // ---- 版の DB（version_db。db.md 6.6） ----
-
-    /**
-     * 版の DB を新しく用意する（既存の使える DB が無いとき。6.6 の 3）
-     *
-     * - 同じ名前の DB が既にある → sys の行が無い、またはこの master の行なら、中身（スキーマ版・往復検査）が成果物と一致するときだけ採用
-     *   （この run が作ったものではないので created に入れない）。違えば mst_database_collision（触らない）
-     * - 無ければ作る（作る直前に実行記録へ名前を書く）。成果物の行データ（NDJSON）を投入して往復検査をかける（合わなければ load_failed）
-     *
-     * @param  array<string, mixed>  $manifest
-     * @param  string  $localDir  成果物のローカルのコピー
-     * @param  string|null  $temporaryName  dry run の一時の DB 名（作業用と同じ命名）。指定時は名前の衝突・採用の判定をせず、必ず新しく作る
-     * @return array{name: string, adopted: bool}
-     *
-     * @throws MasterDeployRunException
-     */
-    protected function createVersionDatabase(array $manifest, string $localDir, ?object $existingMaster, ?string $temporaryName = null): array
-    {
-        $name = $temporaryName ?? $this->databases->naming->versionName((int) $manifest['deploy_key'], (string) $manifest['hash']);
-        $tables = $this->manifestTables($manifest);
-
-        return $this->provisioner->provision(
-            $name,
-            (string) $manifest['schema_fingerprint'],
-            $tables,
-            $existingMaster === null ? null : (int) $existingMaster->id,
-            fn (string $n) => $this->databases->rows->loadNdjson($this->databases->connection(), $n, $localDir, $tables),
-            $this->beginCreate(...),
-            $temporaryName !== null,
-        );
-    }
+    // ---- 版の DB（version_db。db.md 6.6。作成・復元の手順は MasterVersionRestorer） ----
 
     /** 版の DB を作る直前の記録（mst_database を実行記録へ書き、created に入れる） */
     protected function beginCreate(string $name): void
     {
         $this->runRecord->update($this->runId, ['mst_database' => $name], true);
         $this->recordCreated($name);
-    }
-
-    /**
-     * 登録済みの master の版の DB を使える状態にする（rollback・activate。成果物が使えるなら復元する）
-     *
-     * DB が使える → そのまま。使えない → 自環境のストレージの成果物から復元する（先に成果物のスキーマ版が基底と一致するかを見る。I3 と同じ）。
-     * 成果物が無い・復元できない → unavailable（`$unavailableCode`）。スキーマ版が合わない → `$schemaMismatchCode`。
-     * 復元したときは **sys の更新はしない**（呼び出し側が登録の同じトランザクションで mst_database・mst_dropped_at を更新する）
-     *
-     * @param  bool  $dryRun  true のときは DB を作らず、復元が要る・できるかだけを調べる
-     * @return array{restored: bool, mst_database: string, schema_fingerprint: string}
-     *
-     * @throws MasterDeployRunException
-     */
-    protected function ensureMasterUsable(object $master, string $unavailableCode, string $schemaMismatchCode, bool $dryRun): array
-    {
-        $baseFingerprint = $this->databases->inspector->schemaFingerprint($this->databases->connection(), $this->databases->naming->baseDatabase());
-        $manifest = $this->store->manifest((string) $master->artifact_dir);
-        $tables = $manifest === null ? null : $this->manifestTables($manifest);
-        if ($this->provisioner->isUsable($master, $tables, $baseFingerprint)) {
-            return ['restored' => false, 'mst_database' => (string) $master->mst_database, 'schema_fingerprint' => $baseFingerprint];
-        }
-
-        if ($manifest === null) {
-            throw new MasterDeployRunException($unavailableCode, "版の DB が使えず、成果物（{$master->artifact_dir}）も無いため復元できません。", 422);
-        }
-        try {
-            $verified = $this->verifier->verify($this->store->disk(), (string) $master->artifact_dir, (string) $master->artifact_dir, false);
-        } catch (MasterDeployRunException $e) {
-            throw new MasterDeployRunException($unavailableCode, '版の DB が使えず、成果物も検証に通らないため復元できません: '.$e->getMessage(), 422, previous: $e);
-        }
-        if ((string) $verified['schema_fingerprint'] !== $baseFingerprint) {
-            throw new MasterDeployRunException(
-                $schemaMismatchCode,
-                'この版の成果物のスキーマ版が、自環境の基底 DB（現行のスキーマ）と一致しないため復元できません（db.md 4.8）。',
-                $schemaMismatchCode === MasterDeployRunException::SCHEMA_MISMATCH ? 422 : 409,
-            );
-        }
-        if ($dryRun) {
-            return ['restored' => true, 'mst_database' => $this->databases->naming->versionName((int) $verified['deploy_key'], (string) $verified['hash']), 'schema_fingerprint' => $baseFingerprint];
-        }
-
-        $this->phase('version_db');
-        $localDir = $this->newTempDir();
-        try {
-            $this->store->pull((string) $master->artifact_dir, $localDir);
-        } catch (Throwable $e) {
-            throw new MasterDeployRunException($unavailableCode, '成果物の読み込みに失敗したため復元できません: '.MasterErrorMessage::safeMessage($e), 422, previous: $e);
-        }
-        $created = $this->createVersionDatabase($verified, $localDir, $master);
-
-        return ['restored' => true, 'mst_database' => $created['name'], 'schema_fingerprint' => $baseFingerprint];
-    }
-
-    /**
-     * @param  array<string, mixed>  $manifest
-     * @return list<array{name: string, row_count: int, data_sha256: string}>
-     */
-    protected function manifestTables(array $manifest): array
-    {
-        return array_map(static fn (array $t): array => ['name' => (string) $t['name'], 'row_count' => (int) $t['row_count'], 'data_sha256' => (string) $t['data_sha256']], (array) ($manifest['tables'] ?? []));
     }
 }

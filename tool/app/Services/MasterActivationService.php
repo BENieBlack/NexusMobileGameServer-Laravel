@@ -163,7 +163,7 @@ class MasterActivationService extends MasterDeployOperation
             throw new MasterDeployRunException(MasterDeployRunException::ACTIVATE_TARGET_DROPPED, '再開する行の版（sys_deploy_master）がありません。', 409);
         }
 
-        return $this->ensureMasterUsable($master, MasterDeployRunException::ACTIVATE_TARGET_DROPPED, MasterDeployRunException::ACTIVATE_TARGET_DROPPED, false);
+        return $this->restorer->ensureUsable($master, MasterDeployRunException::ACTIVATE_TARGET_DROPPED, MasterDeployRunException::ACTIVATE_TARGET_DROPPED, false, $this->phase(...), $this->newTempDir(...), $this->beginCreate(...));
     }
 
     /**

@@ -170,7 +170,7 @@ class MasterRollbackService extends MasterDeployOperation
             $warningList[] = ['code' => 'rollback_target_is_current', 'message' => '戻し先はすでにいまの版です（止めずに新しい切り替え行を足します）'];
         }
 
-        $restore = $this->ensureMasterUsable($master, MasterDeployRunException::ROLLBACK_TARGET_UNAVAILABLE, MasterDeployRunException::SCHEMA_MISMATCH, $dryRun);
+        $restore = $this->restorer->ensureUsable($master, MasterDeployRunException::ROLLBACK_TARGET_UNAVAILABLE, MasterDeployRunException::SCHEMA_MISMATCH, $dryRun, $this->phase(...), $this->newTempDir(...), $this->beginCreate(...));
 
         return [
             'master' => $master,

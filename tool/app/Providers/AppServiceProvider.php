@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Services\MasterActivationService;
 use App\Services\MasterArtifactPlacer;
+use App\Services\MasterArtifactStore;
+use App\Services\MasterArtifactVerifier;
 use App\Services\MasterBuildRunner;
 use App\Services\MasterCacheInvalidator;
 use App\Services\MasterCancelScheduleService;
@@ -14,7 +16,9 @@ use App\Services\MasterImportRunner;
 use App\Services\MasterResolveUnknownService;
 use App\Services\MasterRollbackService;
 use App\Services\MasterSysRegistrar;
+use App\Services\MasterVersionDatabase;
 use App\Services\MasterVersionDatabaseProvisioner;
+use App\Services\MasterVersionRestorer;
 use App\Support\S3WithoutAclDisk;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
@@ -47,6 +51,13 @@ class AppServiceProvider extends ServiceProvider
         ] as $class) {
             $this->app->bind($class, fn () => new $class);
         }
+
+        // 引数は必須（版の DB・provisioner・成果物の store・verifier）。操作の基底が既定で作るものと同じ組み立て
+        $this->app->bind(MasterVersionRestorer::class, function (): MasterVersionRestorer {
+            $databases = new MasterVersionDatabase;
+
+            return new MasterVersionRestorer($databases, new MasterVersionDatabaseProvisioner($databases), new MasterArtifactStore, new MasterArtifactVerifier);
+        });
     }
 
     /**

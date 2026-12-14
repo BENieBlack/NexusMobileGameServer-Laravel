@@ -114,7 +114,7 @@ class MasterImportRunner extends MasterDeployOperation
         $checkList[] = ['check' => 'I1', 'result' => 'passed', 'detail' => ''];
         $deployKey = (int) $manifest['deploy_key'];
         $hash = (string) $manifest['hash'];
-        $tables = $this->manifestTables($manifest);
+        $tables = $this->restorer->manifestTables($manifest);
         $this->runRecord->update($this->runId, ['deploy_key' => $deployKey, 'master_hash' => $hash, 'artifact_dir' => $artifactDir, 'schema_fingerprint' => (string) $manifest['schema_fingerprint']], true);
 
         if (in_array((string) config('app.env'), (array) config('master_deploy.fixed_key_forbidden_envs'), true) && $this->policy->isReservedBand($deployKey)) {
@@ -170,7 +170,7 @@ class MasterImportRunner extends MasterDeployOperation
             $databaseName = (string) $existing->mst_database;
             $loaded = [];
         } else {
-            $created = $this->createVersionDatabase($manifest, $local, $existing, $temporaryName);
+            $created = $this->restorer->createVersionDatabase($manifest, $local, $existing, $this->beginCreate(...), $temporaryName);
             $databaseName = $created['name'];
             $loaded = $created['adopted'] ? [] : array_column($tables, 'row_count', 'name');
         }
@@ -298,7 +298,7 @@ class MasterImportRunner extends MasterDeployOperation
         $restored = false;
         $manifestOfA = $this->store->manifest((string) $reference->artifact_dir);
         $aDatabase = (string) $reference->mst_database;
-        if (! $this->provisioner->isUsable($reference, $manifestOfA === null ? null : $this->manifestTables($manifestOfA), $baseFingerprint)) {
+        if (! $this->restorer->isUsable($reference, $manifestOfA, $baseFingerprint)) {
             $aDatabase = $this->restoreReference($reference, $manifestOfA, $baseFingerprint, $dryRun);
             $restored = true;
         }
@@ -395,7 +395,7 @@ class MasterImportRunner extends MasterDeployOperation
             throw $unavailable('成果物も無い');
         }
         try {
-            $verified = $this->verifier->verify($this->store->disk(), (string) $reference->artifact_dir, (string) $reference->artifact_dir, false);
+            $verified = $this->restorer->verifyArtifact($reference);
         } catch (MasterDeployRunException $e) {
             throw $unavailable('成果物が検証に通らない', $e);
         }
@@ -409,7 +409,7 @@ class MasterImportRunner extends MasterDeployOperation
             if (! $this->store->pull((string) $reference->artifact_dir, $localDir)) {
                 throw $unavailable('成果物を読めない');
             }
-            $created = $this->createVersionDatabase($verified, $localDir, $reference, $dryRun ? $this->databases->naming->workName() : null);
+            $created = $this->restorer->createVersionDatabase($verified, $localDir, $reference, $this->beginCreate(...), $dryRun ? $this->databases->naming->workName() : null);
             $name = $created['name'];
             if (! $dryRun) {
                 DB::connection('system')->table('sys_deploy_master')->where('id', $reference->id)->update([

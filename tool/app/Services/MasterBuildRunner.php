@@ -26,7 +26,7 @@ use Throwable;
  * （読み直して登録済みなら成功＝警告 register_confirmed_after_error、行が無ければ register_failed で閉じて孤児掃除に回す、sys を読めなければ register_unknown）。
  *
  * 基底（MasterDeployOperation）との差異: 排他・実行記録・失敗時の後始末は基底の runLocked・failRun を使う（create に mode を足す）。dry_run は
- * ロックも記録も使わない。版の DB の採否・作成は MasterVersionDatabaseProvisioner（基底の createVersionDatabase と共有。build は作業用 DB からの INSERT SELECT を `$load` で渡す）。
+ * ロックも記録も使わない。版の DB の採否・作成は MasterVersionDatabaseProvisioner（MasterVersionRestorer の createVersionDatabase と共有。build は作業用 DB からの INSERT SELECT を `$load` で渡す）。
  *
  * dry_run はロック・実行記録・DB・ストレージ・sys・キャッシュを一切使わない（読み込み・検証・畳み・棚卸し・start_at の検査まで）。
  */
