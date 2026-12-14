@@ -3,6 +3,15 @@
 use Illuminate\Support\Str;
 use Pdo\Mysql;
 
+// 接続のタイムアウト。DB や Redis が「落ちる」のでなく「応答しなくなる」障害で、php-fpm の worker が
+// 長く塞がって全 API が詰まらないよう、待つ上限を決める（設計の背景は .claude/architecture.md の「タイムアウト」）。
+// - DB_CONNECT_TIMEOUT: MySQL に接続するときに待つ秒数（PDO::ATTR_TIMEOUT）
+// - REDIS_TIMEOUT: Redis に接続するときに待つ秒数
+// - REDIS_READ_TIMEOUT: Redis の応答を待つ秒数（キューは block_for を使わないので、ブロッキング操作は無い）
+$mysqlTimeoutOptions = extension_loaded('pdo_mysql')
+    ? [PDO::ATTR_TIMEOUT => (int) env('DB_CONNECT_TIMEOUT', 5)]
+    : [];
+
 return [
     /*
     |--------------------------------------------------------------------------
@@ -57,9 +66,9 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
+            'options' => (extension_loaded('pdo_mysql') ? array_filter([
                 (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
-            ]) : [],
+            ]) : []) + $mysqlTimeoutOptions,
         ],
 
         'pgsql' => [
@@ -107,9 +116,9 @@ return [
             'prefix' => '',
             'strict' => true,
             'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
+            'options' => (extension_loaded('pdo_mysql') ? array_filter([
                 (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
-            ]) : [],
+            ]) : []) + $mysqlTimeoutOptions,
         ],
 
         // ========================================
@@ -117,7 +126,7 @@ return [
         // ========================================
         // DB_SHARD_COUNT環境変数でシャード数を指定（デフォルト: 2）
         // 例: DB_SHARD_COUNT=4 の場合、shard1, shard2, shard3, shard4 を生成
-        ...(function () {
+        ...(function () use ($mysqlTimeoutOptions) {
             $shardCount = (int) env('DB_SHARD_COUNT', 2);
             $connections = [];
 
@@ -137,6 +146,7 @@ return [
                     'prefix' => '',
                     'strict' => true,
                     'engine' => null,
+                    'options' => $mysqlTimeoutOptions,
                 ];
             }
 
@@ -156,6 +166,7 @@ return [
             'prefix' => '',
             'strict' => true,
             'engine' => null,
+            'options' => $mysqlTimeoutOptions,
         ],
 
         // 管理DB接続
@@ -171,6 +182,7 @@ return [
             'prefix' => '',
             'strict' => true,
             'engine' => null,
+            'options' => $mysqlTimeoutOptions,
         ],
 
     ],
@@ -222,6 +234,8 @@ return [
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_TIMEOUT', 2.0),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 3.0),
         ],
 
         'cache' => [
@@ -235,6 +249,8 @@ return [
             'backoff_algorithm' => env('REDIS_BACKOFF_ALGORITHM', 'decorrelated_jitter'),
             'backoff_base' => env('REDIS_BACKOFF_BASE', 100),
             'backoff_cap' => env('REDIS_BACKOFF_CAP', 1000),
+            'timeout' => (float) env('REDIS_TIMEOUT', 2.0),
+            'read_timeout' => (float) env('REDIS_READ_TIMEOUT', 3.0),
         ],
     ],
 

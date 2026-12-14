@@ -34,6 +34,7 @@ make api-image TAG=<タグ>     # nexus-api:<タグ> ができる。TAG を省�
 ## 運用の目安（要チューニング）
 
 - **php-fpm の同時処理数**: 環境変数 `PHP_FPM_MAX_CHILDREN`（既定 10）。タスクのメモリ ÷ 1 プロセスのメモリ（目安 50〜100MB）で決める。nginx のワーカーは 2 に固定している。
+- **1 リクエストの上限**: 環境変数 `PHP_FPM_REQUEST_TERMINATE_TIMEOUT`（既定 30s。php-fpm の `request_terminate_timeout`）。DB・Redis が応答しなくなっても、worker が無限に塞がらないようにする。超えたリクエストは 502 になる。DB・Redis 側の待ちの上限は、アプリの設定（`DB_CONNECT_TIMEOUT`・`REDIS_TIMEOUT`・`REDIS_READ_TIMEOUT`）
 - **停止の猶予**: 停止（SIGTERM）で、API は処理中のリクエストを終えてから止まる。猶予（ECS の `stopTimeout`・Cloud Run の終了猶予）より長い処理は SIGKILL で切られる。ロードバランサーの切り離しが済む前に止まらないよう、deregistration delay より猶予を長く取る。
 - **キューのワーカー**: `queue:work` は SIGTERM で実行中のジョブを終えてから止まる。ジョブの最長時間より猶予を長くし、メモリの膨張を防ぐため `--max-time=3600 --memory=256` などを起動コマンドに足すことを検討する（値は運用で決める。現状のインフラの定義は `--tries=3 --backoff=5` のみ）。
 - **Reverb**: 1 プロセスで扱える同時接続は約 1,000 で頭打ちになる（PHP の `stream_select`）。それ以上は台数を増やし、Redis でスケールさせる設定が要る（未検討）。

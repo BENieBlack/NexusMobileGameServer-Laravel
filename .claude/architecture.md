@@ -324,6 +324,21 @@ return GuildExceptionTranslator::forApplySend(function () use ($sysPlayerId, $gu
 
 現在の Translator: Guild, Friend, Chat, RewardTrack, Mission, Trade。
 
+## タイムアウト（DB・Redis が応答しなくなったとき）
+
+「落ちる」障害は例外ですぐ分かるが、「応答しなくなる」障害は、待つ上限が無いと php-fpm の worker が塞がり、全 API が詰まる。次の 3 層で待ちに上限を付ける。
+
+| 層 | 設定 | 既定 |
+| --- | --- | --- |
+| MySQL の接続 | `DB_CONNECT_TIMEOUT`（`PDO::ATTR_TIMEOUT`。`config/database.php` の全 MySQL 接続） | 5 秒 |
+| Redis の接続・応答 | `REDIS_TIMEOUT`・`REDIS_READ_TIMEOUT`（`default`・`cache` の両接続） | 2 秒・3 秒 |
+| 1 リクエスト | `PHP_FPM_REQUEST_TERMINATE_TIMEOUT`（php-fpm の `request_terminate_timeout`。本番イメージのみ） | 30 秒 |
+
+- Redis の応答待ちの上限は、キューが `block_for` を使わない（ブロッキング操作が無い）ことが前提。ブロッキングの読み（`BLPOP`・購読）を足すときは、その接続の `read_timeout` を、ブロックする秒数より長くするか 0 にすること
+- Redis が使えないときの縮退（sys の版の DB 直読み、マスターの全件キャッシュ）は、この上限に達した例外でも働く。縮退までの時間は、最悪で `REDIS_TIMEOUT`（接続）か `REDIS_READ_TIMEOUT`（応答）＋リトライのバックオフ
+- MySQL の読み取り・ロック待ちの上限は、ここでは入れていない（`innodb_lock_wait_timeout` は MySQL の既定のまま）。長いクエリや行ロックの待ちを切るかは、実際の負荷を見てから決める
+- tool（運営ツール）の接続には入れていない。マスターの import など、長い処理があるため
+
 ## 10. アーキテクチャテスト
 
 `api/tests/Architecture/`。規約の多くはここで強制している。落ちたらメッセージに直し方が書いてある。
