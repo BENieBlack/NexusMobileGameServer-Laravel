@@ -133,4 +133,13 @@ return [
         'decay_seconds' => (int) env('LOGIN_THROTTLE_DECAY_SECONDS', 900),
     ],
 
+    'initial_admin' => [
+        // 初期の管理者アカウント（AdminAccountSeeder）。ローカル・テスト以外の環境では、両方を必ず渡す
+        'email' => env('ADMIN_INITIAL_EMAIL'),
+        'password' => env('ADMIN_INITIAL_PASSWORD'),
+    ],
+
+    // スーパー管理者のメールアドレス（AdmAccount::isSuperAdmin()）。初期の管理者と同じものを使う
+    'super_admin_email' => env('ADMIN_INITIAL_EMAIL') ?: 'admin@example.com',
+
 ];
