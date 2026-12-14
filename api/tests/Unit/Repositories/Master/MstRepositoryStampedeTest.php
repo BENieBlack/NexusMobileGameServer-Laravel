@@ -4,7 +4,6 @@ namespace Tests\Unit\Repositories\Master;
 
 use App\Models\Master\MstItem;
 use App\Repositories\Master\MstItemRepository;
-use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -50,12 +49,11 @@ class MstRepositoryStampedeTest extends TestCase
     }
 
     /**
-     * remember はミス扱いでクロージャを呼ぶだけのストアを用意する
+     * ストアのモックを差し込む。get / lock / put は各テストで足す
      */
     private function missStore(): MockInterface
     {
         $store = Mockery::mock();
-        $store->shouldReceive('remember')->andReturnUsing(fn ($key, $ttl, Closure $callback) => $callback());
         Cache::shouldReceive('store')->with('redis')->andReturn($store);
 
         return $store;
@@ -71,7 +69,8 @@ class MstRepositoryStampedeTest extends TestCase
 
         $store = $this->missStore();
         $store->shouldReceive('lock')->once()->andReturn($lock);
-        $store->shouldReceive('get')->once()->andReturn(null);
+        // 最初の get と、ロック取得後の再確認の get
+        $store->shouldReceive('get')->twice()->andReturn(null);
         $store->shouldReceive('put')->once();
         Log::shouldReceive('warning')->never();
 
@@ -92,7 +91,9 @@ class MstRepositoryStampedeTest extends TestCase
 
         $store = $this->missStore();
         $store->shouldReceive('lock')->once()->andReturn($lock);
-        $store->shouldReceive('get')->once()->andReturn(['item_001' => $cachedItem]);
+        // 最初の get はミス、ロック取得後の再確認の get で他のリクエストの保存分が見つかる
+        $store->shouldReceive('get')->twice()->andReturn(null, ['item_001' => $cachedItem]);
+        $store->shouldReceive('put')->never();
 
         $result = $this->countingRepository()->selectById('item_001');
 
@@ -110,7 +111,7 @@ class MstRepositoryStampedeTest extends TestCase
 
         $store = $this->missStore();
         $store->shouldReceive('lock')->once()->andReturn($lock);
-        $store->shouldReceive('get')->once()->andReturn(null);
+        $store->shouldReceive('get')->twice()->andReturn(null);
         $store->shouldReceive('put')->once();
 
         $start = microtime(true);
@@ -129,7 +130,7 @@ class MstRepositoryStampedeTest extends TestCase
 
         $store = $this->missStore();
         $store->shouldReceive('lock')->andThrow(new RuntimeException('Connection refused'));
-        $store->shouldReceive('get')->andThrow(new RuntimeException('Connection refused'));
+        $store->shouldReceive('get')->twice()->andReturn(null);
         $store->shouldReceive('put')->andThrow(new RuntimeException('Connection refused'));
         Log::shouldReceive('warning')->never();
 
@@ -149,7 +150,7 @@ class MstRepositoryStampedeTest extends TestCase
 
         $store = $this->missStore();
         $store->shouldReceive('lock')->andReturn($lock);
-        $store->shouldReceive('get')->andReturn(null);
+        $store->shouldReceive('get')->twice()->andReturn(null);
         $store->shouldReceive('put')->andReturn(true);
 
         $result = $this->countingRepository()->selectById('item_001');
@@ -162,10 +163,10 @@ class MstRepositoryStampedeTest extends TestCase
         $this->createItem();
 
         $lock = Mockery::mock();
-        $lock->shouldReceive('get')->once()->andReturn(true)->ordered();
-
         $store = $this->missStore();
         $store->shouldReceive('lock')->once()->andReturn($lock);
+        $store->shouldReceive('get')->once()->andReturn(null)->ordered();
+        $lock->shouldReceive('get')->once()->andReturn(true)->ordered();
         $store->shouldReceive('get')->once()->andReturn(null)->ordered();
         $store->shouldReceive('put')->once()->ordered();
         $lock->shouldReceive('release')->once()->ordered();
@@ -183,7 +184,7 @@ class MstRepositoryStampedeTest extends TestCase
 
         $store = $this->missStore();
         $store->shouldReceive('lock')->once()->andReturn($lock);
-        $store->shouldReceive('get')->once()->andReturn(null);
+        $store->shouldReceive('get')->twice()->andReturn(null);
         $store->shouldReceive('put')->once()->andThrow(new RuntimeException('Connection lost on put'));
         Log::shouldReceive('warning')->never();
 

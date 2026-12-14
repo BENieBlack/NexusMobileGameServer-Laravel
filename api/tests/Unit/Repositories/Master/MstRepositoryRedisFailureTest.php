@@ -35,7 +35,7 @@ class MstRepositoryRedisFailureTest extends TestCase
         $this->createItem();
 
         $store = Mockery::mock();
-        $store->shouldReceive('remember')->andThrow(new RuntimeException('Connection refused'));
+        $store->shouldReceive('get')->once()->andThrow(new RuntimeException('Connection refused'));
         Cache::shouldReceive('store')->with('redis')->andReturn($store);
         Log::shouldReceive('warning')->once();
 
@@ -65,10 +65,14 @@ class MstRepositoryRedisFailureTest extends TestCase
 
     public function test_db側の例外は握りつぶさない(): void
     {
+        $lock = Mockery::mock();
+        $lock->shouldReceive('get')->once()->andReturn(true);
+        $lock->shouldReceive('release')->once();
+
         $store = Mockery::mock();
-        $store->shouldReceive('remember')->andReturnUsing(function ($key, $ttl, Closure $callback) {
-            return $callback();
-        });
+        $store->shouldReceive('get')->twice()->andReturn(null);
+        $store->shouldReceive('lock')->once()->andReturn($lock);
+        $store->shouldReceive('put')->never();
         Cache::shouldReceive('store')->with('redis')->andReturn($store);
         Log::shouldReceive('warning')->never();
 

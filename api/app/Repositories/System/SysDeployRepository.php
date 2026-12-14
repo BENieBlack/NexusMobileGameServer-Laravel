@@ -7,6 +7,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Nexus\Core\Support\CustomCollection;
+use Nexus\Core\Support\StampedeLockedCache;
 use Nexus\Core\Utilities\ClockUtility;
 
 /**
@@ -69,7 +70,8 @@ class SysDeployRepository extends _BaseSysRepository
     public function selectSchedule(): array
     {
         /** @var list<SysDeploy> $schedule */
-        $schedule = Cache::store($this->cacheDriver)->remember(
+        $schedule = StampedeLockedCache::remember(
+            $this->cacheDriver,
             $this->scheduleCacheKey(),
             (int) config('master_deploy.schedule_ttl'),
             function () {
@@ -134,7 +136,8 @@ class SysDeployRepository extends _BaseSysRepository
     {
         $cacheKey = $this->buildCacheKey("deploy_key:{$deployKey}");
 
-        return Cache::store($this->cacheDriver)->remember(
+        return StampedeLockedCache::remember(
+            $this->cacheDriver,
             $cacheKey,
             $this->cacheTtl,
             function () use ($deployKey) {
@@ -174,7 +177,8 @@ class SysDeployRepository extends _BaseSysRepository
     {
         $cacheKey = $this->buildCacheKey("id:{$sysDeployId}");
 
-        return Cache::store($this->cacheDriver)->remember(
+        return StampedeLockedCache::remember(
+            $this->cacheDriver,
             $cacheKey,
             $this->cacheTtl,
             function () use ($sysDeployId) {
