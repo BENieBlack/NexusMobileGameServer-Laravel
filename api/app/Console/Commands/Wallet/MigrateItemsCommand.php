@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
  * 移す処理そのものは WalletItemMigrator にある。プレイヤーが触った時点で
  * その場で移す経路と同じ実装を使う。移し方が2つあると片方だけ直したときに壊れる。
  *
- * 手順は docs/wallet_managed_item_migration.md を参照。
+ * 手順は docs/api/guides/wallet_managed_item_migration.md を参照。
  * メンテナンス中に実行する前提で、稼働中の実行は想定していない。
  */
 class MigrateItemsCommand extends Command

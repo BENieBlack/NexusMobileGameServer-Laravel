@@ -70,7 +70,7 @@ sequenceDiagram
 ```
 
 - **トランザクションを張らない**。書き込みが無いので `updated_resources` も無い（H2a）。
-- プレイヤーロックの対象なので、再受け取り・課金・login が実行中なら**それが終わるまで待ち**、その後の最新の状態を返す（最大 5 秒。取れなければ 409 / 40900。クライアントは 0.5〜1 秒あけて再送。`docs/player_request_lock.md`）。
+- プレイヤーロックの対象なので、再受け取り・課金・login が実行中なら**それが終わるまで待ち**、その後の最新の状態を返す（最大 5 秒。取れなければ 409 / 40900。クライアントは 0.5〜1 秒あけて再送。`docs/api/guides/player_request_lock.md`）。
 - **冪等キーを使い回さない**: 同じキーの再送は、保存済みの応答（古い状態）をそのまま返す（`X-Idempotency-Cache: HIT`）。
 
 ## 3. `POST /login_bonus/receive`
@@ -221,4 +221,4 @@ sequenceDiagram
 - Architecture の検査（`ResponsePerActionTest`・`UpdatedResourcesResponseTest`・`ModuleBoundaryTest`。命名の `ResponseKeyNamingTest`・`ConverterLocationTest` も）が新クラスで通るか。実行していないので、S3 の確認項目（api.md 10 節）。
 - `received_at` の応答の書式（実測して確定。api.md 8 節）。
 - `updateLastLoginAt` の呼び出し元が `HomeUseCase` だけか（api.md 4 節の不変条件）。
-- 同じプレイヤーの `list` と `receive` を並べたときの 409 の頻度（ホームから開くたびに呼ぶので、`docs/player_request_lock.md` の負荷試験の観点に足す）。
+- 同じプレイヤーの `list` と `receive` を並べたときの 409 の頻度（ホームから開くたびに呼ぶので、`docs/api/guides/player_request_lock.md` の負荷試験の観点に足す）。

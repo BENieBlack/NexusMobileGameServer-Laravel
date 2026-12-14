@@ -180,7 +180,7 @@ api/app/Providers/{Repository,Domain}ServiceProvider                            
 
 ### イベントの期間の上書き
 
-`mst_event_content` に登録されたコンテンツ（ガチャ・ミッション・交換所・ログインボーナス・リワードトラック・ランキング）は、自身の `start_at` / `end_at` ではなく、イベントの期間で判定される。設計は `docs/event_platform_design.md`。
+`mst_event_content` に登録されたコンテンツ（ガチャ・ミッション・交換所・ログインボーナス・リワードトラック・ランキング）は、自身の `start_at` / `end_at` ではなく、イベントの期間で判定される。設計は `docs/api/features/event_platform_design.md`。
 
 - 各機能のパッケージは `nexus-event` を知らない。api 側が、マスターを読む境界（`*RepositoryAdapter` など）で、`NexusEvent\Services\EventPeriodResolver` を使って期間を差し替えて返す。パッケージの判定ロジックは変えない
 - DTO を返す機能（ミッション・交換所）は `withPeriod()` で複製する。配列を返す機能（リワードトラック）は、行の `start_at` / `end_at` を書き換える。ガチャは `GachaValidationService::validateGachaPeriod()` が、判定の入口で使う

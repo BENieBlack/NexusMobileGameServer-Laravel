@@ -32,7 +32,7 @@ URLしか渡されなかった場合は、**推測で調査を始めずスレッ
 
 ### 調査は読み取りのみ
 
-DBに対して `UPDATE` / `DELETE` / `INSERT` を実行しない。データ復旧が必要な場合も、このスキルの範囲は「原因特定とIssue化」まで。復旧は [docs/trx_point_in_time_recovery.md](../../../docs/trx_point_in_time_recovery.md) の手順に従って別途行う。
+DBに対して `UPDATE` / `DELETE` / `INSERT` を実行しない。データ復旧が必要な場合も、このスキルの範囲は「原因特定とIssue化」まで。復旧は [docs/archive/trx_point_in_time_recovery.md](../../../docs/archive/trx_point_in_time_recovery.md) の手順に従って別途行う。
 
 ## 手順
 

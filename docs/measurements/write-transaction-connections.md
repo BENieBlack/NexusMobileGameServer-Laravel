@@ -244,7 +244,7 @@ system の COMMIT に書き込みがあるときだけ約 2 ms かかるのは�
 - 本番相当の非同期ジョブ（`api-queue` が書く通知）の接続・時間は未計測。
 - `api-trace` の書き込みトレースは取っていない（実 HTTP は窓の接続・SQL の種別・BEGIN/COMMIT の時間を直接記録したため）。
 - COMMIT 時間の差（system に書き込みがあるとき 約 2 ms）の理由（redo のフラッシュ）は推測。
-- PITR ログが常に shard1 に書かれる点の設計意図は、コメントと他の `log_*` の書き込み先からの読み取り（2.4）で、`docs/trx_pitr_synchronized_transaction.md` などの設計資料との突き合わせはしていない。
+- PITR ログが常に shard1 に書かれる点の設計意図は、コメントと他の `log_*` の書き込み先からの読み取り（2.4）で、`docs/archive/trx_pitr_synchronized_transaction.md` などの設計資料との突き合わせはしていない。
 
 ## 7 次に判断すること
 

@@ -10,7 +10,7 @@
 - 認証後のエンドポイントは全て POST。参照専用でも POST にする。GET を許すのは認証不要の公開エンドポイントだけ（`GET /maintenance/status`・`GET /auth/version`・ギルドの公開参照 `GET /guild/list`・`/guild/detail`・`/guild/member/list`。人の決定）。PUT / PATCH / DELETE とパスパラメータ（`/{id}`）は使わない。対象の ID・絞り込みはボディ（JSON）で渡し、クエリ文字列は使わない
   - 理由: 読み取りに見えるエンドポイントも、期限切れの削除や日替わりのリセットなど内部で更新が入りうる。GET は `LockPlayerRequest` と `IdempotencyMiddleware` の対象外なので、排他・冪等が効かない。HTTP メソッドを実装の細部に結びつけない
   - 検査: `api/tests/Architecture/PostOnlyRoutesTest.php` が「認証後のルートに GET が無い」「許可リスト（`PUBLIC_GET_ROUTES`）以外に GET・PUT・PATCH・DELETE が無い」「許可リストの項目が GET でなくなったら落ちる」を見る。新しい GET を許可リストへ足してはならない
-  - 認証後の参照系も `player.lock` を通るため、同じプレイヤーの別リクエストが処理中だと 409（40900）、ロック基盤の不達だと 503（50300）が返りうる（[docs/player_request_lock.md](../docs/player_request_lock.md)）。list 系に `X-Unique-Request-Identifier` は付けない（付けなくても通る。業務エラー 299 も 24 時間保存されるので、付けるなら毎回新しい値にする）
+  - 認証後の参照系も `player.lock` を通るため、同じプレイヤーの別リクエストが処理中だと 409（40900）、ロック基盤の不達だと 503（50300）が返りうる（[docs/api/guides/player_request_lock.md](../docs/api/guides/player_request_lock.md)）。list 系に `X-Unique-Request-Identifier` は付けない（付けなくても通る。業務エラー 299 も 24 時間保存されるので、付けるなら毎回新しい値にする）
 
 ### ミドルウェアの構成
 
@@ -63,7 +63,7 @@
 - 成功は HTTP 200 で、Response クラスの `toArray()` をそのまま返す。`data` や `success` で包まない
 - キーはスネークケース
 - モデルのデータはテーブル名をキーにする（`sys_player`, `trx_unit_list`）。モデルの配列化は `toResponseArray()` を使う（[coding-standards.md](./coding-standards.md) 参照）
-- レスポンスの返し方は2種類。**現在値を渡す API**（`auth/login`）は、`UpdatedResources` の対象テーブル（`ReturnedAsUpdatedResource` を実装したモデル）を、必ず全量で返す（`sys_player`、`trx_item_list` など。`HomeSnapshotTest` が検査する）。**処理の結果を返す API**（`equipment/level_up`、`unit/level_up`、`item/use`、`gacha/draw`、`trade/exchange`、`in_app_purchase/buy`、`mailbox/receive` / `receive_all`、`mission/receive`、`reward_track/receive`）。Response は `HasUpdatedResources` トレイトを使い、`executeWithTransaction()` がコミット後に自動で付ける（UseCase は何も書かない）。更新したのに返さない UseCase は、開発・テスト環境で例外になる（返し忘れの検出）。意図して返さないときは、`#[DoesNotReturnUpdatedResources('理由')]` を付ける。API ごとの返し方の一覧は `docs/api_resources.md`は、更新されたものだけを `updated_resources` で返す。スタミナは、全量では自然回復を加算した現在値を返し、DBには保存しない（保存するのは、アイテム・課金で回復したときと、消費したときだけ）
+- レスポンスの返し方は2種類。**現在値を渡す API**（`auth/login`）は、`UpdatedResources` の対象テーブル（`ReturnedAsUpdatedResource` を実装したモデル）を、必ず全量で返す（`sys_player`、`trx_item_list` など。`HomeSnapshotTest` が検査する）。**処理の結果を返す API**（`equipment/level_up`、`unit/level_up`、`item/use`、`gacha/draw`、`trade/exchange`、`in_app_purchase/buy`、`mailbox/receive` / `receive_all`、`mission/receive`、`reward_track/receive`）。Response は `HasUpdatedResources` トレイトを使い、`executeWithTransaction()` がコミット後に自動で付ける（UseCase は何も書かない）。更新したのに返さない UseCase は、開発・テスト環境で例外になる（返し忘れの検出）。意図して返さないときは、`#[DoesNotReturnUpdatedResources('理由')]` を付ける。API ごとの返し方の一覧は `docs/api/guides/api_resources.md`は、更新されたものだけを `updated_resources` で返す。スタミナは、全量では自然回復を加算した現在値を返し、DBには保存しない（保存するのは、アイテム・課金で回復したときと、消費したときだけ）
 - 配列のキーには `_list` を付ける（`trx_item_list`, `login_bonus_list`, `owned_line_id_list`）。`api/app/Domain/Login/Responses/HomeResponse.php` が見本
 - 成否を表す `success` は返さない。失敗は `GameException`（HTTP 299）で伝える。`_list` と `success` は `api/tests/Architecture/ResponseKeyNamingTest.php` が検査する。キーで引く連想配列（`tables` など）は同テストの `OBJECT_KEYS` に足す
 - `CheckMasterHash` は 200 のレスポンスにだけ `X-Master-Update-Required: true` を付ける。ボディは変えない

@@ -102,7 +102,7 @@ trx と log は同じDBに入り、DB名は全シャード共通です。
 
 プレイヤーがどのシャードに属するかは sys データベースの
 `sys_sharding` / `sys_sharding_node` / `sys_sharding_node_player` で管理します。
-シャード追加の手順は [docs/sharding_expansion_guide.md](./docs/sharding_expansion_guide.md) を参照してください。
+シャード追加の手順は [docs/archive/sharding_expansion_guide.md](./docs/archive/sharding_expansion_guide.md) を参照してください。
 
 **sysデータベースの重要な役割**: プレイヤー名、レベル、戦闘力、パーティ編成などの「他プレイヤーから参照される公開情報」を保持します。これにより、ランキング表示やフレンド検索時にシャーディング先までアクセスせずに高速に情報を取得できます。
 
@@ -227,7 +227,7 @@ docker compose exec -T api-php php artisan sharding:assign-players
 既にデータがあるプレイヤーは、そのデータが入っているシャードへ寄せます
 （ハッシュで振り直すと今あるデータへ届かなくなるため）。
 
-詳細は [シャーディングマイグレーションシステム](./docs/sharding_migration_system.md) を参照してください。
+詳細は [シャーディングマイグレーションシステム](./docs/database/sharding_migration_system.md) を参照してください。
 
 ### Laravel Sailラッパー
 
@@ -368,24 +368,24 @@ docker compose restart api-web
 - [命名規約](./.claude/naming-conventions.md) - クラス・テーブル・カラムの命名
 - [開発環境構築ガイド](./.claude/development.md) - Docker、make コマンド、テスト・静的解析、PR の書き方
 - [データベース設計](./.claude/database.md) - テーブル構造、命名規則、マイグレーション管理
-- [シャーディングマイグレーションシステム](./docs/sharding_migration_system.md) - 動的シャード対応、新規シャード追加手順
+- [シャーディングマイグレーションシステム](./docs/database/sharding_migration_system.md) - 動的シャード対応、新規シャード追加手順
 
 ### API固有
 - [API仕様](./.claude/api.md) - エンドポイント、認証、レスポンス形式
-- [API呼び出しフロー](./api/docs/api_flow.md) - 推奨されるAPI呼び出し順序
-- [コーディング規約](./api/docs/coding_conventions.md) - Request/Response/Dataクラスの命名規則とディレクトリ構成
-- [Repositoryパターン実装ガイド](./api/docs/repository_pattern.md) - データアクセス抽象化とキャッシュ戦略
-- [クライアント認証](./docs/client_authentication.md) - 署名検証、デバイス認証
+- [API呼び出しフロー](./docs/api/guides/api_flow.md) - 推奨されるAPI呼び出し順序
+- [コーディング規約](./docs/api/guides/coding_conventions.md) - Request/Response/Dataクラスの命名規則とディレクトリ構成
+- [Repositoryパターン実装ガイド](./docs/api/guides/repository_pattern.md) - データアクセス抽象化とキャッシュ戦略
+- [クライアント認証](./docs/api/guides/client_authentication.md) - 署名検証、デバイス認証
 
 ### 実装済み機能
-- [ガチャシステム](./docs/gacha_implementation.md) - 通常/ステップアップ/ピックアップガチャ、確率制御、保証機能
-- [ギルドシステム](./docs/guild_implementation.md) - ギルド作成、メンバー管理、申請承認、役職制御
-- [Wallet管理への切り替え手順](./docs/wallet_managed_item_migration.md) - mst_item.is_wallet、リリース後の残高移行
+- [ガチャシステム](./docs/api/features/gacha_implementation.md) - 通常/ステップアップ/ピックアップガチャ、確率制御、保証機能
+- [ギルドシステム](./docs/api/features/guild_implementation.md) - ギルド作成、メンバー管理、申請承認、役職制御
+- [Wallet管理への切り替え手順](./docs/api/guides/wallet_managed_item_migration.md) - mst_item.is_wallet、リリース後の残高移行
 
 ### 評価レポート
-- [プロジェクト評価 2026-11-03](./docs/project_evaluation_2026-11-03.md) - 最新の評価
-- [プロジェクト評価 2026-09-01](./docs/project_evaluation_2026-09-01.md) - 品質ゲート整備後の状態、前回指摘16件の追跡
-- [プロジェクト評価 2026-08-12](./docs/project_evaluation_2026-08-12.md) - 初回評価
+- [プロジェクト評価 2026-11-03](./docs/evaluations/project_evaluation_2026-11-03.md) - 最新の評価
+- [プロジェクト評価 2026-09-01](./docs/evaluations/project_evaluation_2026-09-01.md) - 品質ゲート整備後の状態、前回指摘16件の追跡
+- [プロジェクト評価 2026-08-12](./docs/evaluations/project_evaluation_2026-08-12.md) - 初回評価
 
 ### Tool固有
 - [Tool仕様](./.claude/tool.md) - 運営ツールの機能、データベース構成、マスター配信（build・import・CLI）

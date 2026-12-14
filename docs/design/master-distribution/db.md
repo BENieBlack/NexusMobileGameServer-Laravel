@@ -823,7 +823,7 @@ erDiagram
 | `CLAUDE.md`「DB構成」 | `mst` の説明に基底 DB と版の DB を追記済み（#55） |
 | `.claude/development.md` | 版の DB の掃除（`master:cleanup`）・テスト用の 2 つ目の master DB・`docker compose down -v` の案内を書いた。`mst:migrate-versions` は「未実装」と明記した（#72 で外した） |
 | `.env.example`・`docker-compose.yml`・`docker/mysql/init/` | `MASTER_DEPLOY_FIXED_KEY`・`MASTER_DEPLOY_KEY`・`MASTER_DEPLOY_ROLE`・`MASTER_ARTIFACT_UPSTREAM_ROOT`、2 つ目のテスト用 master DB（`DB_NAMES`）、`tool/.gitignore`（`public/masterdata`・`public/asset` の `.gitkeep`）が済み |
-| `docs/vip_system_design.md` | `deploy_key BIGINT DEFAULT 2026010101` に直し済み |
+| `docs/archive/vip_system_design.md` | `deploy_key BIGINT DEFAULT 2026010101` に直し済み |
 | `api/database/seeders/Recording/README.md`・`RecordingDeploySeeder` の記述 | 録画用の版を build で作る方式（R19）に書き直し済み（#58） |
 | DB 命名の一般則のうち、adm の `-adm`/`-admin` の食い違い | api の既定を `-admin` に統一済み（#59。台帳 R47・R56） |
 | コードのコメントの `db.md` 参照 | 旧クラスの参照は不要になった。`MasterDeployRunner`・`RecordingMasterExporter`・旧 `import()`・`reflect()` は削除済み（#53・#57）。`MasterDeployService`・`MasterCacheInvalidator`・`MasterDeployTargetService`・`MasterDeployInventory`・`MasterSheetValidator`・`MasterDeployKeyPolicy`・`config/master_deploy.php` は作り直し・再利用のうえ、参照先の節番号を現行に直し済み（#49〜#53）。`api` の `_BaseMstRepository`・`MasterCacheKeyContractTest`・`RecordingDeployRegistrationTest` も同様 |

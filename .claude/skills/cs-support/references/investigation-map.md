@@ -26,7 +26,7 @@ DB名は `nexus-{APP_ENV}-{接尾辞}`（ローカルは sys が `nexus-local-sy
 | テーブル | `trx<N>.trx_login_bonus` / `trx<N>.trx_vip_login_bonus` |
 | ログ | `trx<N>.log_action_login_bonus_receive` / `trx<N>.log_action_vip_login_bonus_receive` |
 | 実装 | `packages/nexus-login/`、`packages/nexus-vip/`、`api/app/Domain/Login/Services/` |
-| 設計書 | `docs/comeback_login_bonus_design.md` / `docs/vip_login_bonus_design.md` |
+| 設計書 | `docs/archive/comeback_login_bonus_design.md` / `docs/archive/vip_login_bonus_design.md` |
 
 **必ず確認する点**
 
@@ -61,7 +61,7 @@ DB名は `nexus-{APP_ENV}-{接尾辞}`（ローカルは sys が `nexus-local-sy
 | テーブル | `trx<N>.trx_gacha` |
 | ログ | `trx<N>.log_action_gacha_draw` / `trx<N>.log_change_trx_gacha` |
 | 実装 | `packages/nexus-gacha/`、`api/app/Domain/Gacha/` |
-| 設計書 | `docs/gacha_system_design.md` / `docs/gacha_implementation.md` |
+| 設計書 | `docs/api/features/gacha_system_design.md` / `docs/api/features/gacha_implementation.md` |
 
 **必ず確認する点**
 
@@ -78,7 +78,7 @@ DB名は `nexus-{APP_ENV}-{接尾辞}`（ローカルは sys が `nexus-local-sy
 | テーブル | `trx<N>.trx_item` / `trx_unit` / `trx_equipment` |
 | ログ | `trx<N>.log_change_trx_item` / `log_change_trx_unit` / `log_change_trx_equipment`、`log_action_item_change` / `log_action_unit_levelup` / `log_action_equipment_levelup` |
 | 実装 | `packages/nexus-core/src/Resource/`、`api/app/Domain/Item/` `Unit/` `Equipment/` |
-| 復旧 | `docs/trx_point_in_time_recovery.md` / `packages/nexus-core/src/Pitr/` |
+| 復旧 | `docs/archive/trx_point_in_time_recovery.md` / `packages/nexus-core/src/Pitr/` |
 
 **必ず確認する点**
 
@@ -95,7 +95,7 @@ DB名は `nexus-{APP_ENV}-{接尾辞}`（ローカルは sys が `nexus-local-sy
 | テーブル | `trx<N>.trx_mailbox` |
 | ログ | `trx<N>.log_change_trx_mailbox` |
 | 実装 | `packages/nexus-mailbox/`、`api/app/Domain/Mailbox/` |
-| 設計書 | `docs/MAILBOX_DESIGN.md` |
+| 設計書 | `docs/api/features/mailbox_design.md` |
 
 **必ず確認する点** — 受取期限切れが最頻出。次に、そもそも配信対象だったか（配信条件・配信時点のプレイヤー状態）。
 
@@ -108,7 +108,7 @@ DB名は `nexus-{APP_ENV}-{接尾辞}`（ローカルは sys が `nexus-local-sy
 | テーブル | `sys.sys_player` / `sys_player_device` / `sys_player_token` |
 | ログ | `trx<N>.log_action_api_access` / `trx<N>.log_change_trx_player` / `log_change_trx_player_sns` |
 | 実装 | `packages/nexus-core-auth/`、`packages/nexus-core-security/`、`api/app/Domain/Auth/` |
-| 設計書 | `docs/client_authentication.md` |
+| 設計書 | `docs/api/guides/client_authentication.md` |
 
 **必ず確認する点**
 
@@ -138,7 +138,7 @@ DB名は `nexus-{APP_ENV}-{接尾辞}`（ローカルは sys が `nexus-local-sy
 |---|---|
 | テーブル | `sys.sys_guild` / `sys_guild_member` / `sys_guild_apply` |
 | 実装 | `packages/nexus-guild/`、`api/app/Domain/Guild/` |
-| 設計書 | `docs/guild_implementation.md` |
+| 設計書 | `docs/api/features/guild_implementation.md` |
 
 **必ず確認する点** — ギルドは **system DB（シャーディングされていない）**。シャードを跨ぐメンバーが同一ギルドに入るため、trx側の感覚で調べないこと。定員・申請の重複・既加入を順に見る。
 

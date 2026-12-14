@@ -17,7 +17,7 @@
 
 **修正ファイル:**
 - `app/Http/Requests/Auth/VersionRequest.php`
-- `docs/API_FLOW.md`
+- `docs/api/guides/api_flow.md`
 
 ### 2. 冪等性機能（Idempotency）の実装 ✅
 
@@ -99,7 +99,7 @@ IDEMPOTENCY_CACHE_TTL=86400  # 24時間
 
 **ドキュメントファイル:**
 - `docs/IDEMPOTENCY.md` - 冪等性機能の詳細ガイド
-- `docs/API_FLOW.md` - APIフロー（ヘッダー仕様更新）
+- `docs/api/guides/api_flow.md` - APIフロー（ヘッダー仕様更新）
 - `docs/IMPLEMENTATION_SUMMARY.md` - 実装完了サマリー（本ファイル）
 
 ## 技術仕様

@@ -216,6 +216,6 @@ NexusFriend\Constants\FriendStatus    // APPLIED, ACCEPTED, REJECTED, DELETED
 
 ## 参考資料
 
-- [UseCaseパターン実装](../api/app/Domain/_BaseUseCase.php)
-- [Repositoryパターン実装](../packages/nexus-core/src/Repositories/)
-- [Repositoryパターン実装ガイド](../api/docs/repository_pattern.md)
+- [UseCaseパターン実装](../../../api/app/Domain/_BaseUseCase.php)
+- [Repositoryパターン実装](../../../packages/nexus-core/src/Repositories/)
+- [Repositoryパターン実装ガイド](repository_pattern.md)

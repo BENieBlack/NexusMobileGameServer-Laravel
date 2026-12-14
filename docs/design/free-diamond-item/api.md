@@ -4,7 +4,7 @@
 
 - 要件: `Nexus/docs/requirements/free-diamond-item.md`（**仕様の正本**。F / C / Q の節番号で指す）、全体設計: `Nexus/docs/design/free-diamond-item/overview.md`
 - DB: [db.md](db.md)、シーケンス: [sequence.md](sequence.md)
-- 手本: [home-player-info の api.md](../home-player-info/api.md)（login 応答の項目表）。形式（HTTP 299 + `error_code`、`updated_resources` の作り方）は `.claude/api.md`・`docs/api_resources.md`
+- 手本: [home-player-info の api.md](../home-player-info/api.md)（login 応答の項目表）。形式（HTTP 299 + `error_code`、`updated_resources` の作り方）は `.claude/api.md`・`docs/api/guides/api_resources.md`
 - 「読んだ」= コードを読んだだけ。実行では確かめていない。サーバーは main `f42dd2e7`
 
 ## 1. 結論
@@ -186,8 +186,8 @@
 | テスト | `api/tests/Feature/Login/HomeTrxDiamondTest.php`（`trx_diamond_list` を検索で拾った） | `free_amount` が応答に無いこと・キー `trx_diamond_list` が無いことを確かめる形に（内容は S3 で確認） |
 | テスト | `GachaDrawTest`・`DiamondDeliveryHandlerTest`・`ContentTypeTest`・ログインボーナス・メール・VIP・課金パックの各テスト（`diamond` / `free_diamond`） | F9 (6)。`item` / `free_diamond` に |
 | 購入応答（B。`paid_diamond_amount` を外す） | **コード**: `BuyResponse`（`$paidDiamondAmount` の引数・`toArray` のキーを削除。`rewards`・`updated_resources` だけ）、`BuyDiamondUseCase.php:49-60`・`BuyPassUseCase`・`BuyPackUseCase.php:49-56`（`paidDiamondAmount:` の引数）、`InAppPurchaseDiamondService::purchaseDiamond` の戻り値（`paid_diamond_amount`・`total_*`）、`InAppPurchasePackService::purchasePack` の戻り値（`total_free_diamond_amount`） | **応答として検証している箇所（直す）**: `BuyEndpointTest.php:78,81`（`assertJsonStructure` の `paid_diamond_amount` と値の検証。購入量は `updated_resources.trx_diamond.paid_amount` で確かめる形に。`:78` のキー一覧からも外す）、`BuyDiamondUseCaseTest.php:112`・`BuyPassUseCaseTest.php:87`（`$result->toArray()['paid_diamond_amount']`）。**マスター列 `mst_in_app_purchase.paid_diamond_amount` としてだけ使う箇所（直さない）**: `BuyEndpointTest.php:237`・`BuyDiamondUseCaseTest.php:340`・`PreparesPurchaseFixtures.php:50,70`（`createProduct(paidDiamondAmount:)`）・`BuyPassUseCaseTest.php:72`・`InAppPurchasePassServiceTest.php:293`・`PurchaseLimitTest.php:250`・`InAppPurchaseValidationServiceTest.php:237`・`ToResponseArrayTest.php:181`・`MstInAppPurchaseRepositoryTest.php:156`。マスター列・`MstInAppPurchase` のモデル・シーダーは変えない |
-| 仕様書 | `docs/api_resources.md:31`（「`in_app_purchase/buy` … `paid_diamond_amount` と `rewards` も返す」） | 「`rewards` も返す（Pack/Pass）。`paid_diamond_amount` は返さない」に直す |
-| 仕様書 | `docs/api_resources.md:4`（「7 つのモデル」の説明に `trx_diamond_list`）。`:29`・`:31`・`:32` の「diamond」（変わるものの説明）も、有償は `trx_diamond`、無償は `trx_item` と読める書き方に | 「`trx_diamond`（単数。`X-Platform` の行）」と書く。7 つのモデルの集合は変わらない |
+| 仕様書 | `docs/api/guides/api_resources.md:31`（「`in_app_purchase/buy` … `paid_diamond_amount` と `rewards` も返す」） | 「`rewards` も返す（Pack/Pass）。`paid_diamond_amount` は返さない」に直す |
+| 仕様書 | `docs/api/guides/api_resources.md:4`（「7 つのモデル」の説明に `trx_diamond_list`）。`:29`・`:31`・`:32` の「diamond」（変わるものの説明）も、有償は `trx_diamond`、無償は `trx_item` と読める書き方に | 「`trx_diamond`（単数。`X-Platform` の行）」と書く。7 つのモデルの集合は変わらない |
 | 仕様書 | `docs/design/home-player-info/api.md` U-9（274 行。「変えない前提」）・2.5 節・4 節・11 節の `free_amount` と `trx_diamond_list` の記述 | この機能の完了後に追従（home-player-info の文書は、この機能の PR では**直さない**。別の小さな追従。要件 Q14 と同じ扱い。**このドキュメントは複製・修正しない**） |
 | 仕様書 | `docs/design/title-to-home/api.md:308,337`（login の `trx_diamond_list`） | home-player-info の S3 の後に直す予定のものと同じ扱い（`trx_diamond` の単数・`free_amount` なし） |
 | 仕様書 | サーバーの `.claude/database.md:222`（`trx_diamond_balance` の「`id` 昇順が購入順」。TiDB の UUID で成り立たないので「`created_at` 昇順」に追従）、`.claude/database.md:212,221`（`paid_amount` / `free_amount`、「現在の有償・無償ダイヤ数」）・`.claude/coding-standards.md:105`（`trx_diamond` を `ReturnedAsUpdatedResource` の例に挙げ、1 行だけ単数にするのは `sys_player` とする記述）。`.claude/api.md:145`（`cost_type`）は変えない（Q18） | S3 で `trx_diamond` も単数で返すこと、`free_amount` が `trx_item` にだけ残ることを書く。直したら `api/tests/Architecture/AgentDocsInSyncTest` が通ることを確かめる（同期の対象は未確認） |

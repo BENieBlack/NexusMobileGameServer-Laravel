@@ -2,7 +2,7 @@
 
 > **⚠️ 過去の設計資料です（2026-11-03 注記）**
 > 現在のコードと食い違う箇所があります: ログ専用DB（`log1`〜）は廃止され、`log_*` は `shardN` に同居する（接続名は `trxN` ではなく `shardN`）。増設手順のうちログDBに関する部分は当てはまらない。
-> 現行の仕組みは [CLAUDE.md](../CLAUDE.md) と `.claude/`（[database.md](../.claude/database.md)・[architecture.md](../.claude/architecture.md)）を参照してください。
+> 現行の仕組みは [CLAUDE.md](../../CLAUDE.md) と `.claude/`（[database.md](../../.claude/database.md)・[architecture.md](../../.claude/architecture.md)）を参照してください。
 
 
 ## 概要
@@ -455,7 +455,7 @@ docker exec db-log2 mysqldump -uroot -proot nexus-local-log2 > backup_log2_$(dat
 ### 関連ドキュメント
 
 - [log_db_sharding_design.md](./log_db_sharding_design.md) - LogDBシャーディング設計
-- [sharding_migration_system.md](./sharding_migration_system.md) - シャーディングマイグレーションシステム
+- [sharding_migration_system.md](../database/sharding_migration_system.md) - シャーディングマイグレーションシステム
 - [pitr_implementation_summary.md](./pitr_implementation_summary.md) - PITR実装サマリー
 
 ### 主要なファイル

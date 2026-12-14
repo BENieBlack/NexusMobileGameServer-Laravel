@@ -4,7 +4,7 @@
 
 - 要件: `Nexus/docs/requirements/notification.md`（**仕様の正本**）、全体設計: `Nexus/docs/design/notification/overview.md`、台帳: `Nexus/docs/progress/notification/progress.md`（C1〜C6・N1〜N8・Q1〜Q10 はそこの記号）
 - DB: [db.md](db.md)、シーケンス: [sequence.md](sequence.md)
-- 形式（HTTP 299 + `error_code`、`updated_resources`）は `.claude/api.md`・`docs/api_resources.md`
+- 形式（HTTP 299 + `error_code`、`updated_resources`）は `.claude/api.md`・`docs/api/guides/api_resources.md`
 - 凡例: 「読んだ」= コードを読んだだけ。「実行」= 一時的な Feature テストで確かめた（確認後に削除済み。リポジトリに残していない）。「未確認」= どちらもしていない。「決定（人）」= 人が回答した。人が既定案を採用したものもこれに含む（2026-12-06）。「仮置き」= AI が既定案で決めたまま、人の回答が無いもの（ページング・保持日数・削除〔台帳 N7〕と、新しいクラス名・定数名だけ）。サーバーは main `fea4ab9b`。
 
 ## 1. 結論
@@ -16,7 +16,7 @@
 | `only_unread` と 100 件 | **未読だけを絞ってから、新しい順に 100 件**（4.3 節に理由。決定（人。既定案を採用。2026-12-06）） |
 | 冪等キー | `list` は付けない。`read`・`read_all` は**付ける**（クライアントが操作ごとに新しい値。5 節。決定（人。既定案を採用）） |
 | 新しいエラー | なし（通知に固有の業務エラーは無い） |
-| 更新リソース | `read`・`read_all` は `updated_resources` を返さない（`docs/api_resources.md` の表どおり。6 節） |
+| 更新リソース | `read`・`read_all` は `updated_resources` を返さない（`docs/api/guides/api_resources.md` の表どおり。6 節） |
 | 実行で確かめた現行の挙動 | 3 節（件数の上限なし・`payload` の `[]`・未知の種別で 500・冪等の再送・入力検証） |
 | スキーマ | 変更なし（db.md） |
 
@@ -145,7 +145,7 @@
 | --- | --- | --- | --- |
 | unread_count | int | 不可 | 既読にした後の自分の未読の全体数。他人・存在しない ID のときは現在の数 |
 
-- 更新リソース: `updated_resources` なし（`trx_notification` は `ReturnedAsUpdatedResource` の 7 テーブルに含まれない。`docs/api_resources.md` の `notification/read`・`read_all`＝「なし」。読んだ）。`#[DoesNotReturnUpdatedResources]` は不要（`UseCaseTrait` L98-105 の例外は `QueryManager` 経由の更新があるときだけで、`trx_notification` は `DB::table` の直接更新のため。将来 `QueryManager` 経由に変えたときは、付けるか返すかを決め直す）。
+- 更新リソース: `updated_resources` なし（`trx_notification` は `ReturnedAsUpdatedResource` の 7 テーブルに含まれない。`docs/api/guides/api_resources.md` の `notification/read`・`read_all`＝「なし」。読んだ）。`#[DoesNotReturnUpdatedResources]` は不要（`UseCaseTrait` L98-105 の例外は `QueryManager` 経由の更新があるときだけで、`trx_notification` は `DB::table` の直接更新のため。将来 `QueryManager` 経由に変えたときは、付けるか返すかを決め直す）。
 - エラー: 2 節（業務エラーなし）。
 
 ## 7. `POST /api/notification/read_all` — すべて既読にする
@@ -203,7 +203,7 @@
 | 案 | 内容 | サーバーの影響 |
 | --- | --- | --- |
 | (a)（**決定（人。既定案を採用。2026-12-06）**） | サーバーは変えない。バッジの数字は出さず、一覧を開いたときに更新する（home-player-info は「枠だけ・数字なし」） | なし |
-| (b) | login の応答に `notification_unread_count` を足す | `LoginUseCase`・`HomeResponse` に 1 項目（本人のシャードへ `COUNT` 1 本。login はすでに本人のシャードを読む）。`HomeSnapshotTest` と契約の文書（`docs/api_resources.md` ではなく login の設計 `docs/design/home-player-info/api.md`）の直しが要る。login の `design-change` |
+| (b) | login の応答に `notification_unread_count` を足す | `LoginUseCase`・`HomeResponse` に 1 項目（本人のシャードへ `COUNT` 1 本。login はすでに本人のシャードを読む）。`HomeSnapshotTest` と契約の文書（`docs/api/guides/api_resources.md` ではなく login の設計 `docs/design/home-player-info/api.md`）の直しが要る。login の `design-change` |
 | (c) | 軽い API（`POST /notification/unread_count`）を足す | 新しい API 1 つ（ルート・Request・UseCase・Response・テスト）。冪等キーは付けない |
 
 人が決めていない。(a) で進め、数字を出すと決まったら S4 でクライアントの出し方と一緒に (b) か (c) を選ぶ（「数字は出さない」を変えるのは home-player-info の `design-change`）。

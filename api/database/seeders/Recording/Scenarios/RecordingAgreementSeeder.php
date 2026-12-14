@@ -18,7 +18,7 @@ use Nexus\Core\Utilities\ClockUtility;
  * 12・13（401 → refresh の確認）、15（二重送信）。
  * ケース 1・2 の「規約なし」は、このシナリオを流す前、または RecordingResetSeeder の後に撮る。
  *
- * url は api/public/legal/ のサンプル HTML への相対パス（クライアントが API の origin に付けて取得する。docs/terms_html.md）。
+ * url は api/public/legal/ のサンプル HTML への相対パス（クライアントが API の origin に付けて取得する。docs/api/guides/terms_html.md）。
  * updateOrInsert の更新側にも url を含めるので、古い url の行も次に流したとき直る。
  *
  * 冪等性: version をキーに updateOrInsert。何度流しても3行のまま。

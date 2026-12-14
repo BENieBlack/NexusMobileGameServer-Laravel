@@ -224,7 +224,7 @@ SELECT * FROM sys_information
 - 全体の並び（5.4 節）の確認のため、`display_order` はカテゴリをまたいで重なる値を含める（例: `important` 100・50、`event` 12〜3、`maintenance` 10 が `event` 03 と同点、`bug` 3 が `event` 10 と同点）。S3 で、期待する全体の順を表にしてテストに書く。
 - `url`: 本文は 3 種類の HTML を共用する（行ごとにファイルを作らない）。すべて**相対パス**。うち **1 行（`maintenance`）だけ絶対 URL** にして、クライアントの URL の解決（絶対 URL はそのまま）を動画で確かめられるようにする。ただし開発環境から外部に届かないので、その行は取得に失敗する（F8 のエラーの確認に使える）。
 - 本文の置き場所: `api/public/information/`（git 管理）。ファイル名は `rec-sample-*.html`（規約の `rec-sample-*.html` と同じ接頭辞。英数字・`.`・`-` だけ。例: `rec-sample-information-1.html`〜`-3.html`）。
-- 本文のサンプル HTML: 許可タグ（`h1`〜`h3`・`p`・`ul`・`ol`・`li`・`strong`・`em`・`a`・`br`・`hr`。`docs/terms_html.md`）だけで書き、冒頭に「これは開発・動作確認用のサンプルです」と明記する。3 種類の内容: ① 見出し・段落・リスト・太字（標準）、② 長めの本文（スクロールの確認。段落を十数個）、③ リンク（`a`）と `hr`・`br` を含む。`<meta charset="utf-8">` は必須（規約と同じ）。
+- 本文のサンプル HTML: 許可タグ（`h1`〜`h3`・`p`・`ul`・`ol`・`li`・`strong`・`em`・`a`・`br`・`hr`。`docs/api/guides/terms_html.md`）だけで書き、冒頭に「これは開発・動作確認用のサンプルです」と明記する。3 種類の内容: ① 見出し・段落・リスト・太字（標準）、② 長めの本文（スクロールの確認。段落を十数個）、③ リンク（`a`）と `hr`・`br` を含む。`<meta charset="utf-8">` は必須（規約と同じ）。
 - 配信: `docker/api-nginx/api-nginx.conf` は `root /var/www/html/public;` と `location / { try_files $uri $uri/ /index.php?$query_string; }`（読んだ）なので、`api/public/information/*.html` は存在すれば静的ファイルとして返る見込み。**実際に `curl` で取れることは未確認**（S3 で `curl -I` を確かめる。新規ディレクトリの配信は overview 4.3 節の宿題）。
 - 手で登録するときの SQL 例（運用の資料。S3 の README に載せる）: `category` の有効な値と、日時は UTC で入れることを併記する。
 
@@ -248,7 +248,7 @@ SELECT * FROM sys_information
 | タイムゾーン UTC、`ClockUtility::nowToString()`・`setNow()` | `api/config/app.php`、`packages/nexus-core/src/Utilities/ClockUtility.php` |
 | DB のイメージ | `docker-compose.yml`（`db-system` ほか） |
 | 録画用シーダーの方式・マーカー・リセット | `api/database/seeders/Recording/README.md`、`RecordingScenarioSeeder.php`、`Scenarios/RecordingAgreementSeeder.php`・`RecordingResetSeeder.php` |
-| 規約の本文の置き場・許可タグ・検査 | `docs/terms_html.md`、`api/tests/Feature/Recording/RecordingTermsHtmlTest.php` |
+| 規約の本文の置き場・許可タグ・検査 | `docs/api/guides/terms_html.md`、`api/tests/Feature/Recording/RecordingTermsHtmlTest.php` |
 | nginx の静的配信の設定 | `docker/api-nginx/api-nginx.conf` |
 | Domain の定数の置き方 | `api/app/Domain/Mailbox/Constants/Category.php` |
 

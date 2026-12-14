@@ -17,7 +17,6 @@ api/bootstrap/cache/*.php
 api/storage
 api/tests
 api/public/*.bak
-api/docs
 api/scripts
 api/phpstan
 api/phpstan.neon
