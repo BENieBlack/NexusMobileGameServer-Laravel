@@ -12,6 +12,7 @@ use App\Services\MasterFinalizeRunner;
 use App\Services\MasterImportRunner;
 use App\Services\MasterResolveUnknownService;
 use App\Services\MasterRollbackService;
+use App\Services\MasterVersionDatabaseProvisioner;
 use App\Support\S3WithoutAclDisk;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\ServiceProvider;
@@ -38,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
             MasterCleanupService::class,
             MasterActivationService::class,
             MasterResolveUnknownService::class,
+            MasterVersionDatabaseProvisioner::class,
         ] as $class) {
             $this->app->bind($class, fn () => new $class);
         }

@@ -44,6 +44,8 @@ abstract class MasterDeployOperation
 
     protected readonly MasterStartAtResolver $startAtResolver;
 
+    protected readonly MasterVersionDatabaseProvisioner $provisioner;
+
     /** @var list<string> この run が新規に作った DB 名（失敗時の DROP の対象。db.md 4.7） */
     protected array $created = [];
 
@@ -81,6 +83,7 @@ abstract class MasterDeployOperation
         $this->verifier = $verifier ?? new MasterArtifactVerifier;
         $this->runRecord = $runRecord ?? new MasterRunRecord;
         $this->startAtResolver = $startAtResolver ?? new MasterStartAtResolver;
+        $this->provisioner = new MasterVersionDatabaseProvisioner($this->databases);
     }
 
     // ---- 排他・実行記録 ----
@@ -283,22 +286,6 @@ abstract class MasterDeployOperation
     // ---- 版の DB（version_db。db.md 6.6） ----
 
     /**
-     * 既存の master の版の DB が「使える」か（6.6 の 2。① mst_dropped_at が NULL ② DB が実在 ③ スキーマ版が基底と一致 ④ 往復検査）。
-     * `$manifestTables` が null のときは ④ を省く（成果物が無い巻き戻し。仮置き）
-     *
-     * @param  list<array{name: string, row_count: int, data_sha256: string}>|null  $manifestTables
-     */
-    protected function isUsable(object $master, ?array $manifestTables, string $baseFingerprint): bool
-    {
-        $name = (string) $master->mst_database;
-
-        return $master->mst_dropped_at === null
-            && $this->databases->databaseExists($name)
-            && $this->databases->schemaFingerprint($name) === $baseFingerprint
-            && ($manifestTables === null || $this->databases->roundTripMatches($name, $manifestTables));
-    }
-
-    /**
      * 版の DB を新しく用意する（既存の使える DB が無いとき。6.6 の 3）
      *
      * - 同じ名前の DB が既にある → sys の行が無い、またはこの master の行なら、中身（スキーマ版・往復検査）が成果物と一致するときだけ採用
@@ -315,40 +302,24 @@ abstract class MasterDeployOperation
     protected function createVersionDatabase(array $manifest, string $localDir, ?object $existingMaster, ?string $temporaryName = null): array
     {
         $name = $temporaryName ?? $this->databases->versionName((int) $manifest['deploy_key'], (string) $manifest['hash']);
-        /** @var list<array{name: string, row_count: int, data_sha256: string}> $tables */
-        $tables = array_map(static fn (array $t): array => ['name' => (string) $t['name'], 'row_count' => (int) $t['row_count'], 'data_sha256' => (string) $t['data_sha256']], (array) $manifest['tables']);
+        $tables = $this->manifestTables($manifest);
 
-        if ($temporaryName === null && $this->databases->databaseExists($name)) {
-            $row = DB::connection('system')->table('sys_deploy_master')->where('mst_database', $name)->first();
-            $adoptable = ($row === null || ($existingMaster !== null && (int) $row->id === (int) $existingMaster->id))
-                && $this->databases->schemaFingerprint($name) === (string) $manifest['schema_fingerprint']
-                && $this->databases->roundTripMatches($name, $tables);
-            if (! $adoptable) {
-                throw new MasterDeployRunException(
-                    MasterDeployRunException::MST_DATABASE_COLLISION,
-                    "同じ名前の版の DB が既にあり、再利用も採用もできません（hash が違う・使えない旧 DB・中身が合わない孤児）: {$name}。手動で確認してください。",
-                    500,
-                );
-            }
+        return $this->provisioner->provision(
+            $name,
+            (string) $manifest['schema_fingerprint'],
+            $tables,
+            $existingMaster === null ? null : (int) $existingMaster->id,
+            fn (string $n) => $this->databases->loadNdjson($n, $localDir, $tables),
+            $this->beginCreate(...),
+            $temporaryName !== null,
+        );
+    }
 
-            return ['name' => $name, 'adopted' => true];
-        }
-
-        // 作る直前に名前を実行記録へ書く（異常終了で残った DB を孤児として追えるように。db.md 4.7）
+    /** 版の DB を作る直前の記録（mst_database を実行記録へ書き、created に入れる） */
+    protected function beginCreate(string $name): void
+    {
         $this->runRecord->update($this->runId, ['mst_database' => $name], true);
         $this->recordCreated($name);
-        try {
-            $this->databases->createFromBase($name);
-            $this->databases->loadNdjson($name, $localDir, $tables);
-        } catch (Throwable $e) {
-            Log::error('マスターの DB への投入に失敗', ['exception' => $e]);
-            throw new MasterDeployRunException(MasterDeployRunException::LOAD_FAILED, 'DB への投入に失敗しました: '.MasterErrorMessage::safeMessage($e), 500, previous: $e);
-        }
-        if (! $this->databases->roundTripMatches($name, $tables)) {
-            throw new MasterDeployRunException(MasterDeployRunException::LOAD_FAILED, "版の DB に入れた行が成果物と一致しません（往復検査の不一致）: {$name}", 500);
-        }
-
-        return ['name' => $name, 'adopted' => false];
     }
 
     /**
@@ -368,7 +339,7 @@ abstract class MasterDeployOperation
         $baseFingerprint = $this->databases->schemaFingerprint($this->databases->baseDatabase());
         $manifest = $this->store->manifest((string) $master->artifact_dir);
         $tables = $manifest === null ? null : $this->manifestTables($manifest);
-        if ($this->isUsable($master, $tables, $baseFingerprint)) {
+        if ($this->provisioner->isUsable($master, $tables, $baseFingerprint)) {
             return ['restored' => false, 'mst_database' => (string) $master->mst_database, 'schema_fingerprint' => $baseFingerprint];
         }
 

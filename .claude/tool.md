@@ -64,6 +64,7 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 | 利用者に出してよい例外の文言 `safeMessage`（状態を持たない static。QueryException の SQL・バインド値を出さない） | `MasterErrorMessage` | build・import |
 | 実行記録（`tol_master_deploy_run`）の作成・更新・summary の符号化・時刻の文字列化（状態を持たない。`runId`・`summary`・`created` は `MasterDeployOperation` が持って引数で渡す。各操作が `runRecord` として使う。排他・実行記録の流れ `runLocked` と失敗の後始末 `failRun` は `MasterDeployOperation` にあり、build も同じものを使う。失敗時の DROP は、sys の COMMIT の成否が不明なら版の DB を残し、作業用 DB は常に捨てる） | `MasterRunRecord` | build・import |
 | 明示された start_at の検査（過去・近すぎ・形式。状態を持たない。`MasterDeployOperation` が `startAtResolver` として持ち、build・import が使う） | `MasterStartAtResolver` | build・import |
+| 版の DB の採否・作成（既存の master が使えるかの判定 `isUsable`、同名 DB の採用・collision、作成と往復検査。投入元は Closure で渡す: import 系は NDJSON、build は作業用 DB からのコピー。状態を持たない。`MasterDeployOperation` が `provisioner` として持ち、`createVersionDatabase`・`ensureMasterUsable`・build の `ensureVersionDatabase` が使う） | `MasterVersionDatabaseProvisioner` | build・import |
 
 - 順序と排他: 環境設定の検査（role・T・本番ガード）→ `GET_LOCK`（待たない。取れなければ `deploy_locked`）→ 実行記録 `tol_master_deploy_run` → 本処理。登録は system の 1 トランザクション。失敗したときはその run が新規に作った DB だけ `DROP` する（build も `runLocked` の流れ）。`dry_run` は実行記録を書かない（import の dry_run だけロックを取る）
 - T（畳みの上限）はリクエストにも CLI にも渡さない。`MASTER_DEPLOY_FIXED_KEY`（予約キー）か `MASTER_DEPLOY_KEY`（本物の形）のどちらか 1 つで決める
@@ -71,7 +72,7 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 - 成果物は `master_artifact` disk（ローカルは `tool/public/masterdata/{deploy_key}_{hash16}/`、git に入れない）。import の上流は `master_artifact_upstream` disk（`MASTER_ARTIFACT_UPSTREAM_ROOT`）。本番は `MASTER_ARTIFACT_DRIVER=s3`（上流は `MASTER_ARTIFACT_UPSTREAM_DRIVER=s3`）と専用の `MASTER_ARTIFACT_S3_*`（`MASTER_ARTIFACT_UPSTREAM_S3_*`）で S3 に切り替える（`.env.example` 参照。書き込みには長期の `Cache-Control` が付く。s3 のキーは `masterdata/{deploy_key}_{hash16}/{file}`（両ディスクに `root = masterdata`）。CDN のドメインは api の `MASTER_PUBLIC_BASE_URL`（version 応答の `master.base_url`）で返し、`public_url` は相対パスのまま。IAM は決定: IAM ロール・環境ごとの最小権限・ACL 無効のバケット。`master_artifact` の s3 は ACL を送らない独自の driver `s3_without_acl`〔`App\Support\S3WithoutAclDisk`〕。api.md 15.2）
 - 時間のかかる HTTP（build・import など）は nginx の既定 60 秒を超えると 504 になるが、処理は `ignore_user_abort` で最後まで続く。結果は `target` の `last_run`（と実行記録）で見る
 - キャッシュ: 操作の後に `sys:sys_deploy:schedule` だけを `forget` する（`MasterCacheInvalidator`）。master のキャッシュは版つきキーなので破棄しない。失敗しても操作は成功のまま警告 `schedule_cache_not_invalidated`（`clear-cache` で再試行）
-- `MasterCacheInvalidator` と各 Runner はコンテナに明示的に登録してある（`AppServiceProvider`）。自動解決に任せると、キャッシュストアが既定のものになる
+- `MasterCacheInvalidator`・`MasterVersionDatabaseProvisioner` と各 Runner はコンテナに明示的に登録してある（`AppServiceProvider` の bind）。自動解決に任せると、キャッシュストアが既定のものになる
 
 #### HTTP
 

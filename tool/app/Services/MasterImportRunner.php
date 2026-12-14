@@ -161,7 +161,7 @@ class MasterImportRunner extends MasterDeployOperation
         $reused = false;
         $restored = $existing !== null;
         $temporaryName = $dryRun ? $this->databases->workName() : null;
-        if ($existing !== null && $this->isUsable($existing, $tables, $baseFingerprint)) {
+        if ($existing !== null && $this->provisioner->isUsable($existing, $tables, $baseFingerprint)) {
             $reused = true;
             $databaseName = (string) $existing->mst_database;
             $loaded = [];
@@ -292,7 +292,7 @@ class MasterImportRunner extends MasterDeployOperation
         $restored = false;
         $manifestOfA = $this->store->manifest((string) $reference->artifact_dir);
         $aDatabase = (string) $reference->mst_database;
-        if (! $this->isUsable($reference, $manifestOfA === null ? null : $this->manifestTables($manifestOfA), $baseFingerprint)) {
+        if (! $this->provisioner->isUsable($reference, $manifestOfA === null ? null : $this->manifestTables($manifestOfA), $baseFingerprint)) {
             $aDatabase = $this->restoreReference($reference, $manifestOfA, $baseFingerprint, $dryRun);
             $restored = true;
         }
