@@ -29,7 +29,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/player/index', [PlayerController::class, 'index'])->name('player.index');
     Route::get('/player/log', [PlayerHistoryController::class, 'index'])->name('player.log');
 
-    Route::prefix('adm')->name('adm.')->group(function () {
+    // アカウント・ロール・ページの管理は、スーパー管理者だけ（誰でも他のアカウントのパスワードを変えられないように）
+    Route::prefix('adm')->name('adm.')->middleware('super.admin')->group(function () {
         Route::get('/accounts', [AdmManagementController::class, 'accounts'])->name('accounts.index');
         Route::get('/accounts/create', [AdmManagementController::class, 'createAccount'])->name('accounts.create');
         Route::post('/accounts', [AdmManagementController::class, 'storeAccount'])->name('accounts.store');
@@ -47,7 +48,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/pages/{page}', [AdmManagementController::class, 'updatePage'])->name('pages.update');
     });
 
-    // マスターデータインポート
+    // マスターデータインポート。読み取り（GET）はログイン済みの全員、書き込み（POST）はスーパー管理者だけ
+    // （担当者のロールに開くのは、ロールの許可を入れる次の段階）
     Route::prefix('master-import')->name('master-import.')->group(function () {
         Route::get('/', [MasterImportController::class, 'index'])->name('index');
         Route::get('/all-sheets', [MasterImportController::class, 'allSheets'])->name('all-sheets');
@@ -56,16 +58,16 @@ Route::middleware('auth')->group(function () {
         Route::get('/preview', [MasterImportController::class, 'preview'])->name('preview');
         Route::get('/target', [MasterImportController::class, 'target'])->name('target');
         Route::get('/artifact-list', [MasterImportController::class, 'artifactList'])->name('artifact-list');
-        Route::post('/build', [MasterImportController::class, 'build'])->name('build');
-        Route::post('/import', [MasterImportController::class, 'import'])->name('import');
-        Route::post('/finalize', [MasterImportController::class, 'finalize'])->name('finalize');
-        Route::post('/rollback', [MasterImportController::class, 'rollback'])->name('rollback');
-        Route::post('/cancel-schedule', [MasterImportController::class, 'cancelSchedule'])->name('cancel-schedule');
-        Route::post('/cleanup', [MasterImportController::class, 'cleanup'])->name('cleanup');
-        Route::post('/clear-cache', [MasterImportController::class, 'clearCache'])->name('clear-cache');
-        Route::post('/resolve-unknown', [MasterImportController::class, 'resolveUnknown'])->name('resolve-unknown');
-        Route::post('/deactivate', [MasterImportController::class, 'deactivate'])->name('deactivate');
-        Route::post('/activate', [MasterImportController::class, 'activate'])->name('activate');
+        Route::post('/build', [MasterImportController::class, 'build'])->name('build')->middleware('super.admin');
+        Route::post('/import', [MasterImportController::class, 'import'])->name('import')->middleware('super.admin');
+        Route::post('/finalize', [MasterImportController::class, 'finalize'])->name('finalize')->middleware('super.admin');
+        Route::post('/rollback', [MasterImportController::class, 'rollback'])->name('rollback')->middleware('super.admin');
+        Route::post('/cancel-schedule', [MasterImportController::class, 'cancelSchedule'])->name('cancel-schedule')->middleware('super.admin');
+        Route::post('/cleanup', [MasterImportController::class, 'cleanup'])->name('cleanup')->middleware('super.admin');
+        Route::post('/clear-cache', [MasterImportController::class, 'clearCache'])->name('clear-cache')->middleware('super.admin');
+        Route::post('/resolve-unknown', [MasterImportController::class, 'resolveUnknown'])->name('resolve-unknown')->middleware('super.admin');
+        Route::post('/deactivate', [MasterImportController::class, 'deactivate'])->name('deactivate')->middleware('super.admin');
+        Route::post('/activate', [MasterImportController::class, 'activate'])->name('activate')->middleware('super.admin');
         // 旧 deploy・execute・export は廃止（404。S3-16）
     });
 });

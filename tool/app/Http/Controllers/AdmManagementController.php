@@ -52,7 +52,10 @@ class AdmManagementController extends Controller
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],
         ]);
 
-        $account->fill(['name' => $data['name'], 'email' => $data['email']]);
+        // スーパー管理者の名前・メールアドレスは変えない（スーパー管理者の判定に使うため。変えると、誰もスーパー管理者でなくなる）
+        if (! $account->isSuperAdmin()) {
+            $account->fill(['name' => $data['name'], 'email' => $data['email']]);
+        }
         if ($data['password'] ?? null) {
             $account->password = Hash::make($data['password']);
         }

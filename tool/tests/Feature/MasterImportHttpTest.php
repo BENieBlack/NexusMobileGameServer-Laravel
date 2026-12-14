@@ -37,7 +37,7 @@ class MasterImportHttpTest extends TestCase
     private function login(): void
     {
         $account = new AdmAccount;
-        $account->forceFill(['id' => 7, 'name' => 'operator', 'email' => 'master-deploy@example.com']);
+        $account->forceFill(['id' => 7, 'name' => 'admin', 'email' => config('auth.super_admin_email')]);
         $this->actingAs($account);
     }
 

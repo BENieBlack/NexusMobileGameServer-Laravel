@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Support\TrustedProxies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 
 $app = Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -22,6 +24,13 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             HandleInertiaRequests::class,
         ]);
+
+        // スーパー管理者だけを通す（アカウント管理・マスターの書き込み。routes/web.php）
+        $middleware->alias([
+            'super.admin' => EnsureSuperAdmin::class,
+        ]);
+        // ルートモデルバインディング（存在しない ID で 404）より前に判定する。後ろだと、担当者にロール・ページの ID の有無が分かってしまう
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureSuperAdmin::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //
