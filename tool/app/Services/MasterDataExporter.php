@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use Illuminate\Database\ConnectionInterface;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use RuntimeException;
@@ -78,8 +77,9 @@ class MasterDataExporter
             throw new RuntimeException('SQLite の出力先ディレクトリを作れません');
         }
         $result = [];
+        $definitions = $this->tableDefinitions();
         foreach ($this->groupTables($this->listTableNames()) as $groupName => $groupTableArray) {
-            $result[$groupName] = $this->exportGroup($groupName, $groupTableArray, $outputDir);
+            $result[$groupName] = $this->exportGroup($groupName, $groupTableArray, $outputDir, $definitions);
         }
 
         return $result;
@@ -114,8 +114,9 @@ class MasterDataExporter
         $tableResultArray = [];
 
         try {
+            $definitions = $this->tableDefinitions();
             foreach ($tableGroupArray as $groupName => $groupTableArray) {
-                $tableResultArray[$groupName] = $this->exportGroup($groupName, $groupTableArray, $stagingDir);
+                $tableResultArray[$groupName] = $this->exportGroup($groupName, $groupTableArray, $stagingDir, $definitions);
             }
 
             $manifestHash = hash('sha256', json_encode(
@@ -194,10 +195,28 @@ class MasterDataExporter
         return $groupTableArray;
     }
 
-    /** @param array<int, string> $tableNameArray
+    /**
+     * 読み取り元の `mst_%` の表の構造（表名 => schemaDefinition の 1 表分）。行の並び（主キーの列順）を引くのに使う
+     *
+     * @return array<string, array{name: string, columns: list<array<string, mixed>>, indexes: list<array<string, mixed>>}>
+     */
+    private function tableDefinitions(): array
+    {
+        $database = $this->database ?? $this->connection()->getDatabaseName();
+        $definitions = [];
+        foreach ((new MasterSchemaInspector)->schemaDefinition($this->connection(), $database) as $table) {
+            $definitions[$table['name']] = $table;
+        }
+
+        return $definitions;
+    }
+
+    /**
+     * @param  array<int, string>  $tableNameArray
+     * @param  array<string, array{name: string, columns: list<array<string, mixed>>, indexes: list<array<string, mixed>>}>  $definitions
      * @return array{hash: string, file_name: string, file_size: int, public_url: string}
      */
-    private function exportGroup(string $groupName, array $tableNameArray, string $outputDir): array
+    private function exportGroup(string $groupName, array $tableNameArray, string $outputDir, array $definitions): array
     {
         $tmpPath = $outputDir.'/'.$groupName.'.sqlite';
 
@@ -206,13 +225,18 @@ class MasterDataExporter
             $sqlite->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
             $sqlite->beginTransaction();
 
+            $inspector = new MasterSchemaInspector;
             foreach ($tableNameArray as $tableName) {
                 $columns = $this->connection()->select('SHOW COLUMNS FROM '.$this->quotedTableRef($tableName));
                 $sqlite->exec($this->buildCreateTableSql($tableName, $columns));
-                $rowCollection = $this->orderByPrimaryKey(
-                    $this->connection()->table($this->tableRef($tableName)),
-                    $columns
-                )->get();
+                // 表の一覧は SHOW TABLES LIKE（`_` がワイルドカード・ビューも含む）、構造は information_schema
+                // （実表だけ）から読むので、対象がずれた表は並びを決められない。黙って無順序で出さず止める。
+                if (! isset($definitions[$tableName])) {
+                    throw new RuntimeException("表の構造を読めません: {$tableName}");
+                }
+                $rowCollection = $this->connection()->table($this->tableRef($tableName))
+                    ->orderByRaw($inspector->primaryKeyOrderBy($definitions[$tableName]))
+                    ->get();
 
                 if ($rowCollection->isEmpty()) {
                     continue;
@@ -249,35 +273,6 @@ class MasterDataExporter
             }
             throw new RuntimeException('SQLiteエクスポートに失敗しました: '.$exception->getMessage(), 0, $exception);
         }
-    }
-
-    /**
-     * 行を主キー列(複合も)の昇順で読む。文字列列は BINARY で照合順序に依らない並びにする。
-     * 複合キーは SHOW COLUMNS のテーブル列順(buildCreateTableSql の PRIMARY KEY と同じ)。
-     * 数値列は BINARY にすると文字列順("10" < "9")になるため、そのまま数値順にする。
-     * 主キーが無いテーブルは全列で並べる。
-     *
-     * @param  array<int, object>  $columns
-     */
-    private function orderByPrimaryKey(Builder $query, array $columns): Builder
-    {
-        $keyColumnArray = [];
-        $allColumnArray = [];
-        foreach ($columns as $column) {
-            $column = (array) $column;
-            $allColumnArray[] = $column;
-            if ($column['Key'] === 'PRI') {
-                $keyColumnArray[] = $column;
-            }
-        }
-
-        foreach ($keyColumnArray ?: $allColumnArray as $column) {
-            $name = str_replace('`', '``', $column['Field']);
-            $isNumeric = (bool) preg_match('/^(int|bigint|tinyint|smallint|mediumint|decimal|float|double|numeric)/', strtolower($column['Type']));
-            $query->orderByRaw($isNumeric ? "`{$name}` ASC" : "BINARY `{$name}` ASC");
-        }
-
-        return $query;
     }
 
     /** @param array<int, object> $columns */

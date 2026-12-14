@@ -320,7 +320,7 @@ class MasterRowStore
             static fn (string $name): bool => ! in_array($name, self::AUTO_COLUMNS, true),
         ));
         $select = implode(', ', array_map([MasterDatabaseNaming::class, 'quote'], $columns));
-        $sql = "SELECT {$select} FROM ".MasterDatabaseNaming::quote($database).'.'.MasterDatabaseNaming::quote($tableDefinition['name']).' ORDER BY '.$this->orderBy($tableDefinition);
+        $sql = "SELECT {$select} FROM ".MasterDatabaseNaming::quote($database).'.'.MasterDatabaseNaming::quote($tableDefinition['name']).' ORDER BY '.$this->inspector->primaryKeyOrderBy($tableDefinition);
 
         $context = hash_init('sha256');
         $handle = $path === null ? null : fopen($path, 'wb');
@@ -385,35 +385,5 @@ class MasterRowStore
         }
 
         return true;
-    }
-
-    /**
-     * 主キー（複合は構成列の順）の昇順。文字列列は BINARY（照合順序に依らない）、数値列は数値順。主キーが無い表は全列
-     *
-     * @param  array{columns: list<array{name: string, type: string}>, indexes: list<array{name: string, columns: list<string>}>}  $tableDefinition
-     */
-    private function orderBy(array $tableDefinition): string
-    {
-        $types = [];
-        foreach ($tableDefinition['columns'] as $column) {
-            $types[$column['name']] = strtolower($column['type']);
-        }
-        $keyColumns = [];
-        foreach ($tableDefinition['indexes'] as $index) {
-            if ($index['name'] === 'PRIMARY') {
-                $keyColumns = $index['columns'];
-            }
-        }
-        if ($keyColumns === []) {
-            $keyColumns = array_keys($types);
-        }
-        $parts = [];
-        foreach ($keyColumns as $name) {
-            $quoted = MasterDatabaseNaming::quote($name);
-            $numeric = preg_match('/^(int|bigint|tinyint|smallint|mediumint|decimal|float|double|numeric)/', $types[$name] ?? '') === 1;
-            $parts[] = $numeric ? "{$quoted} ASC" : "BINARY {$quoted} ASC";
-        }
-
-        return implode(', ', $parts);
     }
 }

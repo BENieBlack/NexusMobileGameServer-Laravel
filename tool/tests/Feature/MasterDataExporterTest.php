@@ -45,7 +45,7 @@ class MasterDataExporterTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (array_keys(self::TABLES) as $table) {
+        foreach ([...array_keys(self::TABLES), 'mst_export_reversed'] as $table) {
             DB::connection('master')->statement("DROP TABLE IF EXISTS `{$table}`");
         }
         foreach ($this->createdDirs as $dir) {
@@ -106,6 +106,26 @@ class MasterDataExporterTest extends TestCase
 
         $nums = array_column($this->readSqlite($this->sqlitePath($result, 'mst_export_num'), 'SELECT id FROM mst_export_num'), 'id');
         $this->assertSame([2, 9, 10, 100], array_map('intval', $nums));
+    }
+
+    #[Test]
+    public function 複合主キーの列順が表の列順と違っても_行は主キーの列順で書き出される(): void
+    {
+        $mst = DB::connection('master');
+        // 表の列順は (b, a)、主キーは (a, b)。並びは主キーの列順（a → b）で、表の列順（b → a）ではない（tearDown で落とす）
+        $mst->statement('CREATE TABLE `mst_export_reversed` (b INT NOT NULL, a VARCHAR(255) NOT NULL, PRIMARY KEY (a, b))');
+        foreach ([[1, 'y'], [2, 'x'], [1, 'x'], [2, 'y']] as [$b, $a]) {
+            $mst->table('mst_export_reversed')->insert(['a' => $a, 'b' => $b]);
+        }
+
+        $result = $this->export();
+
+        $keys = array_map(
+            static fn ($r) => $r['a'].':'.$r['b'],
+            $this->readSqlite($this->sqlitePath($result, 'mst_export_reversed'), 'SELECT a, b FROM mst_export_reversed')
+        );
+        // 主キー (a, b) の順なら x:1, x:2, y:1, y:2。表の列順 (b, a) で並べると x:1, y:1, x:2, y:2 になる
+        $this->assertSame(['x:1', 'x:2', 'y:1', 'y:2'], $keys);
     }
 
     #[Test]
