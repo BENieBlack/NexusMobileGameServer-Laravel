@@ -103,9 +103,12 @@ abstract class _BaseMstRepository extends _BaseRepository implements _BaseMstRep
     /**
      * 全行をユニークキーの連結をキーにして読む
      *
+     * 読み込みの中身は loadAllRecords() に任せる。l10n を JOIN して読む Repository は
+     * loadAllRecords() を上書きする（キーの組み立てはここで共通にする）。
+     *
      * @return array<int|string, T>
      */
-    private function loadKeyedRecords(): array
+    protected function loadKeyedRecords(): array
     {
         // ユニークキーの連結をキーにする。
         // 'id' 決め打ちにすると、複合主キーで id 列を持たない
@@ -114,7 +117,7 @@ abstract class _BaseMstRepository extends _BaseRepository implements _BaseMstRep
         $uniqueKeys = $this->getUniqueKeys();
         $keyed = [];
 
-        foreach ($this->modelClass::all() as $record) {
+        foreach ($this->loadAllRecords() as $record) {
             $key = [];
 
             foreach ($uniqueKeys as $uniqueKey) {
@@ -125,6 +128,20 @@ abstract class _BaseMstRepository extends _BaseRepository implements _BaseMstRep
         }
 
         return $keyed;
+    }
+
+    /**
+     * キャッシュに置く全行を DB から読む
+     *
+     * 既定は親テーブル 1 つの全行。親テーブルと `__l10n` を JOIN して読むなど、
+     * 読み方を変えたい子が上書きする（キャッシュのキーを変えるなら buildCacheKey() と
+     * cacheKeysToClear() も上書きする）。
+     *
+     * @return iterable<T>
+     */
+    protected function loadAllRecords(): iterable
+    {
+        return $this->modelClass::all();
     }
 
     /**
@@ -195,12 +212,25 @@ abstract class _BaseMstRepository extends _BaseRepository implements _BaseMstRep
         // メモリキャッシュをクリア
         $this->models = null;
 
-        // Redisキャッシュをクリア
+        // Redisキャッシュをクリア（キーが複数ある Repository は cacheKeysToClear() が全部返す）
         $modelInstance = new $this->modelClass;
         $tableName = $modelInstance->getTable();
-        $cacheKey = $this->buildCacheKey($tableName);
 
-        Cache::store($this->cacheDriver)->forget($cacheKey);
+        foreach ($this->cacheKeysToClear($tableName) as $cacheKey) {
+            Cache::store($this->cacheDriver)->forget($cacheKey);
+        }
+    }
+
+    /**
+     * clearCache() が消す Redis キーの一覧
+     *
+     * 既定は buildCacheKey() の 1 本。言語ごとにキーを持つ Repository などが上書きする。
+     *
+     * @return list<string>
+     */
+    protected function cacheKeysToClear(string $tableName): array
+    {
+        return [$this->buildCacheKey($tableName)];
     }
 
     /**

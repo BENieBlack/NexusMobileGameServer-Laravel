@@ -55,9 +55,6 @@ parameters:
         -
             identifier: property.phpDocType
             message: '#^PHPDoc type array\<string\> of property .+\:\:\$primaryKey is not covariant with PHPDoc type string of overridden property Illuminate\\Database\\Eloquent\\Model\:\:\$primaryKey\.$#'
-        -
-            identifier: method.childReturnType
-            message: '#^Return type \(array\<int, string\>\) of method .+\:\:getKeyName\(\) should be compatible with return type \(string\) of method Illuminate\\Database\\Eloquent\\Model\:\:getKeyName\(\)$#'
 
         # パッケージが同梱するLaravel設定ファイル。config/配下ではないため
         # larastanのenv()チェックに引っかかるが、役割としては設定ファイルそのもので、

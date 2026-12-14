@@ -2,8 +2,6 @@
 
 namespace App\Models\Master;
 
-use Illuminate\Database\Eloquent\Relations\HasMany;
-
 /**
  * MstTag Model
  *
@@ -39,14 +37,6 @@ class MstTag extends _BaseMst
     ];
 
     public $timestamps = true;
-
-    /**
-     * @return HasMany<MstTagL10n, $this>
-     */
-    public function l10n(): HasMany
-    {
-        return $this->hasMany(MstTagL10n::class, 'mst_tag_id', 'id');
-    }
 
     public function getId(): string
     {

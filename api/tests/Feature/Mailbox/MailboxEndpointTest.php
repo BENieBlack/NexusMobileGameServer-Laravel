@@ -315,6 +315,70 @@ class MailboxEndpointTest extends TestCase
         $this->postJson('/api/mailbox/receive_all', [])->assertStatus(401);
     }
 
+    #[Test]
+    public function test_list_returns_title_and_body_in_accept_language(): void
+    {
+        ['player' => $player, 'token' => $token] = $this->signUpPlayer();
+        $this->makeMailbox($player->id, mstMailboxId: 'mailbox_lang_001');
+        $this->makeLangMaster('message_lang_001', 'mailbox_lang_001', ['ja' => ['題名', '本文'], 'en' => ['Title', 'Body']]);
+
+        try {
+            $json = $this->withHeaders($this->authHeaders($token) + ['Accept-Language' => 'en'])
+                ->postJson('/api/mailbox/list')->assertOk()->json();
+        } finally {
+            $this->cleanLangMaster('message_lang_001', 'mailbox_lang_001');
+        }
+
+        $this->assertSame('Title', $json['mailbox_list'][0]['title']);
+        $this->assertSame('Body', $json['mailbox_list'][0]['body']);
+    }
+
+    #[Test]
+    public function test_list_falls_back_to_default_language_when_l10n_is_missing(): void
+    {
+        ['player' => $player, 'token' => $token] = $this->signUpPlayer();
+        $this->makeMailbox($player->id, mstMailboxId: 'mailbox_lang_001');
+        $this->makeLangMaster('message_lang_001', 'mailbox_lang_001', ['ja' => ['題名', '本文']]);
+
+        try {
+            $json = $this->withHeaders($this->authHeaders($token) + ['Accept-Language' => 'en'])
+                ->postJson('/api/mailbox/list')->assertOk()->json();
+        } finally {
+            $this->cleanLangMaster('message_lang_001', 'mailbox_lang_001');
+        }
+
+        $this->assertSame('題名', $json['mailbox_list'][0]['title']);
+        $this->assertSame('本文', $json['mailbox_list'][0]['body']);
+    }
+
+    /**
+     * @param  array<string, array{0: string, 1: string}>  $l10nByLanguage
+     */
+    private function makeLangMaster(string $messageId, string $mailboxId, array $l10nByLanguage): void
+    {
+        $mst = DB::connection('master');
+        $mst->table('mst_message')->insert(['id' => $messageId]);
+        foreach ($l10nByLanguage as $language => [$title, $body]) {
+            $mst->table('mst_message__l10n')->insert([
+                'mst_message_id' => $messageId, 'language' => $language, 'title' => $title, 'body' => $body,
+            ]);
+        }
+        $mst->table('mst_mailbox')->insert([
+            'id' => $mailboxId, 'mst_message_id' => $messageId,
+            'category' => 'reward', 'priority' => 'important', 'sender_type' => 'system',
+        ]);
+        $this->refreshMstCache();
+    }
+
+    private function cleanLangMaster(string $messageId, string $mailboxId): void
+    {
+        $mst = DB::connection('master');
+        $mst->table('mst_mailbox')->where('id', $mailboxId)->delete();
+        $mst->table('mst_message__l10n')->where('mst_message_id', $messageId)->delete();
+        $mst->table('mst_message')->where('id', $messageId)->delete();
+        $this->refreshMstCache();
+    }
+
     private function makeMailbox(int $sysPlayerId, bool $isProtected = false, bool $isDelete = false, string $mstMailboxId = 'mailbox_test_001'): TrxMailbox
     {
         ApiSession::setSysPlayerId($sysPlayerId);

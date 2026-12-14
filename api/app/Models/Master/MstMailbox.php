@@ -84,6 +84,14 @@ class MstMailbox extends _BaseMst
     }
 
     /**
+     * mst_message_id を取得
+     */
+    public function getMstMessageId(): string
+    {
+        return $this->getAttribute('mst_message_id');
+    }
+
+    /**
      * カテゴリを取得
      */
     public function getCategory(): Category

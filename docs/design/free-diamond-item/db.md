@@ -325,6 +325,8 @@
 
 **事実（読んだ）**
 
+注記: 次の表は 2026-11 時点の記録。L10n モデル 6 つと `l10n()` は `refactor/l10n-join-cache` で削除済み。メール一覧は `MstMessageRepository` から読む（表中の `MailboxItemAssemblyService` は現在 `MailboxMessageService`）。
+
 | 項目 | 現状 |
 | --- | --- |
 | l10n のモデル | 上の 6 つ（`api/app/Models/Master/`）。`MstItemL10n` は無い。親側の `l10n(): HasMany` は `MstMessage`・`MstTag`・`MstMission`・`MstTrade`・`MstTradeProduct`・`MstEvent` の 6 つ |

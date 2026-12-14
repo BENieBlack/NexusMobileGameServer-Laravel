@@ -172,6 +172,11 @@ API（api/）の接続は `api/config/database.php`、Tool（tool/）の接続�
 - 列は `deploy_key`、`<親テーブル名>_id`、`language`、翻訳する列（`name`、`description` など）、`created_at`、`updated_at`。**`id` 列は作らない**。
 - 主キーは名前付き複合主キー `(<親テーブル名>_id, language)`（例 `$table->primary(['mst_unit_id', 'language'], 'pk_unit_language')`）。
 - 親テーブル側には翻訳する列を持たない。
+- **L10n のモデルは持たない**（`App\Models` に `*L10n` を置かない。NoL10nModelTest）。親の Repository が親テーブルと `__l10n` を JOIN して読み、親と一緒にキャッシュする。
+  - 読むのはリクエストの言語（`ApiSession::getLanguage()`）の行だけ。該当言語の行が無いときは既定言語（`config('language.default')`）の行で埋める（1 回の SELECT）。
+  - キャッシュのキーに言語を含める: `mst:{DB名}:{テーブル名}:{language}:all`。`clearCache()` は `config('language.supported')` の全言語のキーを消す。
+  - l10n の列は `@property` に書かず、親モデルの型付き getter で読む。実装の見本は `api/app/Repositories/Master/MstMessageRepository.php`（基底 `_BaseMstRepository` の `loadAllRecords()`・`buildCacheKey()`・`cacheKeysToClear()` を上書きする）。
+  - まだ l10n を読んでいない親（`mst_item` など）は、読む機能が出たときに同じ形にする。
 - 対応言語は `api/config/language.php` の `supported`（既定 `ja`）。リクエストの言語は `ResolveLanguage` ミドルウェアが解決し、`ApiSession::getLanguage()` で取れる。マイグレーションの `language` ENUM は同じ一覧を `$supportedLanguages` に持っているので、言語を足すときは両方直す。
 - 実例: `packages/nexus-core/database/migrations/master/2026_01_01_000001_create_resource_tables.php` の `mst_unit__l10n` / `mst_item__l10n` / `mst_equipment__l10n`。
 

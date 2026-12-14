@@ -80,7 +80,7 @@
 
 ### 4.2 処理
 
-自分宛て・`is_delete = 0`・期限内（`expires_at` が NULL か未来）の行を全件読み、優先度（urgent → important → normal。マスターが引けないものは normal 扱い）→ 作成日時の新しい順に並べる（PHP 側）。受け取り済みも返す。ページングなし。リレーション（`mstMailbox.message.l10n`・`contentCollection`・`trxPlayer`）はまとめて読む（1 通ごとに読まない）。トランザクションなし（読み取りのみ）。書き込み・`updated_resources` なし。冪等キーは付けないが、`player.lock` は通る（行ロックは使わない）。
+自分宛て・`is_delete = 0`・期限内（`expires_at` が NULL か未来）の行を全件読み、優先度（urgent → important → normal。マスターが引けないものは normal 扱い）→ 作成日時の新しい順に並べる（PHP 側）。受け取り済みも返す。ページングなし。リレーション（`mstMailbox.contentCollection`・`trxPlayer`）はまとめて読む（1 通ごとに読まない）。メッセージの文言（title・body）は、マスターのキャッシュ（`MstMessageRepository`。リクエストの言語の行を JOIN して親と一緒にキャッシュ。無ければ既定言語）から引く。トランザクションなし（読み取りのみ）。書き込み・`updated_resources` なし。冪等キーは付けないが、`player.lock` は通る（行ロックは使わない）。
 
 ### 4.3 Response
 

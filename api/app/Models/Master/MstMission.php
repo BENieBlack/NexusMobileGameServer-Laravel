@@ -2,8 +2,6 @@
 
 namespace App\Models\Master;
 
-use Illuminate\Database\Eloquent\Relations\HasMany;
-
 /**
  * MstMission Model
  *
@@ -48,14 +46,6 @@ class MstMission extends _BaseMst
     ];
 
     public $timestamps = true;
-
-    /**
-     * @return HasMany<MstMissionL10n, $this>
-     */
-    public function l10n(): HasMany
-    {
-        return $this->hasMany(MstMissionL10n::class, 'mst_mission_id', 'id');
-    }
 
     public function getId(): string
     {
