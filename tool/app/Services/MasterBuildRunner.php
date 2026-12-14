@@ -26,7 +26,7 @@ use Throwable;
  * （読み直して登録済みなら成功＝警告 register_confirmed_after_error、行が無ければ register_failed で閉じて孤児掃除に回す、sys を読めなければ register_unknown）。
  *
  * 基底（MasterDeployOperation）との差異: 排他・実行記録・失敗時の後始末は基底の runLocked・failRun を使う（create に mode を足す）。dry_run は
- * ロックも記録も使わない。ensureVersionDatabase は作業用 DB からの INSERT SELECT で版の DB を作るので、基底の createVersionDatabase（NDJSON 投入）とは別に持つ。
+ * ロックも記録も使わない。版の DB の採否・作成は MasterVersionDatabaseProvisioner（基底の createVersionDatabase と共有。build は作業用 DB からの INSERT SELECT を `$load` で渡す）。
  *
  * dry_run はロック・実行記録・DB・ストレージ・sys・キャッシュを一切使わない（読み込み・検証・畳み・棚卸し・start_at の検査まで）。
  */
@@ -358,52 +358,25 @@ class MasterBuildRunner extends MasterDeployOperation
         $baseFingerprint = $this->databases->schemaFingerprint($this->databases->baseDatabase());
         $existing = DB::connection('system')->table('sys_deploy_master')->where('deploy_key', $deployKey)->where('hash', $built['hash'])->first();
 
+        $restored = false;
         if ($existing !== null) {
-            $usable = $existing->mst_dropped_at === null
-                && $this->databases->databaseExists((string) $existing->mst_database)
-                && $this->databases->schemaFingerprint((string) $existing->mst_database) === $baseFingerprint
-                && $this->databases->roundTripMatches((string) $existing->mst_database, $built['data_table_list']);
-            if ($usable) {
+            if ($this->provisioner->isUsable($existing, $built['data_table_list'], $baseFingerprint)) {
                 return ['name' => (string) $existing->mst_database, 'reused' => true, 'restored' => false];
             }
-        }
-        $restored = $existing !== null;
-
-        $name = $this->databases->versionName($deployKey, $built['hash']);
-        if ($this->databases->databaseExists($name)) {
-            $row = DB::connection('system')->table('sys_deploy_master')->where('mst_database', $name)->first();
-            $adoptable = $row === null
-                && $this->databases->schemaFingerprint($name) === $built['schema_fingerprint']
-                && $this->databases->roundTripMatches($name, $built['data_table_list']);
-            if (! $adoptable) {
-                throw new MasterDeployRunException(
-                    MasterDeployRunException::MST_DATABASE_COLLISION,
-                    "同じ名前の版の DB が既にあり、再利用も採用もできません（hash が違う・使えない旧 DB・中身が合わない孤児）: {$name}。手動で確認してください。",
-                    500,
-                );
-            }
-
-            return ['name' => $name, 'reused' => true, 'restored' => $restored];
+            $restored = true;
         }
 
-        // 作る直前に名前を実行記録へ書く（異常終了で残った DB を孤児として追えるように。db.md 4.7）
-        $this->runRecord->update($this->runId, ['mst_database' => $name], true);
-        $this->recordCreated($name);
-        try {
-            $this->databases->createFromBase($name);
-            $this->databases->copyRows($work, $name);
-        } catch (Throwable $e) {
-            throw $this->sheetReader->loadFailed($e);
-        }
-        if (! $this->databases->roundTripMatches($name, $built['data_table_list'])) {
-            throw new MasterDeployRunException(
-                MasterDeployRunException::LOAD_FAILED,
-                "版の DB に入れた行が成果物と一致しません（往復検査の不一致）: {$name}",
-                500,
-            );
-        }
+        // build の採用は「sys に行が無い孤児」だけ（行があれば collision）なので、採用してよい行 id は null
+        $created = $this->provisioner->provision(
+            $this->databases->versionName($deployKey, $built['hash']),
+            $built['schema_fingerprint'],
+            $built['data_table_list'],
+            null,
+            fn (string $n) => $this->databases->copyRows($work, $n),
+            $this->beginCreate(...),
+        );
 
-        return ['name' => $name, 'reused' => false, 'restored' => $restored];
+        return ['name' => $created['name'], 'reused' => $created['adopted'], 'restored' => $restored];
     }
 
     /**
