@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
  *
  * 設計: docs/design/master-distribution/db.md 4.4・4.8
  *
- * 運営ツールの `tool/app/Services/MasterVersionDatabase.php` の `schemaDefinition()`・`schemaFingerprint()` と**同じ算出**にする
+ * 運営ツールの `tool/app/Services/MasterSchemaInspector.php` の `schemaDefinition()`・`schemaFingerprint()`（`MasterVersionDatabase` が委譲）と**同じ算出**にする
  * （`mst_%` の全表の列・索引の構造の SHA-256。型の表示幅を落とす正規化、並び順、JSON のフラグまで同じ）。
  * tool は packages を使わないので 2 か所に持ち、互いのコメントで参照する。変えるときは両方を直す
  * （一致は tool の `MstSchemaFingerprintParityTest` が、同じ DB に対する両者の結果を比べて確かめる）。
