@@ -4,7 +4,7 @@
 
 - 要件: `Nexus/docs/requirements/information.md`（**仕様の正本**。F / Q の節記号で指す）、全体設計: `Nexus/docs/design/information/overview.md`（マージ済み。N1〜N13・Q2〜Q7 はそこの記号）
 - DB: [db.md](db.md)、シーケンス: [sequence.md](sequence.md)
-- 形式（HTTP 299 + `error_code`、`updated_resources`）は `.claude/api.md`・`docs/api_resources.md`
+- 形式（HTTP 299 + `error_code`、`updated_resources`）は `.claude/api.md`・`docs/api/guides/api_resources.md`
 - 凡例: 「読んだ」= コードを読んだだけ。「未確認」= 読んでも実行してもいない（確かめる段階を添える）。「仮置き」= AI が既定案で決めたもの（人の決定ではない）。サーバーは main `05e01748`。
 
 ## 1. 結論
@@ -30,7 +30,7 @@
 | ルート | `POST /api/information/list` を、`api/routes/api.php` の認証つきグループ `Route::middleware(['auth.token', 'idempotency', 'player.lock'])`（L86 付近。`/auth/login`・`/mailbox/list` と同じグループ）に足す（Mailbox endpoints の近く）。このグループは外側の `maintenance` → `platform` → `master.version` の中にある（`api/routes/api.php` L52。読んだ） |
 | 順序 | `maintenance` → `platform`（`X-Platform` 必須）→ `master.version` → `auth.token` → `idempotency` → `player.lock`（mailbox の api.md 2 節と同じ） |
 | `idempotency`（`IdempotencyMiddleware`） | `X-Unique-Request-Identifier` が**無ければ素通り**（GET も素通り）。ヘッダーがあると、認証済みなら `idempotency:{player_id}:{id}:{path}` のキーで、**2xx の応答を gzip で 24 時間保存**し、同じキーの再送には保存済みの応答を返す（処理中の重複は 409）。2xx 以外（299 も含め、`getStatusCode() < 300` でないもの）は保存しない（読んだ）。 |
-| `player.lock`（`LockPlayerRequest`） | **GET 以外の認証済みの全リクエスト**に掛かる（`isMethod('GET')` だけを除外。読み取りの `list` も POST なので対象）。`Cache::lock("player_request:{id}")` を最大 5 秒待ち、取れなければ **409（`error_code` 40900）**。ロックの置き場（Redis）に繋がらなければ **503（`error_code` 50300）**（読んだ。`docs/player_request_lock.md` 冒頭も「`*/list` など」が対象と書いている） |
+| `player.lock`（`LockPlayerRequest`） | **GET 以外の認証済みの全リクエスト**に掛かる（`isMethod('GET')` だけを除外。読み取りの `list` も POST なので対象）。`Cache::lock("player_request:{id}")` を最大 5 秒待ち、取れなければ **409（`error_code` 40900）**。ロックの置き場（Redis）に繋がらなければ **503（`error_code` 50300）**（読んだ。`docs/api/guides/player_request_lock.md` 冒頭も「`*/list` など」が対象と書いている） |
 
 ### 2.2 決めたこと
 
@@ -173,7 +173,7 @@
 | 読む場所 | `executeWithTransaction` の**外**（`handle()` の頭。2.3 節の根拠）。例外は `HomeUseCase` が捕まえ、ログを出して `[]` にする |
 | 読む時刻 | リクエスト時刻 `ApiSession::getNow()`（`HomeUseCase` が `$now = ApiSession::getNow()` を既に取っている。同じ値を渡す） |
 | `POST /information/list` との共通化 | 一覧の取得は `InformationListService::findPublishedList()` に 1 つにまとめ、`HomeUseCase`（Contract 経由）と `information` の `ListUseCase` の両方から呼ぶ。2 つの応答で項目・並び・上限が食い違わない |
-| `#[DoesNotReturnUpdatedResources]` | `HomeUseCase` は既に付いている。**`information` の `ListUseCase` には付けない**（mailbox の `ListUseCase` にそろえる）。この属性が要るのは「trx を更新するのに `updated_resources` を返さない」UseCase だけで、読み取りだけの UseCase は付けなくても例外にならない（`api/app/Domain/DoesNotReturnUpdatedResources.php` のコメント、`docs/api_resources.md`「新しい書き込み API を作るとき」。`api/app/Domain/Mailbox/UseCases/ListUseCase.php` に付いていないことを読んだ） |
+| `#[DoesNotReturnUpdatedResources]` | `HomeUseCase` は既に付いている。**`information` の `ListUseCase` には付けない**（mailbox の `ListUseCase` にそろえる）。この属性が要るのは「trx を更新するのに `updated_resources` を返さない」UseCase だけで、読み取りだけの UseCase は付けなくても例外にならない（`api/app/Domain/DoesNotReturnUpdatedResources.php` のコメント、`docs/api/guides/api_resources.md`「新しい書き込み API を作るとき」。`api/app/Domain/Mailbox/UseCases/ListUseCase.php` に付いていないことを読んだ） |
 | 冪等・排他 | login の既存のまま（2.2 節 N12）。お知らせの読み取りが失敗して `[]` で返した応答も 2xx なので保存される（2.3 節） |
 | 応答サイズ | 4.3 節。login の他のキーに比べ小さい（所持品の全量を返す応答に最大 40 件が増える） |
 
@@ -182,7 +182,7 @@
 | 影響を受けるもの | 内容 | 扱い |
 | --- | --- | --- |
 | 既存クライアントの login 応答の読み方 | 新しいキーが増えるだけで、既存のキーは変わらない。クライアントが**未知のキーを無視する**かは**未確認**（`LoginRepository` の応答の読み方を S4 で確かめる） | S4 |
-| `docs/api_resources.md` | `auth/login` は「現在値（全量）」を返す API と書いてある。`information_list` は 7 テーブル（`updated_resources` の対象）ではなく**運営のデータ**なので、7 テーブルの契約には影響しない。「読み取り API」の節に `information/list` の 1 行を足すとよい | S3（実装と同じ PR で直す。この PR では直さない） |
+| `docs/api/guides/api_resources.md` | `auth/login` は「現在値（全量）」を返す API と書いてある。`information_list` は 7 テーブル（`updated_resources` の対象）ではなく**運営のデータ**なので、7 テーブルの契約には影響しない。「読み取り API」の節に `information/list` の 1 行を足すとよい | S3（実装と同じ PR で直す。この PR では直さない） |
 | `docs/design/title-to-home/api.md` 6 節（login） | login の応答の項目の表に `information_list` を足す。本文では「現在値の全量」「`login_bonus_list`」などを説明している（読んだ）が、足すかは要確認 | S3 の実装 PR（または別の `design-change`）。この PR では直さない |
 | `docs/design/login-bonus-calendar/api.md` | login 応答の新キー（`login_bonus_calendar` 等）の記述。`information_list` は別の機能なので関係しない | 変更しない |
 | home-player-info の設計（Nexus 側） | login 応答の記述への追記。お知らせのマージ後に `design-change`（台帳の「後続の作業」） | 全体設計側 |
@@ -239,14 +239,14 @@
 | ルートのグループ・`/auth/login` の位置 | `api/routes/api.php`（L52 の外側グループ、L86 付近の認証つきグループ、L89） |
 | ミドルウェアの別名 | `api/bootstrap/app.php`（`idempotency`・`player.lock`） |
 | 冪等キーなし・GET は素通り、2xx のみ保存、24 時間 | `packages/nexus-core-security/src/Middleware/IdempotencyMiddleware.php` |
-| `player.lock` は GET だけ除外、待ち 5 秒・409・503 | `api/app/Http/Middleware/LockPlayerRequest.php`、`docs/player_request_lock.md` |
+| `player.lock` は GET だけ除外、待ち 5 秒・409・503 | `api/app/Http/Middleware/LockPlayerRequest.php`、`docs/api/guides/player_request_lock.md` |
 | login は `HomeUseCase` を呼び、`HomeResponse` を返す | `api/app/Http/Controllers/AuthController.php`、`api/app/Domain/Login/UseCases/HomeUseCase.php`、`api/app/Domain/Login/Responses/HomeResponse.php` |
 | `LoginRequest` は入力なし | `api/app/Http/Requests/Auth/LoginRequest.php` |
 | 他コンテキストの公開 API は `Contracts` | `api/app/Domain/LoginBonus/Contracts/LoginBonusCalendarInterface.php`、`api/tests/Architecture/ModuleBoundaryTest.php` |
 | 規約の一覧の応答の作り | `api/app/Domain/Agreement/Responses/PendingResponse.php`、`api/app/Models/System/SysAgreement.php`（`toResponseArray`） |
 | 応答の JSON 化 | `api/app/Http/Controllers/_BaseController.php`（`execute`） |
 | Response のキーの規約 | `api/tests/Architecture/ResponseKeyNamingTest.php`、`ResponseKeySnakeCaseTest.php`、`.claude/api.md` |
-| `updated_resources` の返し方 | `docs/api_resources.md` |
+| `updated_resources` の返し方 | `docs/api/guides/api_resources.md` |
 | login のクライアントが冪等キーを必ず付ける | クライアント `contexts/login/domain/use_cases/login_use_case.gd`（冒頭のコメント） |
 | mailbox の `list` の通り方（冪等キーなし） | `docs/design/mailbox/api.md` 2・4 節 |
 

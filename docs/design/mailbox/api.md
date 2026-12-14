@@ -4,7 +4,7 @@
 
 - 要件: `Nexus/docs/requirements/mailbox.md`（**仕様の正本**。F / Q の節記号で指す）、全体設計: `Nexus/docs/design/mailbox/overview.md`（C1〜C6・D1〜D4・N1〜N10 はそこの記号）
 - DB: [db.md](db.md)、シーケンス: [sequence.md](sequence.md)
-- 形式（HTTP 299 + `error_code`、`updated_resources`）は `.claude/api.md`・`docs/api_resources.md`
+- 形式（HTTP 299 + `error_code`、`updated_resources`）は `.claude/api.md`・`docs/api/guides/api_resources.md`
 - 凡例: 「読んだ」= コードを読んだだけ。「実行」= テスト用 DB に対する一時的な Feature テストで確かめた（確認後に削除済み。リポジトリに残していない）。「未確認」= どちらもしていない。「仮置き（人の確認待ち）」= AI が既定案で決めたもので、人の決定ではない。サーバーは main `6e16e3f5`。
 
 ## 1. 結論
@@ -136,7 +136,7 @@
 | trx_mailbox_id | int | 不可 | 渡された値 |
 | is_opened | bool | 不可 | 常に true |
 
-`updated_resources` は返さない（`docs/api_resources.md`）。
+`updated_resources` は返さない（`docs/api/guides/api_resources.md`）。
 
 ### 5.3 現行と変更後
 
@@ -164,7 +164,7 @@
 | trx_mailbox_id | int | 不可 | |
 | is_received | bool | 不可 | 常に true |
 | received_content_list | array | 不可（添付なしは `[]`） | 要素 `type`（string。ResourceType の値）・`id`（string）・`amount`（int。**付与量 = `content_quantity × amount`**） |
-| updated_resources | object | 不可（変化が無いと `[]`） | 付与で変わった所持データ。キーは変わった表だけ（`trx_wallet_list`・`trx_item_list`・`trx_unit_list`・`trx_equipment_list`・`trx_stamina_list`・`trx_diamond`・`sys_player` など。`docs/api_resources.md`）。**受け取ったメール自体（`trx_mailbox_list`）は載らない**（既存テストで確認）。添付なしのメールを受け取ったときは `[]` |
+| updated_resources | object | 不可（変化が無いと `[]`） | 付与で変わった所持データ。キーは変わった表だけ（`trx_wallet_list`・`trx_item_list`・`trx_unit_list`・`trx_equipment_list`・`trx_stamina_list`・`trx_diamond`・`sys_player` など。`docs/api/guides/api_resources.md`）。**受け取ったメール自体（`trx_mailbox_list`）は載らない**（既存テストで確認）。添付なしのメールを受け取ったときは `[]` |
 
 `received_content_list` は「付与しようとしたもの」をそのまま返す（読んだ。実行でも確認: 失敗した添付も入っていた）。変更後は、全件の付与が成功したときだけ応答が返るので、「付与したもの」と一致する（C3）。
 

@@ -284,7 +284,7 @@ VALUES ('メンテナンスのお知らせ', 'maintenance', 'https://cdn.example
 
 ## 規約の HTML
 
-規約の `url` は `api/public/legal/` のサンプル HTML への相対パス（クライアントが API の origin に付けて取得する）。運用は [docs/terms_html.md](../../../../docs/terms_html.md)。
+規約の `url` は `api/public/legal/` のサンプル HTML への相対パス（クライアントが API の origin に付けて取得する）。運用は [docs/api/guides/terms_html.md](../../../../docs/api/guides/terms_html.md)。
 
 | version（`sys_agreement`） | url | ファイル |
 | --- | --- | --- |

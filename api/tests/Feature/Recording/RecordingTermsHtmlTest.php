@@ -12,11 +12,11 @@ use PHPUnit\Framework\Attributes\Test;
  * 規約の HTML（public/legal/）と、動画用シーダーが入れる sys_agreement.url の整合のテスト。
  *
  * HTTP の配信は nginx の仕事なので、ここではファイルの実在と中身だけを検査する
- * （CI にはホストやサービスを足さない）。運用は docs/terms_html.md。
+ * （CI にはホストやサービスを足さない）。運用は docs/api/guides/terms_html.md。
  */
 class RecordingTermsHtmlTest extends RecordingTestCase
 {
-    /** クライアントが描画できるタグ（docs/terms_html.md の一覧と同じ） */
+    /** クライアントが描画できるタグ（docs/api/guides/terms_html.md の一覧と同じ） */
     private const ALLOWED_TAGS = ['html', 'head', 'meta', 'title', 'body', 'h1', 'h2', 'h3', 'p', 'ul', 'ol', 'li', 'strong', 'em', 'a', 'br', 'hr'];
 
     #[Test]

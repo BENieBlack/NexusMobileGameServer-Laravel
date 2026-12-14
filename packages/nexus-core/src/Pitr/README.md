@@ -138,7 +138,7 @@ Proprietary
 
 ## 参考ドキュメント
 
-- [PITR基本設計](../../../docs/trx_point_in_time_recovery.md)
-- [LogDBシャーディング設計（旧設計。現状と異なる）](../../../docs/log_db_sharding_design.md)
-- [同時トランザクション方式](../../../docs/trx_pitr_synchronized_transaction.md)
-- [実装完了サマリー](../../../docs/pitr_implementation_summary.md)
+- [PITR基本設計](../../../../docs/archive/trx_point_in_time_recovery.md)
+- [LogDBシャーディング設計（旧設計。現状と異なる）](../../../../docs/archive/log_db_sharding_design.md)
+- [同時トランザクション方式](../../../../docs/archive/trx_pitr_synchronized_transaction.md)
+- [実装完了サマリー](../../../../docs/archive/pitr_implementation_summary.md)

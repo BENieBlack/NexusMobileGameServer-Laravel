@@ -5,7 +5,7 @@
 - 要件: `Nexus/docs/requirements/login-bonus-calendar.md`（**仕様の正本**。T / C / K / D / H / R / Q の節記号で指す。仕様はここに写さない）
 - 全体設計: `Nexus/docs/design/login-bonus-calendar/overview.md`（マージ済み。U-1〜U-10 は 9 節で答える）
 - DB: [db.md](db.md)（`sort_desc` 列の追加と、通常側の `sort_order` → `sort_desc` の置き換えのみ）、シーケンス: [sequence.md](sequence.md)
-- 形式（HTTP 299 + `error_code`、`updated_resources`、全 POST）は `.claude/api.md`・`docs/api_resources.md`。login の既存項目は `docs/design/title-to-home/api.md`
+- 形式（HTTP 299 + `error_code`、`updated_resources`、全 POST）は `.claude/api.md`・`docs/api/guides/api_resources.md`。login の既存項目は `docs/design/title-to-home/api.md`
 - 凡例: 「読んだ」= コードを読んだだけ。実行（テスト・API 呼び出し）はしていない。サーバーは main `7cf4ddcb`
 
 ## 1. 結論（確定した名前）
@@ -144,7 +144,7 @@ public function handle(int $sysPlayerId): ListResponse
 2. `LoginBonusCalendarInterface` の読み取り（`findNormalBonusId`・`findNormalHistory`・`findVipBonusId`・`findVipLevel`・`findVipHistory`・`canVipReReceive`・`isReceivedToday`）で各段の値を取る。`is_granted_now` は両段とも偽（`ListResponse` で固定）
 3. 値を `ListResponse` の引数にして返す（`toArray()` が 2 節の形に整形）
 
-**`executeWithTransaction` を使わない**（DB へ書かない。要件 H2a の保証）。書き込みが無いので `updated_resources` は返さない（`docs/api_resources.md` では「読み取り API」の欄に書く）。`#[DoesNotReturnUpdatedResources]` は要らない（trx を更新しないので例外にならない。読んだ `UseCaseTrait`）。
+**`executeWithTransaction` を使わない**（DB へ書かない。要件 H2a の保証）。書き込みが無いので `updated_resources` は返さない（`docs/api/guides/api_resources.md` では「読み取り API」の欄に書く）。`#[DoesNotReturnUpdatedResources]` は要らない（trx を更新しないので例外にならない。読んだ `UseCaseTrait`）。
 
 ### 5.2 `ReceiveUseCase`（`POST /login_bonus/receive`）
 
@@ -195,7 +195,7 @@ public function handle(int $sysPlayerId, string $mstVipLoginBonusId): ReceiveRes
 | 理由 | `IdempotencyMiddleware` は `>= 200 && < 300` の応答を **24 時間**保存する（読んだ）。**業務エラーの HTTP 299 も 2xx の範囲に入るので保存される**（`.claude/api.md`「業務エラー（299）も同じキーで再送すると同じエラーが返る」と一致）。同じキーで再送すると、状態が変わっていても古い 299 が返り続ける |
 | Nexus 側の記述 | overview 3 節・5 節・要件 R4 の「条件を満たさないエラーは再送でも毎回再判定される」は同じキーでは成り立たない。**Nexus 側は別の design-change PR で直す予定**（S2 では直さない。U-S2-1） |
 
-- プレイヤーロックが取れない 409（40900）・Redis 不通 503（50300）は既存どおり（`docs/player_request_lock.md`）。
+- プレイヤーロックが取れない 409（40900）・Redis 不通 503（50300）は既存どおり（`docs/api/guides/player_request_lock.md`）。
 
 ## 7. `POST /login_bonus/list`
 
@@ -291,6 +291,6 @@ public function handle(int $sysPlayerId, string $mstVipLoginBonusId): ReceiveRes
 | `LoginBonusRepositoryAdapterTest` | `selectContentsByLoginBonusId` の並びは `sort_desc` 降順に変えた（旧 `sort_order` 昇順。テストで固定）。1 日分の並びの固定（`sort_desc` 降順 → `content_type` → `content_mst_id`）のテストを足した。全日取得は U-S2-8 で不要になったので追加していない |
 | Architecture（実際に走る検査。**S3 の確認項目**） | `PostOnlyRoutesTest`（新ルートは POST）、`ResponsePerActionTest`（`LoginBonus\Responses\ListResponse`・`ReceiveResponse` が UseCase ごとに 1 つ。Formatter は Response ではないので対象外のはずだが S3 で確認）、`UpdatedResourcesResponseTest`（`ReceiveResponse` が `HasUpdatedResources`・`ListResponse` は更新を返さない形で通るか）、`ModuleBoundaryTest`（`Login` → `LoginBonus\Contracts` だけを参照するか）。**S3 で `make check-quiet` を通して確定**。命名は設計時点でキーを `mst_login_bonus_id`・`mst_vip_login_bonus_id`・`*_list` にしているが、`ResponseKeyNamingTest` が走ってどう判定するかも S3 で確認する。`ConverterLocationTest` 対策として、`LoginBonusRepositoryAdapter` に変換メソッドを足すときは、private な `*toDto*`・`Convert*` メソッドを置かず、変換が要るなら `app/Adapters/Login/` に委譲する（設計では通ると断定しない） |
 | S3 の実装結果（確定） | 上の Architecture 検査はすべて通った（`ModuleBoundaryTest` を含む。DTO・Formatter は作らず（U-S2-7。人の決定）、`ModuleBoundaryTest` は変更なし、`ResponseKeyNamingTest`・`ConverterLocationTest` も通過）。`updateLastLoginAt` の呼び出し元は `HomeUseCase` だけ（grep で確認）。既存の login 系テストは新キーで落ちなかった。U-S2-5 は `App\Domain\LoginBonus\Services\VipLoginBonusReceiveRecordService::recordReceive`（trx の upsert + log の 1 報酬 1 行。人の決定で Repository ではなく Service）に切り出して確定。`HomeUseCaseTest` に「再受け取り後の同日 2 回目の login で `is_granted_now` が偽」を足した。U-S2-6（receive 応答の `login_bonus_list`・`vip_login_bonus_calendar`）は**足したまま確定**（`vip_login_bonus_calendar` は `is_granted_now` 真・`can_re_receive` 偽・`last_received_day` は据え置いた `day`） |
-| S3 の項目（その他） | `Common`・`architecture.md` の境界の節は変更なし（U-S2-7）。`GameErrorCode` の冒頭コメントの割り当て表に 26000 番台（ログインボーナス）を足す。`.claude/api.md`・`docs/api_resources.md`・`docs/design/title-to-home/api.md` の追記（下の行） |
+| S3 の項目（その他） | `Common`・`architecture.md` の境界の節は変更なし（U-S2-7）。`GameErrorCode` の冒頭コメントの割り当て表に 26000 番台（ログインボーナス）を足す。`.claude/api.md`・`docs/api/guides/api_resources.md`・`docs/design/title-to-home/api.md` の追記（下の行） |
 | 新規テスト | `ListUseCase`（副作用なし・`is_granted_now` 常に偽・マスター無しで `null`）、`ReceiveUseCase`（正常・26001 の各ケース（行なし・別の日・同じレベル・下がった）・26002（別 ID）・26003（日数超過・報酬行なし）・二重送信・冪等の再送・`vip_level` の更新・`day` 据え置き・履歴 1 報酬 1 行）、課金（`in_app_purchase/buy`）の後の receive、`LoginBonusResourceConverter` の単体、VIP の `sort_desc` 降順の並び |
-| `.claude/api.md`・`docs/api_resources.md`・`docs/design/title-to-home/api.md` | S3 で追記（login の新キー、`/login_bonus/list`・`/login_bonus/receive`、書き込み API の表に `login_bonus/receive`＝更新分、読み取り API の欄に `login_bonus/list`＝返さない）。`.claude/api.md` の分類（ログイン後の一覧）に `login_bonus` を足す。仕様はここへのリンクにとどめ、写さない |
+| `.claude/api.md`・`docs/api/guides/api_resources.md`・`docs/design/title-to-home/api.md` | S3 で追記（login の新キー、`/login_bonus/list`・`/login_bonus/receive`、書き込み API の表に `login_bonus/receive`＝更新分、読み取り API の欄に `login_bonus/list`＝返さない）。`.claude/api.md` の分類（ログイン後の一覧）に `login_bonus` を足す。仕様はここへのリンクにとどめ、写さない |

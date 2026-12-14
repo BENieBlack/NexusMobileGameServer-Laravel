@@ -47,7 +47,7 @@
 
 1. **コストが shard 数に比例する。** BEGIN の接続確立は shard の本数ぶん発生し、その大半は何も書かない接続に使われる。shard を増やすほど、全書き込み API が遅くなる（計測の見積もりでは 1 シャードあたり 0.9〜1.0 ms 前後。単純な足し算で、実測の差ではない）。
 2. 自分が属さない shard にも、リクエストごとに接続が張られる（DB 側の接続数・`Connections` 累計も増える。計測 3.4）。
-3. 「全シャードで同時に BEGIN」の根拠は、`docs/trx_pitr_synchronized_transaction.md` の「ログ専用 DB と trx を同時に確定させる」だった。ログ専用 DB は廃止され、log_* は shardN に同居する（同文書の冒頭注記・確認）。いま同時に BEGIN する必要があるのは「書き込みが出る接続」だけで、全 shard ではない（確認。業務テーブルの他 shard 書き込みが 0 件という計測と合う）。
+3. 「全シャードで同時に BEGIN」の根拠は、`docs/archive/trx_pitr_synchronized_transaction.md` の「ログ専用 DB と trx を同時に確定させる」だった。ログ専用 DB は廃止され、log_* は shardN に同居する（同文書の冒頭注記・確認）。いま同時に BEGIN する必要があるのは「書き込みが出る接続」だけで、全 shard ではない（確認。業務テーブルの他 shard 書き込みが 0 件という計測と合う）。
 
 ### 1.4 計測の限界（推測を含む。判断のときに忘れない）
 
@@ -181,8 +181,8 @@ TiDB モード（`TidbMode`）は絞り込みの対象外（決定。人が決�
 - `LogsChanges` の `queueInsertLog` / `queueUpdateLog` / `queueDeleteLog` が `shardConnection: $this->connection`（既定 `'shard1'`）を渡す。プレイヤーの shard を解決する `getConnection()` は通らない。結果、`log_change_trx` の行と `shard_connection` 列の値は常に `shard1`。
 - **実装済み（P1。人が決定。実装 PR 2）**: `LogsChanges` の 3 か所は `shardConnection: $this->getConnection()` を渡すようになった（`_BaseTrxRepository::getConnection()`。`setConnection()` 済みならそれ、なければ `resolveShardConnection() ?? $this->connection`）。業務データと同じ接続に `log_change_trx` が入り、`shard_connection` もその接続名になる。プレイヤー不明（認証前・コンソール）は従来どおり `shard1`。上の「常に `shard1`」は P1 より前の挙動。
 - 設計意図の読み取り（推測）: `ShardMapper::resolveLogConnection()` のコメント「ログは対応する trx シャードと同じ DB へ保存する」、`log_action_*` が自分の shard に書かれていること（計測）から、PITR ログも自分の shard に書く意図と読める。経緯の推測は計測 2.4 を参照（シャードが 1 本だった頃の実装が直っていない。未確認）。
-- 読む側: `log_change_trx` を読む復旧の実装は見つからない。`docs/pitr_implementation_summary.md` では復旧コマンドは「Phase 2（優先度: 中）で未実装」と読める（確認。チェックボックスが未完了）。実害は顕在化していない可能性が高い（推測）。
-- `docs/trx_pitr_synchronized_transaction.md` は、log DB が別 DB だった頃の過去資料（冒頭注記）。現行の仕組みの根拠にはしない。
+- 読む側: `log_change_trx` を読む復旧の実装は見つからない。`docs/archive/pitr_implementation_summary.md` では復旧コマンドは「Phase 2（優先度: 中）で未実装」と読める（確認。チェックボックスが未完了）。実害は顕在化していない可能性が高い（推測）。
+- `docs/archive/trx_pitr_synchronized_transaction.md` は、log DB が別 DB だった頃の過去資料（冒頭注記）。現行の仕組みの根拠にはしない。
 
 ### 5.2 絞り込みとの関係
 
@@ -211,7 +211,7 @@ TiDB モード（`TidbMode`）は絞り込みの対象外（決定。人が決�
 - **P1 の影響範囲（確認）**: `LogsChanges` を使うのは `packages/nexus-core` の `_BaseTrxRepository` だけ。`getConnection()` を上書きするサブクラスは見当たらない（`api` 側が上書きするのは `resolveShardConnection()` のみ）。`NotificationRepositoryAdapter` など他プレイヤーの shard へ書く経路は `DB::connection` を直接使い `LogsChanges` を通らないので、P1 の影響外。
 - **範囲外の接続名**: `ShardMapper::resolveLogConnection()` は範囲外の接続名（`DB_SHARD_COUNT` を超える `shardN`）を `Log::error` して捨てる（ログは書かれない）。本番へ出す前に、各 shard に `log_change_trx` があることに加えて、`DB_SHARD_COUNT` が実際の shard 数と一致していることを確かめる（人の確認事項）。
 - 実装 PR 2（P1）では、既存の行は触らない（人の決定）。既存データの扱いは旧決定では (a) だった（人が決定。2026-12-09）が、**2026-12-13 の改定でバックフィル（(c) 寄り）に変わった**（上記）。バックフィルの実装は `pitr:backfill-log-shard-connection`（#154。上記参照）。本番へ出す前に、各 shard に `log_change_trx` があること（P1 の後は shard2 以降にもログが入る）を確かめる必要がある（人の決定事項）。
-- プレイヤーの shard が移る（シャード移行。`docs/sharding_migration_system.md`）場合、移行前後で同じプレイヤーのログが別の shard に分かれる。この文書では未確認。
+- プレイヤーの shard が移る（シャード移行。`docs/database/sharding_migration_system.md`）場合、移行前後で同じプレイヤーのログが別の shard に分かれる。この文書では未確認。
 - `ChangeLog` の解決（`TrxChangeLogger` が `shardConnection` から書き込み先を決める）は、`shardConnection` が正しければ変更不要。不正な接続名は `ShardMapper` が弾く（確認）。
 - テスト（確認。P1 の実装時）: `shard1` 固定を前提にしていたのは `WriteTransactionScopeDetectTest`（PITR ログを使った警告の確認）だけで、直した。`TrxChangeLoggerTest`・`ShardMapperTest`・`InAppPurchaseDiamondBalanceServiceTest` などは影響を受けない。新規に `PitrLogOwnShardTest`（shard2 のプレイヤーのログが shard2 に入り shard1 に入らないこと）を足した。
 
@@ -250,7 +250,7 @@ PR 1（#130）・PR 2（P1。#132）・PR 3（#133）はマージ済み。直接
 | 2（**マージ済み。P1。#132**） | PITR ログの扱い（5 節の決定による。P1 なら `LogsChanges` の 3 か所の修正と既存データの扱い。P2 なら BEGIN の対象に shard1 を足す規則）。P1 で `LogsChanges` の 3 か所を `getConnection()` に変えた。既存の `log_change_trx` の行は触らない（バックフィル・移行コマンドは作らない。既存データの扱いは旧決定では (a)。人が決定。2026-12-09。5.4・9 節 3）。**改定（2026-12-13。人が決定）**: 既存データの扱いはバックフィル（(c) 寄り）に改定した。バックフィルの実装は `pitr:backfill-log-shard-connection`（**実装: #154**。5.4 節参照） | shard2 以降のプレイヤーの PITR ログが、自分の shard の `log_change_trx` に入る（本番へ出ると書き込み先が変わる。5.3・5.4）。`detect` の警告のうち、PITR ログの shard1 固定によるものは出なくなる |
 | 3（**マージ済み。#133**） | `narrow` の実装（BEGIN・COMMIT・ROLLBACK を絞った集合で行う。後追い BEGIN で集合が増えたら ROLLBACK の対象も増えた集合にし、COMMIT の順序は現状どおり system → shard に保つ（4.5）。宣言外の検出: 旧決定では**非本番は `LogicException`・本番は `Log::error` ＋ DML の前に、その接続で BEGIN を足して続行**。9 節 4 で決定）。sign_up の `beginPlayerShard()`（4.3）。**改定（2026-12-13。人が決定）**: 宣言外の検出時の本番分岐（安全側の後追い BEGIN）は廃止し、全環境で常に `LogicException` ＋ BEGIN 済み全接続の ROLLBACK に統一する。`UseCaseTrait::handleOutsideWrite()` の本番分岐は別の実装 PR で削除する | フラグを `narrow` にしたときだけ変わる |
 | 検査（**マージ済み。#134・#135。挙動・範囲・許可リストは決定。人が決定。2026-12-09。9 節 11〜13**） | 直接書き込みの実行時の検査（`DirectWriteGuard`）と静的な検査（PHPStan ルール）。下の「直接書き込みの検査の実装で分かったこと」 | 既定の挙動は変わらない（`all` 既定。検査は `narrow`・`detect` のときだけ） |
-| 4（**改定: 2026-12-13。PR 5 を統合。人が決定**） | 旧決定では「4: 既定を `narrow` に変える（QA で `detect` に宣言外が出なくなってから。その前に QA 環境で `narrow` を切って本番相当の測定をする）」「5: PR 4 を本番で一定期間回してから、フラグと旧挙動を削除」の 2 段階だった（9 節 8）。**改定後は 1 本の PR に統合**: QA で `detect` の警告が出ないことを確認し（7.3）、QA 環境での `narrow` 測定（7.3・9 節 2）が終わったら、同じ PR で `narrow` の挙動をコードに直接組み込み、`all` ／ `detect` モードと `transaction_scope` 設定・`resolveActiveConnections()` の全 shard 版を同時に削除する。`architecture.md` 7 節・`docs/trx_pitr_synchronized_transaction.md` の注記を直す | 既定が `narrow` 相当の挙動に変わり、フラグ自体が無くなる（マージ後は旧挙動に戻せない。7.4） |
+| 4（**改定: 2026-12-13。PR 5 を統合。人が決定**） | 旧決定では「4: 既定を `narrow` に変える（QA で `detect` に宣言外が出なくなってから。その前に QA 環境で `narrow` を切って本番相当の測定をする）」「5: PR 4 を本番で一定期間回してから、フラグと旧挙動を削除」の 2 段階だった（9 節 8）。**改定後は 1 本の PR に統合**: QA で `detect` の警告が出ないことを確認し（7.3）、QA 環境での `narrow` 測定（7.3・9 節 2）が終わったら、同じ PR で `narrow` の挙動をコードに直接組み込み、`all` ／ `detect` モードと `transaction_scope` 設定・`resolveActiveConnections()` の全 shard 版を同時に削除する。`architecture.md` 7 節・`docs/archive/trx_pitr_synchronized_transaction.md` の注記を直す | 既定が `narrow` 相当の挙動に変わり、フラグ自体が無くなる（マージ後は旧挙動に戻せない。7.4） |
 
 （`resolveActiveConnections()` の同名重複の排除（3.1 の付記）は、PR 1 に含めるか独立の PR にするか、どちらでもよい。）
 

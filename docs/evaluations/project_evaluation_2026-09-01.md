@@ -235,7 +235,7 @@ CIは毎回まっさらなDBなので顕在化せず、ローカルでのみ発�
 
 ### K. 軽微
 
-- `docs/NAMING_CONVENTIONS.md` が存在しない `../CHANGELOG.md` を参照
+- `docs/api/guides/naming_conventions.md` が存在しない `../CHANGELOG.md` を参照
 
 ---
 

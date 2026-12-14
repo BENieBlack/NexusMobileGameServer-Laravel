@@ -261,7 +261,7 @@ $ git log --oneline --all -- .claude
   - アーキテクチャテスト（`api/tests/Architecture/ServiceLayerTest.php`）— Service層での直接 `save()`/`update()`/`delete()` 呼び出しを検出
   - カスタムPHPStanルール（`App\PHPStan\Rules\NoDirectEloquentSaveInServiceRule`）
   - この発想自体は良く、対象範囲を広げる価値がある
-- **trx/log シャーディング＋PITR設計が本格的**で、ドキュメントも詳細（`docs/sharding_migration_system.md`、`docs/trx_point_in_time_recovery.md` 等）
+- **trx/log シャーディング＋PITR設計が本格的**で、ドキュメントも詳細（`docs/database/sharding_migration_system.md`、`docs/archive/trx_point_in_time_recovery.md` 等）
 - **進行中の DTO→ValueObject リファクタは方向性が正しい**
   - `CurrencyBalance` が `totalAmount` を内訳から算出するよう変更され、不整合な値を持てなくなった
   - `zero()` ファクトリの導入

@@ -2,7 +2,7 @@
 
 > **⚠️ 過去の設計資料です（2026-11-03 注記）**
 > 現在のコードと食い違う箇所があります: TrxDB と LogDB の 1:1 対応は廃止され、`log_*` は `shardN` に同居する。
-> 現行の仕組みは [CLAUDE.md](../CLAUDE.md) と `.claude/`（[database.md](../.claude/database.md)・[architecture.md](../.claude/architecture.md)）を参照してください。
+> 現行の仕組みは [CLAUDE.md](../../CLAUDE.md) と `.claude/`（[database.md](../../.claude/database.md)・[architecture.md](../../.claude/architecture.md)）を参照してください。
 
 
 ## 実装完了日
@@ -124,7 +124,7 @@ PITR_ENABLE_COMPRESSION=false
 
 ### After（PITR実装後）
 
-> 以下の `DB::connection('log')` は廃止された旧設計。現在は `log_*` も `shardN` の同じトランザクションに入る（[write-transaction-shard-narrowing.md](design/write-transaction-shard-narrowing.md)）。
+> 以下の `DB::connection('log')` は廃止された旧設計。現在は `log_*` も `shardN` の同じトランザクションに入る（[write-transaction-shard-narrowing.md](../design/write-transaction-shard-narrowing.md)）。
 ```
 1. DB::connection('system')->beginTransaction()
 2. DB::connection('shard1')->beginTransaction()
@@ -263,9 +263,9 @@ php artisan pitr:verify \
 - [ ] 自動削除機能
 
 ## 参考ドキュメント
-- docs/trx_point_in_time_recovery.md（基本設計）
-- docs/log_db_sharding_design.md（LogDBシャーディング設計）
-- docs/trx_pitr_synchronized_transaction.md（同時トランザクション方式）
+- docs/archive/trx_point_in_time_recovery.md（基本設計）
+- docs/archive/log_db_sharding_design.md（LogDBシャーディング設計）
+- docs/archive/trx_pitr_synchronized_transaction.md（同時トランザクション方式）
 
 ## まとめ
 

@@ -2,7 +2,7 @@
 
 > **⚠️ 過去の設計資料です（2026-11-03 注記）**
 > 現在のコードと食い違う箇所があります: 接続名（`$connectionName`）を受け渡す API と `trx_login_bonus_history` は廃止された。状態は `trx_login_bonus`、受け取り記録は `log_action_login_bonus_receive` に入る。
-> 現行の仕組みは [CLAUDE.md](../CLAUDE.md) と `.claude/`（[database.md](../.claude/database.md)・[architecture.md](../.claude/architecture.md)）を参照してください。
+> 現行の仕組みは [CLAUDE.md](../../CLAUDE.md) と `.claude/`（[database.md](../../.claude/database.md)・[architecture.md](../../.claude/architecture.md)）を参照してください。
 
 
 ## Domain層でのカスタマイズ方法

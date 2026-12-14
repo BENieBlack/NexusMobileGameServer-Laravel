@@ -240,7 +240,7 @@ sign_up 直後・日跨ぎ前の最初の login の `trx_*_list` は、現行（
 - **全ゲーム API（10.2 節の範囲）**: `X-Platform` の欠落・不正値は **HTTP 299 / `error_code` 99003**（仮置き。`GameErrorCode::INVALID_PLATFORM`）。`maintenance` の後・認証や署名の前に返るので、冪等キーには保存されない。詳細は 10.3 節。
 - login: エラー（401 / 299(99999) / 409(40900) / 503(50300)）、冪等（`X-Unique-Request-Identifier`）、プレイヤーロック、`#[DoesNotReturnUpdatedResources]` は [title-to-home の api.md 6 節](../title-to-home/api.md) のまま。MstConfig の読み出しは、値の出どころが変わるだけで、書き込み・ロックを増やさない。MstConfig が使えないときは例外にせず既定値（db.md 4 節）なので、新しいエラーコードは**増えない**。
 - **sign_up**: 初期データを足すが、エラーコード（10004 = 既存の端末、署名の 401、429）は増えない。初期データの付与は `ResourceDeliveryService` を使わず、サービスを直接呼ぶ（例外を握りつぶさないため。db.md 8.7。仮置き）。付与の失敗（level 1 の `mst_player_level` が無いときを含む）は例外が `executeWithTransaction` まで届き、全体がロールバックされる。HTTP ステータスは `ApiExceptionRenderer`（`_BaseController::handleException` 経由）による: 例外の `getCode()` が 100〜599 ならその値、0 や文字列は 500（読んだ。実行は未確認）。sign_up は冪等ミドルウェアの対象外（未認証）で、二重送信の防止は端末の一意性（`sys_player_device`）と端末ごとのレート制限（title-to-home）。このため、**初期データの二重付与は起きない**（2 回目は 10004 で、書き込みなしでロールバック）。
-- 更新リソース（`updated_resources`。`docs/api_resources.md` の形式）: login は全量（現在値）を返す API で、`updated_resources` は使わない。**`docs/api_resources.md` の表は変更しない**（login は「現在値（全量）」、sign_up は「なし（後続の login で取得）」のまま）。ただし `is_delete` を真偽値にする変更（3.1 節）は、`updated_resources` の各行にも効くので、`docs/api_resources.md` に一文足す（S3）。
+- 更新リソース（`updated_resources`。`docs/api/guides/api_resources.md` の形式）: login は全量（現在値）を返す API で、`updated_resources` は使わない。**`docs/api/guides/api_resources.md` の表は変更しない**（login は「現在値（全量）」、sign_up は「なし（後続の login で取得）」のまま）。ただし `is_delete` を真偽値にする変更（3.1 節）は、`updated_resources` の各行にも効くので、`docs/api/guides/api_resources.md` に一文足す（S3）。
 - `GET /auth/version`・配信ファイル: 変更なし（6 節）。
 
 ## 8. 回復計算の契約（login の中の変更）
@@ -271,12 +271,12 @@ login の応答を作る `HomeUseCase` → `StaminaService::findAllStaminas`（`
 | D7 | **旧クライアントは未配布なので、互換なしで login の `trx_diamond` 化と `X-Platform` の必須化を行う**（人の決定 2026-11-14。S3 と同時でよい。Q22 の「配布状況の確認」の前提作業は解消済み） | 10.10・11.1 節 |
 | U-7 | `trx_diamond` が無いときの返し方（`null` か、0 の行を作って返すか）。仮置きは `null` | 人に確認。サインアップ時に行を作るので、新規プレイヤーでは起きない。既存プレイヤー（Q18 で補填しない）と、platform を変えた端末（Apple で作ったアカウントを Google の端末で使う）で起きる |
 | D6 | **U-8 の決定（人の回答 2026-11-14）: 「無償ダイヤは Platform を跨いだ共通管理（trx_item）なので、どちらからでも見れます」。** (1) 最終形: 無償ダイヤは `trx_item` の `free_diamond`（platform 共通）で、どの platform の端末からも見える。有償ダイヤだけが platform 別（`trx_diamond` の端末の platform の 1 行。他 platform の有償は見えない・使えないのが仕様）。(2) 暫定（別機能 free-diamond-item の移行前）: 過去に platform 別の `trx_diamond.free_amount` に入った無償ダイヤは、他 platform の端末では見えない。移行（`trx_item` へ合算して列を削除）で解消するので許容する。新規の付与は D5 で端末の platform の行に入るので、移行前でも見える。見えない分は `consumeDiamond`（全 platform 合算。変えない）では使われる。 | 11.3 節・db.md 8.6・8.8 節 |
-| U-9 | `updated_resources` の `trx_diamond_list`（`docs/api_resources.md`。login 以外の API の応答）は変えるか | 決定の対象は login のみ。**変えない前提**（人に確認）。変えるなら別 PR で `api_resources.md` ごと |
+| U-9 | `updated_resources` の `trx_diamond_list`（`docs/api/guides/api_resources.md`。login 以外の API の応答）は変えるか | 決定の対象は login のみ。**変えない前提**（人に確認）。変えるなら別 PR で `api_resources.md` ごと |
 | 決定済み | D4（`trx_diamond.free_amount` は廃止。別機能の範囲。ホームの S3 は依存しない。db.md 8.8 節）・Q15（値は API の定数）・Q17（`free_diamond` はホームの S3）・Q18（補填なし）・Q19（title-to-home の初期付与の上書き） | [db.md 8.3 節](db.md) |
 
 ## 10. 全 API 共通の契約変更: platform ヘッダー（Q16。人の決定）
 
-人の決定（2026-11-14）: 「sign_up に限らず、HTTP ヘッダーで必ず platform を渡す」。**全 API 共通の契約変更**で、S3 の範囲が広がる。ヘッダー名・範囲・エラー・旧版互換・署名は**決定済み**（9 節の Q20〜Q24。2026-11-14）。旧版クライアントは未配布で互換不要（D7。10.10 節）。「読んだ」は `api/bootstrap/app.php`・`api/routes/api.php`・`VerifyClientSignature`・`ResolveLanguage`・`GameErrorCode`・`docs/client_authentication.md`。
+人の決定（2026-11-14）: 「sign_up に限らず、HTTP ヘッダーで必ず platform を渡す」。**全 API 共通の契約変更**で、S3 の範囲が広がる。ヘッダー名・範囲・エラー・旧版互換・署名は**決定済み**（9 節の Q20〜Q24。2026-11-14）。旧版クライアントは未配布で互換不要（D7。10.10 節）。「読んだ」は `api/bootstrap/app.php`・`api/routes/api.php`・`VerifyClientSignature`・`ResolveLanguage`・`GameErrorCode`・`docs/api/guides/client_authentication.md`。
 
 ### 10.1 ヘッダー名と許可値
 
@@ -320,7 +320,7 @@ login の応答を作る `HomeUseCase` → `StaminaService::findAllStaminas`（`
 
 ### 10.6 署名（HMAC）との関係
 
-- sign_up の署名は `HMAC-SHA256("{timestamp}:{nonce}:{body}", CLIENT_SECRET)`。**ヘッダー（platform を含む）は署名の対象ではない**（`VerifyClientSignature`・`docs/client_authentication.md`。読んだ）。
+- sign_up の署名は `HMAC-SHA256("{timestamp}:{nonce}:{body}", CLIENT_SECRET)`。**ヘッダー（platform を含む）は署名の対象ではない**（`VerifyClientSignature`・`docs/api/guides/client_authentication.md`。読んだ）。
 - **決定（Q23）: 署名に含めない**（署名の仕様を変えない。クライアント・サーバー・ドキュメントの変更が要らない）。platform は**セキュリティの判断に使わない**ことを条件にする。
 - 含めない場合の改ざんの影響: 悪意のある利用者が platform を偽ると、自分のアカウントの `trx_diamond` の 0 行の `platform` が `Apple` / `Google` のどちらかになるだけ（他人には影響しない。他の API は Bearer 認証でプレイヤーが特定される）。**platform を使った認可・課金の検証・不正対策をしない**こと（課金の正当性はレシート検証。`BuyRequest` は body の `platform` と `billing_platform` を持つ）。
 - 含める場合: sign_up の署名文字列に platform を足す変更で、クライアントの署名実装・`client_authentication.md`・テストを変える（採らない案）。
@@ -427,4 +427,4 @@ overview の U7 は、クライアントが自分の OS を知っているので
 
 - サーバーのテスト: **login 側で `trx_diamond_list` をアサートするテストは無い**（`HomeSnapshotTest`・`AuthFlowTest`・`HomeUseCaseTest` は該当なし。`HomeResponse` の `trxDiamonds` 引数を使うのは `HomeUseCase` だけ）。`trx_diamond_list` をアサートしているのは `updated_resources` を見る `api/tests/Feature/Trade/TradeEndpointTest.php:121`・`Mailbox/MailboxReceiveContentTest.php:209`・`InAppPurchase/BuyEndpointTest.php:82` で、U-9 の「`updated_resources` は変えない」前提なので壊れない。`DiamondDeliveryHandler` が `Apple` の行に入ることを前提にしたテスト（`X-Platform: Apple` を既定にする 10.9 節の変更で、Apple ならそのまま通る見込み。S3 で確認）。
 - クライアント（Godot）: login の応答のパース（`trx_diamond_list` を読む箇所）。S4・S5 で変更。動画・e2e のドライバーで読むものがあれば影響（未確認）。
-- 別 PR で直すもの（このドキュメントでは直さない）: title-to-home の api.md、`docs/api_resources.md`（login の記述。U-9）、Nexus の要件・設計（`overview.md` の P6・Q14 の「クライアントが自分の platform の行を選ぶ」）。
+- 別 PR で直すもの（このドキュメントでは直さない）: title-to-home の api.md、`docs/api/guides/api_resources.md`（login の記述。U-9）、Nexus の要件・設計（`overview.md` の P6・Q14 の「クライアントが自分の platform の行を選ぶ」）。

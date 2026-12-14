@@ -9,8 +9,8 @@
 
 ## Project Documentation
 
-- [API呼び出しフロー](docs/API_FLOW.md) - APIの推奨呼び出し順序とエンドポイント仕様
-- [コーディング規約](docs/CODING_CONVENTIONS.md) - プロジェクトのコーディング規約
+- [API呼び出しフロー](../docs/api/guides/api_flow.md) - APIの推奨呼び出し順序とエンドポイント仕様
+- [コーディング規約](../docs/api/guides/coding_conventions.md) - プロジェクトのコーディング規約
 
 ## Testing
 
