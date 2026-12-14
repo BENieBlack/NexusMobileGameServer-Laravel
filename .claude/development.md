@@ -108,7 +108,7 @@ docker compose exec -T tool-php php artisan db:seed --class=AdminAccountSeeder -
 | `make shell` / `make tinker` / `make logs` | api-php のシェル / tinker / ログ |
 | `make clean` | ボリュームごと削除し、`api/vendor` も消す |
 
-`./command/sail` は Laravel Sail のラッパー。対象は既定で api-php、`--tool` / `--api` / `--service=名前` か `SAIL_SERVICE` で切り替える。`./command/sail migrate` はエラーで `make migrate` を案内する。
+`./command/sail` は Laravel Sail のラッパー。対象は既定で api-php、`--tool` / `--api` / `--service=名前` か `SAIL_SERVICE` で切り替える。`./command/sail migrate` はエラーで `make migrate` を案内する。`./command/sail up ...` は、起動の前に `docker builder prune -f`（ビルドキャッシュだけ）を実行する。溜まるとディスクが埋まり、MySQL が書けずにテスト用 DB が壊れるため（`make up` は掃除しない）。
 
 ## テストの実行
 
