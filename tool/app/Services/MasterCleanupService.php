@@ -152,7 +152,7 @@ class MasterCleanupService extends MasterDeployOperation
             }
             $id = (int) $master->id;
             $name = (string) $master->mst_database;
-            if ($name === $this->databases->baseDatabase() || $name === $this->databases->expectedBaseDatabase()) {
+            if ($name === $this->databases->naming->baseDatabase() || $name === $this->databases->naming->expectedBaseDatabase()) {
                 $keepList[] = ['sys_deploy_master_id' => $id, 'mst_database' => $name, 'reason' => 'base'];
 
                 continue;
@@ -215,7 +215,7 @@ class MasterCleanupService extends MasterDeployOperation
         }
 
         // work（実行記録が参照しないもの。名前の時刻で判定）
-        $prefix = $this->databases->prefix().'work-';
+        $prefix = $this->databases->naming->prefix().'work-';
         $like = str_replace(['\\', '_', '%'], ['\\\\', '\\_', '\\%'], $prefix).'%';
         foreach ($this->databases->connection()->select('SELECT SCHEMA_NAME AS name FROM information_schema.SCHEMATA WHERE SCHEMA_NAME LIKE ? ORDER BY SCHEMA_NAME', [$like]) as $row) {
             $name = (string) $row->name;

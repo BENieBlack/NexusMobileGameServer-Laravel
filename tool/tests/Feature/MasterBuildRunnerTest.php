@@ -10,7 +10,7 @@ use App\Services\MasterBuildRunner;
 use App\Services\MasterCacheInvalidator;
 use App\Services\MasterDeployLock;
 use App\Services\MasterDeployService;
-use App\Services\MasterVersionDatabase;
+use App\Services\MasterSchemaInspector;
 use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Carbon;
@@ -235,7 +235,7 @@ class MasterBuildRunnerTest extends TestCase
             DB::connection('master')->table($database.'.migrations')->orderBy('id')->get(['id', 'migration', 'batch'])->map(fn ($r) => (array) $r)->all(),
         );
         $this->assertCount(2, DB::connection('master')->table($database.'.migrations')->get());
-        $this->assertNotContains('migrations', (new MasterVersionDatabase)->listTables($database));
+        $this->assertNotContains('migrations', (new MasterSchemaInspector)->listTables(DB::connection('master'), $database));
     }
 
     #[Test]
@@ -243,12 +243,13 @@ class MasterBuildRunnerTest extends TestCase
     {
         $result = $this->runner()->run();
 
-        $databases = new MasterVersionDatabase;
+        $inspector = new MasterSchemaInspector;
+        $connection = DB::connection('master');
         $this->assertSame(
-            $databases->schemaFingerprint($this->appName.'-testing-master'),
-            $databases->schemaFingerprint($result['deploy']['mst_database']),
+            $inspector->schemaFingerprint($connection, $this->appName.'-testing-master'),
+            $inspector->schemaFingerprint($connection, $result['deploy']['mst_database']),
         );
-        $this->assertSame($databases->schemaFingerprint($this->appName.'-testing-master'), $result['artifact'] ? DB::connection('system')->table('sys_deploy_master')->value('schema_fingerprint') : null);
+        $this->assertSame($inspector->schemaFingerprint($connection, $this->appName.'-testing-master'), $result['artifact'] ? DB::connection('system')->table('sys_deploy_master')->value('schema_fingerprint') : null);
     }
 
     #[Test]

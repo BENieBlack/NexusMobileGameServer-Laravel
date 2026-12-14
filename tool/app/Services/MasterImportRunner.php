@@ -68,7 +68,7 @@ class MasterImportRunner extends MasterDeployOperation
         if (config('filesystems.disks.master_artifact_upstream') === null) {
             throw new MasterDeployRunException(MasterDeployRunException::UPSTREAM_NOT_CONFIGURED, '上流の disk（master_artifact_upstream）が設定されていません。', 500);
         }
-        $this->databases->assertConfiguration();
+        $this->databases->naming->assertConfiguration();
         if (preg_match(self::ARTIFACT_DIR_PATTERN, $artifactDir) !== 1) {
             throw new MasterDeployRunException(MasterDeployRunException::ARTIFACT_NOT_FOUND, "成果物のディレクトリ名の形が不正です: {$artifactDir}", 404);
         }
@@ -117,7 +117,7 @@ class MasterImportRunner extends MasterDeployOperation
             throw new MasterDeployRunException(MasterDeployRunException::RESERVED_KEY_FORBIDDEN, "予約帯の成果物（deploy_key={$deployKey}）はこの環境では import できません。", 403);
         }
         $checkList[] = ['check' => 'I2', 'result' => 'passed', 'detail' => ''];
-        $baseFingerprint = $this->databases->schemaFingerprint($this->databases->baseDatabase());
+        $baseFingerprint = $this->databases->inspector->schemaFingerprint($this->databases->connection(), $this->databases->naming->baseDatabase());
         if ((string) $manifest['schema_fingerprint'] !== $baseFingerprint) {
             throw new MasterDeployRunException(
                 MasterDeployRunException::SCHEMA_MISMATCH,
@@ -160,7 +160,7 @@ class MasterImportRunner extends MasterDeployOperation
         $this->phase('version_db');
         $reused = false;
         $restored = $existing !== null;
-        $temporaryName = $dryRun ? $this->databases->workName() : null;
+        $temporaryName = $dryRun ? $this->databases->naming->workName() : null;
         if ($existing !== null && $this->provisioner->isUsable($existing, $tables, $baseFingerprint)) {
             $reused = true;
             $databaseName = (string) $existing->mst_database;
@@ -300,11 +300,11 @@ class MasterImportRunner extends MasterDeployOperation
         $k = (int) $reference->deploy_key;
         $connection = $this->databases->connection();
         $newTables = [];
-        foreach ($this->databases->schemaDefinition($newDatabase) as $table) {
+        foreach ($this->databases->inspector->schemaDefinition($connection, $newDatabase) as $table) {
             $newTables[$table['name']] = $table;
         }
         $aTables = [];
-        foreach ($this->databases->schemaDefinition($aDatabase) as $table) {
+        foreach ($this->databases->inspector->schemaDefinition($this->databases->connection(), $aDatabase) as $table) {
             $aTables[$table['name']] = $table;
         }
 
@@ -403,7 +403,7 @@ class MasterImportRunner extends MasterDeployOperation
             if (! $this->store->pull((string) $reference->artifact_dir, $localDir)) {
                 throw $unavailable('成果物を読めない');
             }
-            $created = $this->createVersionDatabase($verified, $localDir, $reference, $dryRun ? $this->databases->workName() : null);
+            $created = $this->createVersionDatabase($verified, $localDir, $reference, $dryRun ? $this->databases->naming->workName() : null);
             $name = $created['name'];
             if (! $dryRun) {
                 DB::connection('system')->table('sys_deploy_master')->where('id', $reference->id)->update([

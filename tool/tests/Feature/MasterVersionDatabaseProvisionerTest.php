@@ -56,15 +56,15 @@ class MasterVersionDatabaseProvisionerTest extends MasterVersionedTestCase
 
     private function copyFromBuilt(): \Closure
     {
-        return fn (string $name) => $this->databases->copyRows((string) $this->deploy['mst_database'], $name);
+        return fn (string $name) => $this->databases->rows->copyRows($this->databases->connection(), (string) $this->deploy['mst_database'], $name);
     }
 
     private function orphan(bool $withRows): string
     {
-        $name = $this->databases->workName();
+        $name = $this->databases->naming->workName();
         $this->databases->createFromBase($name);
         if ($withRows) {
-            $this->databases->copyRows((string) $this->deploy['mst_database'], $name);
+            $this->databases->rows->copyRows($this->databases->connection(), (string) $this->deploy['mst_database'], $name);
         }
 
         return $name;
@@ -73,7 +73,7 @@ class MasterVersionDatabaseProvisionerTest extends MasterVersionedTestCase
     #[Test]
     public function 無ければ作って投入し往復検査を通す(): void
     {
-        $name = $this->databases->workName();
+        $name = $this->databases->naming->workName();
         [$calls, $before] = $this->recorder();
 
         $result = $this->provisioner->provision($name, $this->fingerprint, $this->tables, null, $this->copyFromBuilt(), $before);
@@ -81,7 +81,7 @@ class MasterVersionDatabaseProvisionerTest extends MasterVersionedTestCase
         $this->assertSame(['name' => $name, 'adopted' => false], $result);
         $this->assertSame([$name], $calls->getArrayCopy());
         $this->assertTrue($this->databaseExists($name));
-        $this->assertTrue($this->databases->roundTripMatches($name, $this->tables));
+        $this->assertTrue($this->databases->rows->roundTripMatches($this->databases->connection(), $name, $this->tables));
     }
 
     #[Test]
@@ -152,7 +152,7 @@ class MasterVersionDatabaseProvisionerTest extends MasterVersionedTestCase
     #[Test]
     public function 投入の失敗は_load_failed_で安全な文言になる(): void
     {
-        $name = $this->databases->workName();
+        $name = $this->databases->naming->workName();
 
         try {
             $this->provisioner->provision($name, $this->fingerprint, $this->tables, null, static function (): void {
@@ -171,7 +171,7 @@ class MasterVersionDatabaseProvisionerTest extends MasterVersionedTestCase
     #[Test]
     public function 往復検査の不一致は_load_failed(): void
     {
-        $name = $this->databases->workName();
+        $name = $this->databases->naming->workName();
 
         try {
             $this->provisioner->provision($name, $this->fingerprint, $this->tables, null, static function (): void {}, $this->recorder()[1]);
@@ -185,7 +185,7 @@ class MasterVersionDatabaseProvisionerTest extends MasterVersionedTestCase
     #[Test]
     public function force_create_は同名の判定をせず作る(): void
     {
-        $name = $this->databases->workName();
+        $name = $this->databases->naming->workName();
         [$calls, $before] = $this->recorder();
 
         $result = $this->provisioner->provision($name, $this->fingerprint, $this->tables, null, $this->copyFromBuilt(), $before, true);
@@ -197,7 +197,7 @@ class MasterVersionDatabaseProvisionerTest extends MasterVersionedTestCase
     #[Test]
     public function is_usable_は_4_条件を見て_manifest_が_null_なら往復検査を省く(): void
     {
-        $base = $this->databases->schemaFingerprint($this->databases->baseDatabase());
+        $base = $this->databases->inspector->schemaFingerprint($this->databases->connection(), $this->databases->naming->baseDatabase());
         $master = DB::connection('system')->table('sys_deploy_master')->where('id', $this->deploy['sys_deploy_master_id'])->first();
         $this->assertNotNull($master);
 

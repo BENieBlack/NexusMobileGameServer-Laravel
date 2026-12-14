@@ -301,7 +301,7 @@ abstract class MasterDeployOperation
      */
     protected function createVersionDatabase(array $manifest, string $localDir, ?object $existingMaster, ?string $temporaryName = null): array
     {
-        $name = $temporaryName ?? $this->databases->versionName((int) $manifest['deploy_key'], (string) $manifest['hash']);
+        $name = $temporaryName ?? $this->databases->naming->versionName((int) $manifest['deploy_key'], (string) $manifest['hash']);
         $tables = $this->manifestTables($manifest);
 
         return $this->provisioner->provision(
@@ -309,7 +309,7 @@ abstract class MasterDeployOperation
             (string) $manifest['schema_fingerprint'],
             $tables,
             $existingMaster === null ? null : (int) $existingMaster->id,
-            fn (string $n) => $this->databases->loadNdjson($n, $localDir, $tables),
+            fn (string $n) => $this->databases->rows->loadNdjson($this->databases->connection(), $n, $localDir, $tables),
             $this->beginCreate(...),
             $temporaryName !== null,
         );
@@ -336,7 +336,7 @@ abstract class MasterDeployOperation
      */
     protected function ensureMasterUsable(object $master, string $unavailableCode, string $schemaMismatchCode, bool $dryRun): array
     {
-        $baseFingerprint = $this->databases->schemaFingerprint($this->databases->baseDatabase());
+        $baseFingerprint = $this->databases->inspector->schemaFingerprint($this->databases->connection(), $this->databases->naming->baseDatabase());
         $manifest = $this->store->manifest((string) $master->artifact_dir);
         $tables = $manifest === null ? null : $this->manifestTables($manifest);
         if ($this->provisioner->isUsable($master, $tables, $baseFingerprint)) {
@@ -359,7 +359,7 @@ abstract class MasterDeployOperation
             );
         }
         if ($dryRun) {
-            return ['restored' => true, 'mst_database' => $this->databases->versionName((int) $verified['deploy_key'], (string) $verified['hash']), 'schema_fingerprint' => $baseFingerprint];
+            return ['restored' => true, 'mst_database' => $this->databases->naming->versionName((int) $verified['deploy_key'], (string) $verified['hash']), 'schema_fingerprint' => $baseFingerprint];
         }
 
         $this->phase('version_db');

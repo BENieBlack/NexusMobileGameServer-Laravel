@@ -14,9 +14,9 @@ use Throwable;
  *
  * 設計: docs/design/master-distribution/db.md 6.5.1（行データ）・6.6（version_db）
  *
- * - 接続は呼び出し側（`MasterVersionDatabase`）が呼び出し時に渡す。トランザクションは渡された接続の上で張る。
+ * - 接続は呼び出し側が呼び出し時に渡す（`MasterVersionDatabase::connection()`）。トランザクションは渡された接続の上で張る。
  *   読み取り専用の接続（`readConnection`）だけは、ここで `master` 接続の設定から作る
- * - `MasterVersionDatabase` の同名メソッドが委譲する。識別子の引用は `MasterDatabaseNaming::quote`、例外の文言は `MasterErrorMessage::safeMessage` を使う
+ * - `MasterVersionDatabase` が `rows` として公開し、呼び出し側が直接使う。識別子の引用は `MasterDatabaseNaming::quote`、例外の文言は `MasterErrorMessage::safeMessage` を使う
  */
 class MasterRowStore
 {

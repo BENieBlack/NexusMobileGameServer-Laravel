@@ -24,7 +24,7 @@ class MasterRollbackService extends MasterDeployOperation
      */
     public function run(int $sysDeployMasterId, array $options = []): array
     {
-        $this->databases->assertConfiguration();
+        $this->databases->naming->assertConfiguration();
         $admAccountId = isset($options['adm_account_id']) ? (int) $options['adm_account_id'] : null;
 
         if ((bool) ($options['dry_run'] ?? false)) {

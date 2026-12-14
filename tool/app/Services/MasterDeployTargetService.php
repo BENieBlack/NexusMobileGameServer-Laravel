@@ -41,7 +41,7 @@ class MasterDeployTargetService
         $nowString = $now->format('Y-m-d H:i:s');
 
         [$mode, $deployKey, $blocked] = $this->inspectConfiguration($role);
-        $baseName = $this->databases->baseDatabase();
+        $baseName = $this->databases->naming->baseDatabase();
         $baseFingerprint = $this->baseFingerprint();
 
         $sys = DB::connection('system');
@@ -200,7 +200,7 @@ class MasterDeployTargetService
 
         if ($blocked === null) {
             try {
-                $this->databases->assertConfiguration();
+                $this->databases->naming->assertConfiguration();
             } catch (MasterDeployRunException $e) {
                 $blocked = ['code' => $e->errorCode, 'message' => $e->getMessage()];
             }
@@ -212,9 +212,9 @@ class MasterDeployTargetService
     /** 基底 DB のスキーマ版（短い TTL でキャッシュ。読めなければ null） */
     private function baseFingerprint(): ?string
     {
-        $base = $this->databases->baseDatabase();
+        $base = $this->databases->naming->baseDatabase();
         try {
-            return Cache::remember('tool:master:schema_fingerprint:'.$base, self::FINGERPRINT_TTL, fn (): string => $this->databases->schemaFingerprint($base));
+            return Cache::remember('tool:master:schema_fingerprint:'.$base, self::FINGERPRINT_TTL, fn (): string => $this->databases->inspector->schemaFingerprint($this->databases->connection(), $base));
         } catch (Throwable $e) {
             report($e);
 

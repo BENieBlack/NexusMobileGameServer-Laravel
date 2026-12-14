@@ -30,8 +30,8 @@ class MasterVersionDatabaseProvisioner
 
         return $master->mst_dropped_at === null
             && $this->databases->databaseExists($name)
-            && $this->databases->schemaFingerprint($name) === $baseFingerprint
-            && ($manifestTables === null || $this->databases->roundTripMatches($name, $manifestTables));
+            && $this->databases->inspector->schemaFingerprint($this->databases->connection(), $name) === $baseFingerprint
+            && ($manifestTables === null || $this->databases->rows->roundTripMatches($this->databases->connection(), $name, $manifestTables));
     }
 
     /**
@@ -55,8 +55,8 @@ class MasterVersionDatabaseProvisioner
         if (! $forceCreate && $this->databases->databaseExists($name)) {
             $row = DB::connection('system')->table('sys_deploy_master')->where('mst_database', $name)->first();
             $adoptable = ($row === null || ($adoptableRowId !== null && (int) $row->id === $adoptableRowId))
-                && $this->databases->schemaFingerprint($name) === $schemaFingerprint
-                && $this->databases->roundTripMatches($name, $tables);
+                && $this->databases->inspector->schemaFingerprint($this->databases->connection(), $name) === $schemaFingerprint
+                && $this->databases->rows->roundTripMatches($this->databases->connection(), $name, $tables);
             if (! $adoptable) {
                 throw new MasterDeployRunException(
                     MasterDeployRunException::MST_DATABASE_COLLISION,
@@ -77,7 +77,7 @@ class MasterVersionDatabaseProvisioner
             Log::error('マスターの DB への投入に失敗', ['exception' => $e]);
             throw new MasterDeployRunException(MasterDeployRunException::LOAD_FAILED, 'DB への投入に失敗しました: '.MasterErrorMessage::safeMessage($e), 500, previous: $e);
         }
-        if (! $this->databases->roundTripMatches($name, $tables)) {
+        if (! $this->databases->rows->roundTripMatches($this->databases->connection(), $name, $tables)) {
             throw new MasterDeployRunException(MasterDeployRunException::LOAD_FAILED, "版の DB に入れた行が成果物と一致しません（往復検査の不一致）: {$name}", 500);
         }
 

@@ -2,13 +2,13 @@
 
 namespace Tests\Feature;
 
-use App\Services\MasterVersionDatabase;
+use App\Services\MasterSchemaInspector;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
- * tool の MasterVersionDatabase のスキーマ版の算出と、api 側（packages/nexus-core の MstSchemaFingerprint。
+ * tool の MasterSchemaInspector のスキーマ版の算出と、api 側（packages/nexus-core の MstSchemaFingerprint。
  * `mst:migrate-versions` が使う）の算出が、同じ DB に対して同じ値になることを確かめる。
  * tool は packages を使わないので、api 側のファイルを読み込んで比べる。実物の MySQL（db-core のテスト用 DB）に
  * 列の型・NULL 可・既定値・索引（複合・UNIQUE）を持つ表を作り、終わったら消す。設計: docs/design/master-distribution/db.md 4.4・4.8
@@ -38,12 +38,12 @@ class MstSchemaFingerprintParityTest extends TestCase
         $connection->statement('CREATE TABLE `mst_parity_b` (`id` VARCHAR(64) NOT NULL, `flag` TINYINT(1) NOT NULL DEFAULT 1, PRIMARY KEY (`id`))');
 
         $database = (string) $connection->getDatabaseName();
-        $tool = new MasterVersionDatabase;
+        $tool = new MasterSchemaInspector;
         $api = new $apiClass('master');
 
-        $definition = $tool->schemaDefinition($database);
+        $definition = $tool->schemaDefinition($connection, $database);
         $this->assertContains('mst_parity_a', array_column($definition, 'name'));
         $this->assertSame($definition, $api->definition($database));
-        $this->assertSame($tool->schemaFingerprint($database), $api->fingerprint($database));
+        $this->assertSame($tool->schemaFingerprint($connection, $database), $api->fingerprint($database));
     }
 }

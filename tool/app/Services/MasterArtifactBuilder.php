@@ -53,8 +53,8 @@ class MasterArtifactBuilder
             throw new RuntimeException('成果物の作業ディレクトリを作れません');
         }
 
-        $definition = $this->databases->schemaDefinition($database);
-        $fingerprint = $this->databases->schemaFingerprint($database, $definition);
+        $definition = $this->databases->inspector->schemaDefinition($this->databases->connection(), $database);
+        $fingerprint = $this->databases->inspector->schemaFingerprint($this->databases->connection(), $database, $definition);
 
         $dataTableList = [];
         /** @var array<int, \HashContext> $digestContexts */
@@ -62,7 +62,7 @@ class MasterArtifactBuilder
         foreach ($definition as $table) {
             $name = $table['name'];
             $hasDeployKey = in_array('deploy_key', array_column($table['columns'], 'name'), true);
-            $result = $this->databases->exportRows(
+            $result = $this->databases->rows->exportRows(
                 $database,
                 $table,
                 $localDir.'/data/'.$name.'.ndjson',

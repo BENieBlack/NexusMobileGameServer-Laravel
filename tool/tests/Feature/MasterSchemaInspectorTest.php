@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Services\MasterSchemaInspector;
-use App\Services\MasterVersionDatabase;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
@@ -80,7 +79,7 @@ class MasterSchemaInspectorTest extends TestCase
     }
 
     #[Test]
-    public function schema_fingerprintは定義のsha256で_定義を渡しても省略しても同じ_ファサードとも一致する(): void
+    public function schema_fingerprintは定義のsha256で_定義を渡しても省略しても同じ(): void
     {
         $database = $this->createTables();
         $connection = DB::connection('master');
@@ -90,11 +89,6 @@ class MasterSchemaInspectorTest extends TestCase
         $expected = hash('sha256', json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
         $this->assertSame($expected, $inspector->schemaFingerprint($connection, $database));
         $this->assertSame($expected, $inspector->schemaFingerprint($connection, $database, $definition));
-
-        $facade = new MasterVersionDatabase;
-        $this->assertSame($definition, $facade->schemaDefinition($database));
-        $this->assertSame($expected, $facade->schemaFingerprint($database));
-        $this->assertSame($inspector->listTables($connection, $database), $facade->listTables($database));
     }
 
     #[Test]
