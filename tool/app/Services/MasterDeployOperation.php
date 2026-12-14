@@ -21,8 +21,8 @@ use Throwable;
  * - 版の DB の確定（`version_db`）: 既存の使える DB の再利用・孤児の採用・成果物の行データからの新規作成（6.6）
  * - schedule キーの破棄の失敗は成功のまま警告にする（3.6）
  *
- * MasterBuildRunner もこの基底を継承する（start_at の検査・実行記録の更新・COMMIT 不明の確認・schedule キーの破棄などを共有）。
- * build は排他・実行記録の流れ（run() 内）と失敗時の DROP の範囲が違うため、runLocked・failRun は使わず自前で持つ。
+ * MasterBuildRunner もこの基底を継承し、runLocked・failRun を共有する（start_at の検査・実行記録の更新・COMMIT 不明の確認・schedule キーの破棄なども同じ）。
+ * 失敗時の DROP は、版の DB は keepDatabases（COMMIT の成否が不明）なら残し、作業用 DB（recordCreated の `$work`）は常に捨てる。
  */
 abstract class MasterDeployOperation
 {
@@ -54,6 +54,9 @@ abstract class MasterDeployOperation
 
     /** true なら失敗時に版の DB を DROP しない（sys の COMMIT の成否が不明。db.md 4.7） */
     protected bool $keepDatabases = false;
+
+    /** 作業用 DB の名前（build だけ。sys が指さないので、keepDatabases でも失敗時に捨てる） */
+    protected ?string $workDatabase = null;
 
     /** @var list<string> run の終わりに消す作業ディレクトリ */
     private array $tempDirs = [];
@@ -88,11 +91,12 @@ abstract class MasterDeployOperation
      * $body は `['response' => 応答, 'run' => 実行記録に足す列]` を返す。`run_id` は応答に足す。
      *
      * @param  Closure(): array{response: array<string, mixed>, run?: array<string, mixed>}  $body
+     * @param  array<string, mixed>  $createExtra  実行記録の作成時に足す列（build の mode）
      * @return array<string, mixed>
      *
      * @throws MasterDeployRunException
      */
-    protected function runLocked(string $kind, ?int $admAccountId, ?int $deployKey, Closure $body): array
+    protected function runLocked(string $kind, ?int $admAccountId, ?int $deployKey, Closure $body, array $createExtra = []): array
     {
         try {
             $acquired = $this->lock->acquire();
@@ -107,7 +111,7 @@ abstract class MasterDeployOperation
 
         $this->resetState();
         try {
-            $this->runId = $this->runRecord->create($kind, $admAccountId, $deployKey);
+            $this->runId = $this->runRecord->create($kind, $admAccountId, $deployKey, $createExtra);
             $out = $body();
             $this->runRecord->update($this->runId, [
                 ...($out['run'] ?? []),
@@ -174,6 +178,7 @@ abstract class MasterDeployOperation
         $this->summary = [];
         $this->runId = null;
         $this->keepDatabases = false;
+        $this->workDatabase = null;
         $this->tempDirs = [];
     }
 
@@ -192,14 +197,15 @@ abstract class MasterDeployOperation
     }
 
     /**
-     * 失敗の後始末: この run が作った DB だけを DROP し（COMMIT の成否が不明なときは残す）、失敗を実行記録に残す
+     * 失敗の後始末: この run が作った DB だけを DROP し（COMMIT の成否が不明なときは版の DB を残す。作業用 DB は常に捨てる）、失敗を実行記録に残す
      */
     private function failRun(MasterDeployRunException $e): void
     {
-        if (! $this->keepDatabases) {
-            foreach ($this->created as $name) {
-                $this->dropCreated($name);
+        foreach ($this->created as $name) {
+            if ($this->keepDatabases && $name !== $this->workDatabase) {
+                continue;
             }
+            $this->dropCreated($name);
         }
         if ($this->runId === null) {
             return;
@@ -218,8 +224,15 @@ abstract class MasterDeployOperation
         ], false);
     }
 
-    protected function recordCreated(string $name): void
+    /**
+     * 作る直前に DB 名を記録する（summary.created_database_list）。作業用 DB（`$work`）は summary.work_database にも書く
+     */
+    protected function recordCreated(string $name, bool $work = false): void
     {
+        if ($work) {
+            $this->workDatabase = $name;
+            $this->summary['work_database'] = $name;
+        }
         $this->created[] = $name;
         $this->runRecord->update($this->runId, ['summary' => $this->runRecord->encodeSummary($this->summary, $this->created)], true);
     }
