@@ -44,6 +44,7 @@
 | [api_flow](api/guides/api_flow.md) | API の推奨の呼び出し順 |
 | [client_authentication](api/guides/client_authentication.md) | sign_up の署名検証・デバイス認証 |
 | [player_request_lock](api/guides/player_request_lock.md) | 同じプレイヤーの同時リクエスト（409 / 503）と再試行 |
+| [partial_commit_recovery](api/guides/partial_commit_recovery.md) | 複数接続の commit が途中で失敗したとき（部分コミット）の、検知・整合確認・復旧の運用手順 |
 | [idempotency](api/guides/idempotency.md) | 冪等性（`X-Unique-Request-Identifier`）の実装ガイド |
 | [idempotency_implementation_summary](api/guides/idempotency_implementation_summary.md) | 冪等性の実装の完了報告（2026-03） |
 | [terms_html](api/guides/terms_html.md) | 規約の HTML の置き場・使えるタグ・改版の手順 |
