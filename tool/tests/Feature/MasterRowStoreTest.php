@@ -159,6 +159,30 @@ class MasterRowStoreTest extends MasterVersionedTestCase
     }
 
     #[Test]
+    public function 複合主キーの列順が表の列順と違っても_export_rowsは主キーの列順で並べ_copy_rowsで写した先でも同じになる(): void
+    {
+        $from = $this->newDatabase();
+        $to = $this->newDatabase();
+        $connection = DB::connection('master');
+        // 表の列順は (b, a)、主キーは (a, b)。主キーの列順なら x:1, x:2, y:1, y:2、表の列順で並べると x:1, y:1, x:2, y:2
+        foreach ([$from, $to] as $database) {
+            $connection->statement("CREATE TABLE `{$database}`.`mst_reversed` (b INT NOT NULL, a VARCHAR(255) NOT NULL, PRIMARY KEY (a, b))");
+        }
+        foreach ([[1, 'y'], [2, 'x'], [1, 'x'], [2, 'y']] as [$b, $a]) {
+            $connection->table("{$from}.mst_reversed")->insert(['a' => $a, 'b' => $b]);
+        }
+        $this->store->copyRows($connection, $from, $to);
+
+        foreach ([$from, $to] as $database) {
+            $seen = [];
+            $this->store->exportRows($database, $this->definitionOf($database, 'mst_reversed'), null, function (array $row) use (&$seen): void {
+                $seen[] = $row['a'].':'.$row['b'];
+            });
+            $this->assertSame(['x:1', 'x:2', 'y:1', 'y:2'], $seen);
+        }
+    }
+
+    #[Test]
     public function export_rowsはパスを渡さなければ書かず_空の表は0行と空文字の_s_h_a256_を返す(): void
     {
         $database = $this->newDatabase();

@@ -93,6 +93,38 @@ class MasterSchemaInspector
     }
 
     /**
+     * 行の並びに使う ORDER BY 句（`ORDER BY` の語は含まない）。主キーの昇順で、複合主キーは PRIMARY インデックスの列順（`SEQ_IN_INDEX` 順。表の列順ではない）。
+     * 文字列列は BINARY（照合順序に依らない）、数値列は数値順。主キーが無い表は全列（表の列順）。
+     * 行の書き出し（`MasterRowStore`）と配信 SQLite（`MasterDataExporter`）が同じ並びになるよう、並びはここだけで作る。
+     *
+     * @param  array{columns: list<array{name: string, type: string}>, indexes: list<array{name: string, columns: list<string>}>}  $tableDefinition  schemaDefinition() の 1 表分
+     */
+    public function primaryKeyOrderBy(array $tableDefinition): string
+    {
+        $types = [];
+        foreach ($tableDefinition['columns'] as $column) {
+            $types[$column['name']] = strtolower($column['type']);
+        }
+        $keyColumns = [];
+        foreach ($tableDefinition['indexes'] as $index) {
+            if ($index['name'] === 'PRIMARY') {
+                $keyColumns = $index['columns'];
+            }
+        }
+        if ($keyColumns === []) {
+            $keyColumns = array_keys($types);
+        }
+        $parts = [];
+        foreach ($keyColumns as $name) {
+            $quoted = MasterDatabaseNaming::quote($name);
+            $numeric = preg_match('/^(int|bigint|tinyint|smallint|mediumint|decimal|float|double|numeric)/', $types[$name] ?? '') === 1;
+            $parts[] = $numeric ? "{$quoted} ASC" : "BINARY {$quoted} ASC";
+        }
+
+        return implode(', ', $parts);
+    }
+
+    /**
      * スキーマ版（schema_fingerprint）= `mst_%` の全表の列・索引の構造の SHA-256
      *
      * @param  list<array<string, mixed>>|null  $definition  schemaDefinition() の結果（省略時はここで読む）
