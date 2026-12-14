@@ -36,16 +36,11 @@ class MasterBuildRunner extends MasterDeployOperation
 {
     private readonly MasterDeployKeyPolicy $policy;
 
-    private readonly MasterSheetValidator $validator;
-
-    private readonly MasterImportService $importService;
+    private readonly MasterSheetReader $sheetReader;
 
     private readonly MasterArtifactBuilder $builder;
 
     private readonly MasterRowDigester $rowDigester;
-
-    /** @var Closure(): GoogleSpreadsheetService */
-    private readonly Closure $sheetServiceFactory;
 
     /**
      * @param  Closure(): GoogleSpreadsheetService|null  $sheetServiceFactory  Google の認証情報が無いとコンストラクタが例外を投げるので、使うときに作る
@@ -61,14 +56,14 @@ class MasterBuildRunner extends MasterDeployOperation
         ?MasterArtifactStore $store = null,
         ?MasterDeployService $deployService = null,
         ?MasterCacheInvalidator $invalidator = null,
+        ?MasterSheetReader $sheetReader = null,
     ) {
         $this->policy = $policy ?? MasterDeployKeyPolicy::fromConfig();
-        $this->sheetServiceFactory = $sheetServiceFactory ?? fn (): GoogleSpreadsheetService => new GoogleSpreadsheetService;
-        $this->validator = $validator ?? new MasterSheetValidator($this->policy);
-        $this->importService = $importService ?? new MasterImportService;
-        $databases ??= new MasterVersionDatabase($this->importService);
+        $importService ??= new MasterImportService;
+        $this->sheetReader = $sheetReader ?? new MasterSheetReader($validator ?? new MasterSheetValidator($this->policy), $importService, $sheetServiceFactory);
+        $databases ??= new MasterVersionDatabase($importService);
         $this->builder = $builder ?? new MasterArtifactBuilder($databases, new MasterDataExporter);
-        $this->rowDigester = new MasterRowDigester($this->policy, $this->sheetServiceFactory, $this->validator, $this->importService, $databases, $this->builder);
+        $this->rowDigester = new MasterRowDigester($this->policy, null, null, $importService, $databases, $this->builder, $this->sheetReader);
         parent::__construct($lock, $databases, $invalidator, $store, $deployService);
     }
 
@@ -190,7 +185,7 @@ class MasterBuildRunner extends MasterDeployOperation
             try {
                 $loaded = $this->databases->loadFolded($work, $prepared['folded']);
             } catch (Throwable $e) {
-                throw $this->loadFailed($e);
+                throw $this->sheetReader->loadFailed($e);
             }
             $this->summary['loaded'] = $loaded;
 
@@ -198,13 +193,13 @@ class MasterBuildRunner extends MasterDeployOperation
             $this->updateRun(['phase' => 'artifact'], true);
             $localDir = sys_get_temp_dir().'/nexus-artifact-'.bin2hex(random_bytes(6));
             try {
-                $built = $this->builder->build($work, $deployKey, $localDir, $this->buildDeployKeyLookup($prepared['folded']), [
+                $built = $this->builder->build($work, $deployKey, $localDir, $this->sheetReader->buildDeployKeyLookup($prepared['folded']), [
                     'built_env' => (string) config('app.env'),
                     'built_at' => now()->utc()->format('Y-m-d H:i:s'),
                     'source_kind' => 'build',
                 ]);
             } catch (JsonException $e) {
-                throw $this->loadFailed($e);
+                throw $this->sheetReader->loadFailed($e);
             } catch (Throwable $e) {
                 Log::error('マスターの成果物の書き出しに失敗', ['exception' => $e]);
                 throw new MasterDeployRunException(
@@ -344,7 +339,7 @@ class MasterBuildRunner extends MasterDeployOperation
         return $this->rowDigester->compute($deployKey);
     }
 
-    // ---- 読む → 検証 → 畳み（版の DB も sys も変えない） ----
+    // ---- 読む → 検証 → 畳み（版の DB も sys も変えない。本体は MasterSheetReader。ここは実行記録の phase 更新だけ） ----
 
     /**
      * @return array{
@@ -356,126 +351,11 @@ class MasterBuildRunner extends MasterDeployOperation
      */
     private function prepare(int $deployKey, bool $dryRun, ?int $runId): array
     {
-        if ($runId !== null) {
-            $this->updateRun(['phase' => 'read'], true);
-        }
-        $schema = $this->loadMstSchema();
-        $assembled = $this->readSheets($schema['columns']);
-
-        if ($runId !== null) {
-            $this->updateRun(['phase' => 'validate'], true);
-        }
-        /** @var array{tables: array<string, array{entries: array<int, array<string, mixed>>, has_deploy_key_column: bool}>, error_list?: array<int, array{code: string, sheet: string, message: string}>} $assembled */
-        $validation = $this->validator->validate($assembled, $deployKey, $schema['columns'], $schema['rarity'], $dryRun);
-        $inventory = $dryRun ? MasterDeployInventory::build($assembled['tables'], (int) config('master_deploy.reserved_floor')) : null;
-        if ($validation['error_total'] > 0) {
-            $extra = ['error_total' => $validation['error_total'], 'error_count_by_code' => $validation['error_count_by_code']];
-            if ($inventory !== null) {
-                $extra['inventory'] = $inventory;
+        return $this->sheetReader->prepare($deployKey, $dryRun, function (string $phase) use ($runId): void {
+            if ($runId !== null) {
+                $this->updateRun(['phase' => $phase], true);
             }
-
-            throw new MasterDeployRunException(
-                MasterDeployRunException::SHEET_INVALID,
-                "シートの検証で {$validation['error_total']} 件の問題が見つかりました（先頭 ".count($validation['error_list']).' 件を表示）。',
-                422,
-                $validation['error_list'],
-                null,
-                $extra,
-            );
-        }
-
-        if ($runId !== null) {
-            $this->updateRun(['phase' => 'fold'], true);
-        }
-
-        return [
-            'assembled' => $assembled,
-            'folded' => MasterOverlayFolder::fold($assembled['tables'], $deployKey),
-            'validation' => $validation,
-            'inventory' => $inventory,
-        ];
-    }
-
-    /**
-     * mst の表ごとの列名と rarity 列の型（検証 V02・V09・V10 用。基底 DB から読む）
-     *
-     * @return array{columns: array<string, array<int, string>>, rarity: array<string, array<string, array{kind: 'enum', values: array<int, string>, nullable: bool}|array{kind: 'int', nullable: bool}>>}
-     */
-    protected function loadMstSchema(): array
-    {
-        $columns = [];
-        $rows = DB::connection('master')->select(
-            "SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'mst\\_%' ORDER BY TABLE_NAME, ORDINAL_POSITION"
-        );
-        foreach ($rows as $row) {
-            $columns[(string) $row->table_name][] = (string) $row->column_name;
-        }
-
-        $rarity = [];
-        foreach ($columns as $table => $columnList) {
-            if (array_intersect($columnList, ['rarity', 'bonus_rarity']) === []) {
-                continue;
-            }
-            $rarity[$table] = $this->importService->rarityColumnsOf($table, $columnList);
-        }
-
-        return ['columns' => $columns, 'rarity' => $rarity];
-    }
-
-    /**
-     * @param  array<string, array<int, string>>  $knownColumns
-     * @return array<string, mixed>
-     */
-    private function readSheets(array $knownColumns): array
-    {
-        try {
-            $service = ($this->sheetServiceFactory)();
-            $configured = $service->isConfigured();
-        } catch (Throwable $e) {
-            $configured = false;
-            $service = null;
-            Log::warning('Google スプレッドシートの設定が不正', ['exception' => $e]);
-        }
-        if ($service === null || ! $configured) {
-            throw new MasterDeployRunException(
-                MasterDeployRunException::SHEET_NOT_CONFIGURED,
-                'Google スプレッドシートのディレクトリ・認証情報が設定されていません（TOL_GOOGLE_SPREADSHEET_DIR と TOL_GOOGLE_SERVICE_ACCOUNT_JSON(_CONTENT)）。',
-                422,
-            );
-        }
-
-        try {
-            return $service->readAllMasterTabs($knownColumns);
-        } catch (Throwable $e) {
-            Log::error('Google スプレッドシートの読み込みに失敗', ['exception' => $e]);
-            throw new MasterDeployRunException(
-                MasterDeployRunException::SHEET_READ_FAILED,
-                'Google スプレッドシートの読み込みに失敗しました（再試行後）。しばらくしてからもう一度実行してください。',
-                502,
-                previous: $e,
-            );
-        }
-    }
-
-    /**
-     * row_digest 用: deploy_key 列を持たない表のために、採用行の id => 元の deploy_key を渡す
-     *
-     * @param  array<string, array{adopted: array<int, array<string, mixed>>}>  $folded
-     * @return array<string, array<string, string>>
-     */
-    private function buildDeployKeyLookup(array $folded): array
-    {
-        $lookup = [];
-        foreach ($folded as $table => $fold) {
-            if (str_ends_with($table, '__l10n')) {
-                continue;
-            }
-            foreach ($fold['adopted'] as $entry) {
-                $lookup[$table][(string) $entry['id']] = (string) ($entry['deploy_key'] ?? '');
-            }
-        }
-
-        return $lookup;
+        });
     }
 
     /**
@@ -559,7 +439,7 @@ class MasterBuildRunner extends MasterDeployOperation
             $this->databases->createFromBase($name);
             $this->databases->copyRows($work, $name);
         } catch (Throwable $e) {
-            throw $this->loadFailed($e);
+            throw $this->sheetReader->loadFailed($e);
         }
         if (! $this->databases->roundTripMatches($name, $built['data_table_list'])) {
             throw new MasterDeployRunException(
@@ -658,17 +538,5 @@ class MasterBuildRunner extends MasterDeployOperation
             'summary' => $this->encodeSummary(),
             'finished_at' => $this->nowString(),
         ], false);
-    }
-
-    private function loadFailed(Throwable $e): MasterDeployRunException
-    {
-        Log::error('マスターの DB への投入に失敗', ['exception' => $e]);
-
-        return new MasterDeployRunException(
-            MasterDeployRunException::LOAD_FAILED,
-            'DB への投入に失敗しました: '.MasterVersionDatabase::safeMessage($e),
-            500,
-            previous: $e,
-        );
     }
 }

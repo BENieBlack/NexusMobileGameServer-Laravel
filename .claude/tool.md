@@ -58,6 +58,7 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 | target・artifact-list（読み取りだけ） | `MasterDeployTargetService` | どちらも可 |
 | 版の DB・作業用 DB・基底 DB の命名と設定の検査（DB に触れない。`MasterVersionDatabase` が委譲） | `MasterDatabaseNaming` | build・import |
 | 追従検出の row_digest の計算（現在のシートを T で畳み直す。作業用 DB を作って捨てる。`MasterBuildRunner::computeRowDigest` が委譲し、finalize の既定の `digestProvider` もこれを使う） | `MasterRowDigester` | build |
+| シート・マスター定義の読み込み・検証・畳み（build の read → validate → fold と追従検出が共有。実行記録には触れない。`MasterBuildRunner`・`MasterRowDigester` が使う） | `MasterSheetReader` | build |
 
 - 順序と排他: 環境設定の検査（role・T・本番ガード）→ `GET_LOCK`（待たない。取れなければ `deploy_locked`）→ 実行記録 `tol_master_deploy_run` → 本処理。登録は system の 1 トランザクション。失敗したときはその run が新規に作った DB だけ `DROP` する。`dry_run` は実行記録を書かない（import の dry_run だけロックを取る）
 - T（畳みの上限）はリクエストにも CLI にも渡さない。`MASTER_DEPLOY_FIXED_KEY`（予約キー）か `MASTER_DEPLOY_KEY`（本物の形）のどちらか 1 つで決める
