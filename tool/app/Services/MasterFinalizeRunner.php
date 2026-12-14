@@ -28,7 +28,7 @@ class MasterFinalizeRunner extends MasterDeployOperation
     private readonly MasterDeployKeyPolicy $policy;
 
     /**
-     * @param  Closure(int): list<array{deploy_key: int, digest: string}>|null  $digestProvider  追従検出のシート読み（既定は MasterBuildRunner::computeRowDigest）
+     * @param  Closure(int): list<array{deploy_key: int, digest: string}>|null  $digestProvider  追従検出のシート読み（既定は MasterRowDigester::compute）
      */
     public function __construct(
         ?Closure $digestProvider = null,
@@ -41,7 +41,7 @@ class MasterFinalizeRunner extends MasterDeployOperation
     ) {
         parent::__construct($lock, $databases, $invalidator, $store, null, null, $verifier);
         $this->policy = $policy ?? MasterDeployKeyPolicy::fromConfig();
-        $this->digestProvider = $digestProvider ?? static fn (int $deployKey): array => (new MasterBuildRunner)->computeRowDigest($deployKey);
+        $this->digestProvider = $digestProvider ?? static fn (int $deployKey): array => (new MasterRowDigester)->compute($deployKey);
     }
 
     /**
