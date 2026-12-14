@@ -7,7 +7,6 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use PDO;
 use RuntimeException;
 use Throwable;
@@ -35,57 +34,57 @@ class MasterVersionDatabase
     public const AUTO_COLUMNS = ['created_at', 'updated_at'];
 
     /** DB 名に使う hash の長さ（先頭 16 文字。決定） */
-    public const HASH_LENGTH = 16;
+    public const HASH_LENGTH = MasterDatabaseNaming::HASH_LENGTH;
 
     /** `len(APP_NAME) + len(env)` の上限（hash 16 文字が 64 文字の名前に収まる条件。db.md 4.2） */
-    public const NAME_BASE_MAX = 28;
+    public const NAME_BASE_MAX = MasterDatabaseNaming::NAME_BASE_MAX;
 
     private const INSERT_CHUNK = 500;
 
     private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR;
 
+    private ?MasterDatabaseNaming $naming = null;
+
     public function __construct(private readonly ?MasterImportService $importService = null) {}
 
-    // ---- 命名（4.1・4.2） ----
+    // ---- 命名（4.1・4.2）。実体は MasterDatabaseNaming ----
 
     public function appName(): string
     {
-        return (string) config('app.name');
+        return $this->naming()->appName();
     }
 
     public function env(): string
     {
-        return (string) config('app.env');
+        return $this->naming()->env();
     }
 
     /** 基底 DB の期待する名前 `{APP_NAME}-{env}-master` */
     public function expectedBaseDatabase(): string
     {
-        return $this->appName().'-'.$this->env().'-master';
+        return $this->naming()->expectedBaseDatabase();
     }
 
     /** tool の `mst` 接続が指す DB（基底 DB） */
     public function baseDatabase(): string
     {
-        return (string) config('database.connections.master.database');
+        return $this->naming()->baseDatabase();
     }
 
     /** 自環境の版の DB・作業用 DB の接頭辞（末尾のハイフンを含む） */
     public function prefix(): string
     {
-        return $this->expectedBaseDatabase().'-';
+        return $this->naming()->prefix();
     }
 
     public function versionName(int $deployKey, string $hash): string
     {
-        return $this->prefix().$deployKey.'-'.substr($hash, 0, self::HASH_LENGTH);
+        return $this->naming()->versionName($deployKey, $hash);
     }
 
     public function workName(?CarbonInterface $now = null): string
     {
-        $time = ($now ?? now())->copy()->utc()->format('YmdHis');
-
-        return $this->prefix().'work-'.$time.'-'.Str::lower(Str::random(4));
+        return $this->naming()->workName($now);
     }
 
     /**
@@ -95,21 +94,12 @@ class MasterVersionDatabase
      */
     public function assertConfiguration(): void
     {
-        $length = strlen($this->appName()) + strlen($this->env());
-        if ($length > self::NAME_BASE_MAX) {
-            throw new MasterDeployRunException(
-                MasterDeployRunException::MST_DATABASE_NAME_TOO_LONG,
-                'APP_NAME と APP_ENV の長さの合計が '.self::NAME_BASE_MAX.' 文字を超えています（版の DB の名前が 64 文字に収まりません）: '.$length,
-                500,
-            );
-        }
-        if ($this->baseDatabase() !== $this->expectedBaseDatabase()) {
-            throw new MasterDeployRunException(
-                MasterDeployRunException::BASE_DATABASE_MISMATCH,
-                "tool の master 接続の database（{$this->baseDatabase()}）が {APP_NAME}-{APP_ENV}-master（{$this->expectedBaseDatabase()}）と一致しません。api と tool の APP_NAME・APP_ENV・DB_MASTER_DATABASE を揃えてください。",
-                500,
-            );
-        }
+        $this->naming()->assertConfiguration();
+    }
+
+    private function naming(): MasterDatabaseNaming
+    {
+        return $this->naming ??= new MasterDatabaseNaming;
     }
 
     // ---- DB の存在・作成・削除（4.3・4.6） ----
@@ -147,10 +137,8 @@ class MasterVersionDatabase
      */
     public function assertOwnName(string $database): void
     {
-        $prefix = $this->prefix();
-        if (! str_starts_with($database, $prefix) || strlen($database) <= strlen($prefix)
-            || $database === $this->baseDatabase() || $database === $this->expectedBaseDatabase()
-            || preg_match('/^[A-Za-z0-9_-]+$/D', $database) !== 1) {
+        if (! $this->naming()->isOwnName($database)) {
+            $prefix = $this->prefix();
             throw new MasterDeployRunException(
                 MasterDeployRunException::DROP_FORBIDDEN,
                 "この名前の DB は作成・削除できません（自環境の接頭辞 {$prefix} が付いた版の DB・作業用 DB だけ）: {$database}",
