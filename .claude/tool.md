@@ -59,6 +59,7 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 | 版の DB・作業用 DB・基底 DB の命名と設定の検査（DB に触れない。`MasterVersionDatabase` が委譲） | `MasterDatabaseNaming` | build・import |
 | 追従検出の row_digest の計算（現在のシートを T で畳み直す。作業用 DB を作って捨てる。`MasterBuildRunner::computeRowDigest` が委譲し、finalize の既定の `digestProvider` もこれを使う） | `MasterRowDigester` | build |
 | シート・マスター定義の読み込み・検証・畳み（build の read → validate → fold と追従検出が共有。実行記録には触れない。`MasterBuildRunner`・`MasterRowDigester` が使う） | `MasterSheetReader` | build |
+| 版の DB・基底 DB のスキーマ検査（`mst_%` の表の一覧・構造・スキーマ版。接続は呼び出し側が渡す。`MasterVersionDatabase` が委譲し、api 側 `MstSchemaFingerprint` と同じ算出） | `MasterSchemaInspector` | build・import |
 
 - 順序と排他: 環境設定の検査（role・T・本番ガード）→ `GET_LOCK`（待たない。取れなければ `deploy_locked`）→ 実行記録 `tol_master_deploy_run` → 本処理。登録は system の 1 トランザクション。失敗したときはその run が新規に作った DB だけ `DROP` する。`dry_run` は実行記録を書かない（import の dry_run だけロックを取る）
 - T（畳みの上限）はリクエストにも CLI にも渡さない。`MASTER_DEPLOY_FIXED_KEY`（予約キー）か `MASTER_DEPLOY_KEY`（本物の形）のどちらか 1 つで決める
@@ -89,7 +90,7 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 
 - 終了コード: 0 成功（警告つきを含む）/ 1 実行中の失敗・想定外 / 2 入力・検証の失敗 / 3 排他 / 4 環境・状態の前提で拒否（対応表は `App\Support\MasterDeployFailure::exitCode`）
 - 出力は結果の表と `error_list` を標準出力に。日時は UTC に JST を併記する。`adm_account_id` は null で記録される
-- `mst:migrate-versions`（api 側。版の DB 全部にマイグレーションを流して `schema_fingerprint` を更新する）は凍結後に使う。tool の build・import と同じ `MasterDeployLock` の名前のロックを取る。指紋の算出とロック名は tool と同じで、`packages/nexus-core/src/MasterDeploy/` と tool の `MasterVersionDatabase`・`MasterDeployLock` が互いのコメントで参照し、一致は tool の `MstSchemaFingerprintParityTest`・`MasterDeployLockNameParityTest` が確かめる
+- `mst:migrate-versions`（api 側。版の DB 全部にマイグレーションを流して `schema_fingerprint` を更新する）は凍結後に使う。tool の build・import と同じ `MasterDeployLock` の名前のロックを取る。指紋の算出とロック名は tool と同じで、`packages/nexus-core/src/MasterDeploy/` と tool の `MasterSchemaInspector`（`MasterVersionDatabase` が委譲）・`MasterDeployLock` が互いのコメントで参照し、一致は tool の `MstSchemaFingerprintParityTest`・`MasterDeployLockNameParityTest` が確かめる
 
 #### テスト
 
