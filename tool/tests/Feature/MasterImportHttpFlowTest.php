@@ -31,7 +31,7 @@ class MasterImportHttpFlowTest extends MasterVersionedTestCase
         $this->lock->shouldReceive('isFree')->andReturn(true)->byDefault();
 
         $account = new AdmAccount;
-        $account->forceFill(['id' => 7, 'name' => 'operator', 'email' => 'flow@example.com']);
+        $account->forceFill(['id' => 7, 'name' => 'admin', 'email' => config('auth.super_admin_email')]);
         $this->actingAs($account);
 
         // target はコンテナから作られるので、ロックだけモックにする（IS_FREE_LOCK は MySQL 専用）

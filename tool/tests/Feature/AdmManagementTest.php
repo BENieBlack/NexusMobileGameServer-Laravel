@@ -17,8 +17,9 @@ class AdmManagementTest extends TestCase
         parent::setUp();
         Artisan::call('migrate:fresh', ['--database' => 'admin', '--path' => 'database/migrations/admin', '--force' => true]);
         $this->actingAs(AdmAccount::create([
-            'name' => 'operator',
-            'email' => 'operator@example.com',
+            // アカウント・ロール・ページの管理はスーパー管理者だけ（routes/web.php の super.admin）
+            'name' => 'admin',
+            'email' => config('auth.super_admin_email'),
             'password' => Hash::make('password'),
         ]));
     }

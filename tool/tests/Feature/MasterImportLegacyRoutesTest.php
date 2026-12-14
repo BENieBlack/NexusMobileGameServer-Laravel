@@ -23,7 +23,7 @@ class MasterImportLegacyRoutesTest extends TestCase
         parent::setUp();
 
         $account = new AdmAccount;
-        $account->forceFill(['id' => 7, 'name' => 'operator', 'email' => 'legacy-routes@example.com']);
+        $account->forceFill(['id' => 7, 'name' => 'admin', 'email' => config('auth.super_admin_email')]);
         $this->actingAs($account);
         Storage::fake();
     }
