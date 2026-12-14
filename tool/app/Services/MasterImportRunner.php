@@ -79,7 +79,7 @@ class MasterImportRunner extends MasterDeployOperation
         $deployKey = (int) substr($artifactDir, 0, 10);
 
         if ($dryRun) {
-            return $this->withLockNoRecord(fn (): array => $this->process($artifactDir, $startAtInput, true)['response']);
+            return $this->withLockOnly(fn (): array => $this->process($artifactDir, $startAtInput, true)['response']);
         }
 
         return $this->runLocked('import', $admAccountId, $deployKey, fn (): array => $this->process($artifactDir, $startAtInput, false));

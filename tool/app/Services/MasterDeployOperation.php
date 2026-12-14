@@ -154,14 +154,14 @@ abstract class MasterDeployOperation
     }
 
     /**
-     * 実行記録を作らずにロックだけ取って $body を実行する（dry_run）。一時の DB・作業ディレクトリは必ず片付ける
+     * ロックだけ取って $body を実行する（実行記録は作らない。dry_run と、自分で実行記録を書く ResolveUnknown が使う）。一時の DB・作業ディレクトリは必ず片付ける
      *
      * @template T
      *
      * @param  Closure(): T  $body
      * @return T
      */
-    protected function withLockNoRecord(Closure $body): mixed
+    protected function withLockOnly(Closure $body): mixed
     {
         try {
             $acquired = $this->lock->acquire();
