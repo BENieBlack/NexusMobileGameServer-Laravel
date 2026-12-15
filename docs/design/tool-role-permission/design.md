@@ -41,7 +41,7 @@
 - 第 1 段の `super.admin`（`EnsureSuperAdmin`）は `bootstrap/app.php` で `alias` し、`prependToPriorityList(before: SubstituteBindings::class, ...)` でルートモデルバインディングより前に置いてある。拒否は 403 と警告ログ（アカウント ID・メソッド・パス。本文は残さない）
 - 画面: Inertia（`DashboardLayout.vue` の側面メニューは `/master-import` の 1 項目だけ。ヘッダーのロゴが `/dashboard`）と Blade（`adm/*`・`players/*`・`dashboard.blade.php`）が混在。`resources/` から `/adm/*` へのリンクは見つからなかった（URL を直接開く。**読んだ**）
 - ログイン後の行き先は `redirect()->intended('/dashboard')`（`Auth/LoginController.php`）。`/` は `/dashboard` へのリダイレクト（`routes/web.php`）
-- セッションは `SESSION_DRIVER` 既定が `database`（`config/session.php`）。`sessions` テーブルに `user_id` がある。`AuthenticateSession` は使っていない（**読んだ**）
+- セッションは `SESSION_DRIVER` 既定が `database`（`config/session.php`）。`sessions` テーブルに `user_id` がある。ただし `.env.example` の `SESSION_DRIVER` の既定は `file`（実機も `file`。**確かめた**）。第 2 段で、認証済みルートに `AuthenticateSession` を足した（8.2）
 
 ## 3. ページ ID の定義
 
@@ -246,9 +246,11 @@ H4: 本番などの DB の `adm_permission` は空。**反転の移行は書か�
 1. `sessions` の `user_id` の行を削除する（ドライバが `database` のとき）
 2. **`remember_token` を `Str::random(60)` で作り直して保存する**。理由: ログイン画面に「ログイン状態を保持する」があり（`login.blade.php`）、`LoginController` は `Auth::attempt($credentials, $request->boolean('remember'))` で remember cookie を発行する。**パスワードの変更だけでは `remember_token` は変わらず**（`AdmManagementController::updateAccount` は `password` だけを更新する。**読んだ**）、`sessions` の行を消しても remember cookie で再ログインされる。`remember_token` を変えると、古い cookie は無効になる
 
-（`AuthenticateSession` は使っていない〔2 節〕。上の 2 つで足りる）。**自分自身のパスワードを変えたときも同じ**で、その場でログアウトされる（現在のセッションも失効する。仕様。再ログインすればよい）。9 節に「自分のパスワードを変えると、現在のセッションが失効する」のテストを入れる。全体の理由: 退職・異動に伴うパスワード変更のときに、盗まれたセッション・cookie が残るのを防ぐ。
+3. **認証済みルートに `AuthenticateSession` を付ける**（`routes/web.php` の `auth` グループ。`auth` の後ろ）。セッションにパスワードのハッシュを持たせ、DB と合わなくなったセッションを無効にする（ログイン画面へのリダイレクト。XHR は 401）。理由: 当初は 1 と 2 で足りるとして `AuthenticateSession` を使わなかったが、**`.env.example` の `SESSION_DRIVER` の既定が `file` で、`sessions` の削除は `database` のときだけ効く**。実機（`file`）で、担当者でログインしたまま、スーパー管理者がパスワードを変えても、担当者が次のリクエストで `/master-import` を開けた（**確かめた**）。`AuthenticateSession` はドライバに依らず効く。1 は `database` のときの二重の防御として残す
 
-**権限を落としたとき**（ロールを外した・ロールの許可を減らした）は、判定が毎回 DB なので**即時に効き**（4.7）、セッションの失効は要らない。ただし**アカウントを使えなくしたい**ときは、ロールを全部外すだけでなく、パスワードの変更と、上の 2 つの失効を組にする（8.5）。`SESSION_DRIVER` が `database` でない環境では、`sessions` の削除は効かない（`remember_token` の作り直しは効く。本番の設定は**未確認**。11 節 D5）。
+**自分自身のパスワードを変えたときも同じ**で、その場でログアウトされる（現在のセッションも失効する。仕様。再ログインすればよい）。9 節に「自分のパスワードを変えると、現在のセッションが失効する」のテストを入れる。全体の理由: 退職・異動に伴うパスワード変更のときに、盗まれたセッション・cookie が残るのを防ぐ。
+
+**権限を落としたとき**（ロールを外した・ロールの許可を減らした）は、判定が毎回 DB なので**即時に効き**（4.7）、セッションの失効は要らない。ただし**アカウントを使えなくしたい**ときは、ロールを全部外すだけでなく、パスワードの変更と、上の 2 つの失効を組にする（8.5）。`SESSION_DRIVER` が `database` でない環境では、`sessions` の削除は効かないが、`AuthenticateSession` と `remember_token` の作り直しが効く（本番の設定は**未確認**。11 節 D5）。
 
 ### 8.3 公開リポジトリへの記載
 
@@ -321,14 +323,15 @@ H4: 本番などの DB の `adm_permission` は空。**反転の移行は書か�
 | D2 | 読み取り（ダッシュボード・プレイヤー・マスターの読み取り）も許可リストにする（PR 4 で、許可の無い担当者は何も見られなくなる） | A 全部を許可リストにする / B 書き込み系だけ許可リストにし、読み取りは全員（第 1 段のまま） | A。H1「運営の担当ごとに権限を分けたい」の範囲として。B は PR 4 の影響が小さい（付け忘れで担当者が 403 になる事故が無い）ので、段階を踏みたければ B から出して A へ進める。**この設計は A で書いた**。B にすると `player.*`・`dashboard`・`master.view` の ID と、6.3 の `/` の行き先が要らなくなる |
 | D3 | マスターの書き込みの ID の分け方（3.3 の 4 つ）と、`clear-cache` の扱い | 4 つ / 1 つにまとめる / 操作ごとに 10 個。`clear-cache` は「`import`・`switch`・`maintenance` のいずれか」/ `master.maintenance` だけ / 独立の ID を足す。`resolve-unknown` は `maintenance`（DB の DROP と配信の確定を伴う）/ `master.switch` | 4 つ（`master.build`・`master.import`・`master.switch`・`master.maintenance`）。`clear-cache` はいずれか 1 つ（通常の運用の再試行に使うため。`master.maintenance` だけにすると `master.import` だけの担当者に DROP を渡すことになる）。`resolve-unknown` は `maintenance`。特に緊急停止・巻き戻し（`master.switch`）を import と分けるか、`clear-cache` の例外が許せるかは、運営の実際の担当の分け方に依る |
 | D4 | `dry_run` を本実行と分けるか | 分けない（ルートの単位。推奨）/ 分ける（`dry_run` だけ許可する ID を足す。判定がリクエストの値に依る） | 分けない。分けるなら、コントローラーの中での判定になり、ルートの付け漏れのテストが効かなくなる |
-| D5 | パスワード変更時のセッション・remember cookie の失効（8.2: `sessions` の削除と `remember_token` の再発行）を入れるか | 入れる / 入れない | 入れる。`remember_token` の再発行は `SESSION_DRIVER` に依らず効く。本番の `SESSION_DRIVER` が `database` かは確かめられていない |
+| D5 | パスワード変更時のセッション・remember cookie の失効（8.2: `sessions` の削除と `remember_token` の再発行）を入れるか | 入れる / 入れない | 入れる。`AuthenticateSession`（8.2 の 3）と `remember_token` の再発行は `SESSION_DRIVER` に依らず効く。`sessions` の削除は `database` のときだけ。本番の `SESSION_DRIVER` が `database` かは確かめられていない |
 | D6 | ロールの保存時の依存の検証（3.3）: `master.*` に `master.view`、`player.detail`・`player.log` に `player.list` | 検証エラー（推奨）/ 自動で足す / 検証しない（許可があっても `/` が 403 になる担当者が出る） | 検証エラー。自動で足さない（人が見える形で付ける） |
 | D7 | `local` ディスクの `serve` を落とす（3.5） | 落とす（推奨）/ 残して例外リストに載せる（署名つきの前提を確かめた上で） | 落とす |
 
 ### 11.2 確かめられなかったこと（未確認）
 
 - 各環境の `adm_permission` が空か（H4 は人の決定。DB は見ていない）
-- 本番・QA の `SESSION_DRIVER`（`database` 以外なら `sessions` の削除は効かない。`remember_token` の再発行は効く）
+- remember cookie 経由の再ログインで、パスワードのハッシュがセッションに入るか（`AuthenticateSession` と remember cookie の相互作用）は、実機・テストとも未確認。`remember_token` の作り直しで古い cookie が無効になることは `AdmManagementTest` が見ている
+- 本番・QA の `SESSION_DRIVER`（`database` 以外なら `sessions` の削除は効かない。`AuthenticateSession` と `remember_token` の再発行は効く）
 - `storage.local` が署名なしで返るか（フレームワークの実装。vendor は読まない）と、登録されるルートの全部（`php artisan route:list`。実装 PR で確かめる。3.5）
 - ログの保管先・保管期間（8.1）
 - 複数 ID のミドルウェア引数（`page.access:a,b,c`）の挙動と、`master.import` だけの担当者が `clear-cache` を通ること（実装後に 9 節のテストで固定する）

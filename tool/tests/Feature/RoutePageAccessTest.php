@@ -84,14 +84,28 @@ class RoutePageAccessTest extends TestCase
         $role->permittedPages()->sync(array_map(fn (AdminPage $page): string => $page->value, $pages));
         $account->roles()->syncWithoutDetaching([$role->id]);
         // 判定は許可済み ID をインスタンスに保持するので、毎回取り直したインスタンスでログインする
+        $this->switchAccount();
         $this->actingAs($account->fresh());
 
         return $account;
     }
 
+    /**
+     * 同じテストの中で別のアカウントに切り替える前に、前のアカウントのセッションを捨てる
+     *
+     * 実ルートには AuthenticateSession が付いていて、セッションに残った前のアカウントのパスワードのハッシュが
+     * 次のアカウントのものと合わないと、セッションを無効にする（302）。ブラウザを替えるのと同じ扱いにする
+     */
+    private function switchAccount(): void
+    {
+        $this->flushSession();
+        $this->app['auth']->forgetGuards();
+    }
+
     private function loginAsSuperAdmin(): AdmAccount
     {
         $account = $this->makeAccount('admin', config('auth.super_admin_email'));
+        $this->switchAccount();
         $this->actingAs($account);
 
         return $account;
