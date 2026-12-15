@@ -33,7 +33,8 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // HTTP で配る用途が無く、認証なしの storage.local ルートを作らないため false
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],

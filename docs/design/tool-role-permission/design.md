@@ -111,6 +111,7 @@ enum は次を持つ（名前は仮置きでなく決定。実装でぶれない
 - `/up`: `bootstrap/app.php` の `health: '/up'`（**読んだ**）。認証なしで応答する前提のルートなので、9 節の検査の明示リストの例外にする
 - `storage.local`: `config/filesystems.php` の `local` ディスクに **`'serve' => true`**（root は `storage/app/private`。**読んだ**）。`serve` が真だと、Laravel が `storage/{path}` のルート（`storage.local`）を登録し、`auth` を通らない。公開される範囲は、このディスクの root 以下のファイルで、**署名なしで返るか・署名つきの URL だけか**はフレームワークの実装による（vendor は読んでいないので**未確認**。私が知る範囲では private のディスクは署名つきの一時 URL だけだが、確かめていない）。このディスクを使う側は `MasterImportController` の `Storage::put/get/exists`（キャッシュのファイル）で、**HTTP で配る使い方・`temporaryUrl` の呼び出しは `tool/app` に無い**（読んだ）
 - **決定: (ii) `local` ディスクの `serve` を `false` にする**（PR 1 に含める。`storage.local` が消えるのは挙動の変更だが、tool に配信の用途が無いので、画面・ルートの結果は変わらない。PR 1 の確認に「`storage.local` が無い」を書く）。理由: HTTP で配る用途が無いので、認証なしの入口を残す理由が無い。`serve` を落とせば `storage.local` は登録されず、9 節の例外リストも `/up` と `/login` だけで済む。(i) 例外リストに載せて残す案は、署名つきの前提が未確認なので採らない
+- **`_inertia/devtools/*`（実装 PR 1 のレビューで判明）**: `inertiajs/inertia-laravel` の DevTools が、`APP_ENV=local` のときだけ `GET _inertia/devtools/entries`・`GET _inertia/devtools/entries/{id}` を認証なしで登録する（`route:list` で実測。testing・production・qa では登録されない。`Authorize` の中身は vendor を読んでいないので未確認）。9 節の検査は testing で走るので、これらは検査に出ない。本番・QA には出ないことをテストで固定し、local の公開をどうするか（設定で切る・許容する）は人の判断事項
 - 実機の `php artisan route:list` は実行できないので、登録されるルートの全部は**未確認**。実装 PR で `route:list` を確かめ、`serve` を落とした後に `storage.local` が無いことと、認証なしのルートが `/login`・`/up` だけであることを PR 本文に書く（11.2）
 
 ## 4. 判定

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsurePageAccess;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Support\TrustedProxies;
@@ -28,9 +29,12 @@ $app = Application::configure(basePath: dirname(__DIR__))
         // スーパー管理者だけを通す（アカウント管理・マスターの書き込み。routes/web.php）
         $middleware->alias([
             'super.admin' => EnsureSuperAdmin::class,
+            // ページ ID の許可を持つアカウントだけを通す（担当者のロールの許可リスト。PR 1 時点ではルートに付けていない）
+            'page.access' => EnsurePageAccess::class,
         ]);
         // ルートモデルバインディング（存在しない ID で 404）より前に判定する。後ろだと、担当者にロール・ページの ID の有無が分かってしまう
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureSuperAdmin::class);
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsurePageAccess::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

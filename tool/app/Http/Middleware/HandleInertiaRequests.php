@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Admin\AdmAccount;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -43,6 +44,9 @@ class HandleInertiaRequests extends Middleware
                     'name' => $request->user()->name,
                     'email' => $request->user()->email,
                 ] : null,
+                // 許可されたページ ID（スーパー管理者は全 ID）。メニュー・ボタンの出し分け用で、判定の正はサーバー側。未ログインは空・false
+                'permitted_pages' => $request->user() instanceof AdmAccount ? $request->user()->permittedPageIds() : [],
+                'is_super_admin' => $request->user() instanceof AdmAccount && $request->user()->isSuperAdmin(),
             ],
             'flash' => [
                 'success' => $request->session()->get('success'),
