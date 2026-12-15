@@ -10,6 +10,7 @@
         @csrf
         <label>ロールID<input name="id" value="{{ old('id') }}" required></label>
         <label>ロール名<input name="name" value="{{ old('name') }}" required></label>
+        @include('adm.partials.page-checkboxes')
         <button type="submit">作成</button>
     </form>
 </div>

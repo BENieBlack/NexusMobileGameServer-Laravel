@@ -6,5 +6,8 @@
 <label>名前<input name="name" value="{{ old('name', $account->name) }}" required></label>
 <label>メールアドレス<input type="email" name="email" value="{{ old('email', $account->email) }}" required></label>
 <label>新しいパスワード<input type="password" name="password"></label>
-<label>新しいパスワード確認<input type="password" name="password_confirmation"></label><button>更新</button></form></div>
+<label>新しいパスワード確認<input type="password" name="password_confirmation"></label>@unless ($account->isSuperAdmin())
+@include('adm.partials.role-checkboxes', ['checkedRoleIds' => $assignedRoleIds])
+@endunless
+<button>更新</button></form></div>
 @endsection
