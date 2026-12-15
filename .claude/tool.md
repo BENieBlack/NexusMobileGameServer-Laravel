@@ -126,9 +126,14 @@ master を使うテストは実 MySQL（db-core）に、テストごとの使い
 
 ## 権限
 
-- `adm_role`（ID は文字列）と `adm_page`（ID は文字列。例 `master.items`）を `adm_permission` で結ぶ。`adm_permission` は**拒否リスト**で、ロールに対して見せないページを登録する（`AdmRole::deniedPages()`）
+- `adm_role`（ID は文字列）と `adm_page`（ID は文字列。例 `master.items`）を `adm_permission` で結ぶ。`adm_permission` は**許可リスト**で、ロールに許可するページを登録する（`AdmRole::permittedPages()`。下の PR 1 の記述）
 - アカウントとロールは `adm_account_role` で多対多
-- 判定は `AdmAccount::canAccessPage($pageId)`。スーパー管理者（name が `admin` かつ email が `config('auth.super_admin_email')`。既定は `admin@example.com`、`ADMIN_INITIAL_EMAIL` を渡していればその値）は常に可、それ以外は所属ロールのどれかが拒否していれば不可
+- 判定は `AdmAccount::canAccessPage($pageId)`。スーパー管理者（name が `admin` かつ email が `config('auth.super_admin_email')`。既定は `admin@example.com`、`ADMIN_INITIAL_EMAIL` を渡していればその値）は常に可、それ以外は所属ロールのどれかが許可していれば可（許可リスト。下の PR 1 の記述）
 - **スーパー管理者だけのゲート**（`super.admin`、`App\Http\Middleware\EnsureSuperAdmin`）: アカウント・ロール・ページの管理（`adm/*`）と、マスターの書き込み系の POST（`master-import` の build・import・finalize・rollback・cancel-schedule・cleanup・clear-cache・resolve-unknown・deactivate・activate）は、スーパー管理者でなければ 403（警告ログにアカウント ID・メソッド・パスを残す。本文は残さない）。ダッシュボード・プレイヤー・マスターの読み取り（GET）は、ログイン済みの全員が入れる。スーパー管理者の名前とメールアドレスは、画面から変えられない（変えると誰もスーパー管理者でなくなる）
 - 残課題: 画面（`resources/views/adm/*`・`DashboardLayout.vue`・`MasterImport/Index.vue`）のメニューやボタンは、スーパー管理者でない担当者にも見える。押すと 403 になる。表示を出し分けるのは、許可リストを入れる段階で行う
-- 担当者のロールで画面ごとに許可する形（`adm_permission` を許可リストとして使う）は、これから入れる。今の `canAccessPage()`（拒否リスト）は、ルートからは呼ばれていない。許可リストにする場合、既存の `adm_permission` の行が「拒否」の意味で入っていれば反転の移行が要る
+- 担当者のロールで画面ごとに許可する形（設計: `docs/design/tool-role-permission/design.md`）は段階的に入れている。**PR 1 の時点の事実**（全面の書き直しは PR 4）:
+  - `adm_permission` は**許可リスト**（行がある `(ロール, ページ)` だけが許可。`AdmRole::permittedPages()`・`AdmPage::permittingRoles()`）。ページ ID は `App\Support\AdminPage`（enum）が正本
+  - `AdmAccount::canAccessPage(AdminPage|string)` は許可リストで判定する（スーパー管理者は常に可、所属ロールの和集合、enum に無い値・ロール無し・許可が空は不可）。許可済み ID はインスタンスに 1 回のクエリで保持する（`refresh()`・`forgetPermittedPages()` で捨てる）
+  - ミドルウェア `page.access`（`EnsurePageAccess`）は登録済みだが、**`routes/web.php` のルートにはまだ付けていない**（挙動は第 1 段のまま）
+  - `HandleInertiaRequests` が `auth.permitted_pages`・`auth.is_super_admin` を共有する（画面ではまだ使っていない）
+  - `local` ディスクの `serve` は `false`（認証なしの `storage.local` ルートを作らない）

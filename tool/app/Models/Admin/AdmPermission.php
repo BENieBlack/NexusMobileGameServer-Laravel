@@ -4,6 +4,9 @@ namespace App\Models\Admin;
 
 use Illuminate\Database\Eloquent\Model;
 
+/**
+ * ロールに許可するページ（許可リスト）。行が有る組み合わせだけが許可で、行が無ければ許可しない。
+ */
 class AdmPermission extends Model
 {
     protected $connection = 'admin';

@@ -18,9 +18,11 @@ class AdmPage extends Model
     protected $fillable = ['id'];
 
     /**
+     * このページを許可しているロール（adm_permission は許可リスト）
+     *
      * @return BelongsToMany<AdmRole, $this>
      */
-    public function denyingRoles(): BelongsToMany
+    public function permittingRoles(): BelongsToMany
     {
         return $this->belongsToMany(
             AdmRole::class,
