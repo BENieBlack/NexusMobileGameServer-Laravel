@@ -114,7 +114,7 @@ class AdmManagementController extends Controller
 
             if ($passwordChanged && config('session.driver') === 'database') {
                 // そのアカウントの既存のセッションを失効させる。
-                // sessions は SESSION_DRIVER=database のときだけ消す（他のドライバでは効かない。テーブルが無くても例外にしない。remember_token の作り直しは効く）。
+                // sessions は SESSION_DRIVER=database のときだけ消す（防御の二重化。file・redis などのドライバでは効かない。そちらは AuthenticateSession（routes/web.php）が無効にする。テーブルが無くても例外にしない。remember_token の作り直しは効く）。
                 // SESSION_CONNECTION が admin 以外のときは、この削除はトランザクションの外で走る（コミット失敗でセッションだけ消えうる。安全側）。
                 // 接続は SESSION_CONNECTION（未指定なら既定の接続）、テーブルは session.table。
                 DB::connection(config('session.connection'))

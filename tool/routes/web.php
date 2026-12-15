@@ -7,6 +7,7 @@ use App\Http\Controllers\HomeRedirectController;
 use App\Http\Controllers\MasterImportController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\PlayerHistoryController;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Route;
 
 // ゲストユーザー用ルート（未ログイン）
@@ -16,7 +17,9 @@ Route::middleware('guest')->group(function () {
 });
 
 // 認証済みユーザー用ルート
-Route::middleware('auth')->group(function () {
+// AuthenticateSession: パスワードを変えたアカウントの既存のセッションを、ドライバに依らず無効にする
+// （セッションに持たせたパスワードのハッシュが DB と合わなくなったら失効。設計 8.2）。auth の後ろに置く
+Route::middleware(['auth', AuthenticateSession::class])->group(function () {
     // 認証だけのルート（権限が無くてもログアウトでき、/ は許可された最初のページへ振り分ける。設計 6.3）
     Route::get('/', HomeRedirectController::class)->name('home');
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
