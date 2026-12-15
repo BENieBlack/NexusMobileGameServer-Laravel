@@ -12,6 +12,7 @@
         <label>メールアドレス<input type="email" name="email" value="{{ old('email') }}" required></label>
         <label>パスワード<input type="password" name="password" required></label>
         <label>パスワード確認<input type="password" name="password_confirmation" required></label>
+        @include('adm.partials.role-checkboxes')
         <button type="submit">作成</button>
     </form>
 </div>

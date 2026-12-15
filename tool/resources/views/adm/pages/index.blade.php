@@ -3,9 +3,11 @@
 @section('content')
 <div class="page">
     @include('adm.partials.index')
-    <div class="toolbar"><h1>ページ一覧</h1><a class="button" href="{{ route('adm.pages.create') }}">作成</a></div>
-    <table><thead><tr><th>ID</th><th></th></tr></thead><tbody>
-    @foreach ($pages as $page)<tr><td>{{ $page->id }}</td><td><a class="edit" href="{{ route('adm.pages.edit', $page) }}">編集</a></td></tr>@endforeach
+    <div class="toolbar"><h1>ページ一覧</h1></div>
+    <p>ページ ID はコード（AdminPage）が正本です。ロールに許可を付けると、行が無いページは自動で作られます。</p>
+    <table><thead><tr><th>ID</th><th>名前</th><th>状態</th></tr></thead><tbody>
+    @foreach ($known as $row)<tr><td>{{ $row['id'] }}</td><td>{{ $row['label'] }}</td><td>{{ $row['exists'] ? '行あり' : '行が無い（許可が付くと作られる）' }}</td></tr>@endforeach
+    @foreach ($stale as $id)<tr><td>{{ $id }}</td><td></td><td>enum に無い古い行</td></tr>@endforeach
     </tbody></table>
 </div>
 @endsection

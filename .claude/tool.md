@@ -137,3 +137,10 @@ master を使うテストは実 MySQL（db-core）に、テストごとの使い
   - ミドルウェア `page.access`（`EnsurePageAccess`）は登録済みだが、**`routes/web.php` のルートにはまだ付けていない**（挙動は第 1 段のまま）
   - `HandleInertiaRequests` が `auth.permitted_pages`・`auth.is_super_admin` を共有する（画面ではまだ使っていない）
   - `local` ディスクの `serve` は `false`（認証なしの `storage.local` ルートを作らない）
+- **PR 2 の時点の事実**（設定画面・ログ・失効。全面の書き直しは PR 4）:
+  - ロールの作成・編集（`adm.roles.*`）に、`AdminPage::group()` ごとのページのチェックボックスがある。保存は 1 つのトランザクション（`admin` 接続）で、`pages` を `Rule::in(AdminPage::values())` で検証（enum 外は 422）→ `AdminPage::requires()` の依存を検証（足りなければ検証エラー。自動では足さない）→ 選ばれた ID の `adm_page` の行を無ければ作る → `permittedPages()->sync()`。enum に無い古い許可の行は、保存の sync で消える
+  - アカウントの作成・編集（`adm.accounts.*`）に、ロールのチェックボックスがある（`roles()->sync()`、`Rule::exists('admin.adm_role', 'id')`）。スーパー管理者の編集画面には欄を出さず、更新でロールが送られても付与しない
+  - `adm.pages.index` は enum と `adm_page` の行の突き合わせ（行あり・行が無い・enum に無い古い行）を出す読み取りの画面。`createPage`・`storePage`・`editPage`・`updatePage` とルートは残すが、画面からのリンクは無く、`id` は enum の値だけ（外は 422）
+  - 権限の変更は `Log::info` に残す（ロールの許可: 実行したアカウント ID・ロール ID・追加・外したページ ID、アカウントのロール: 実行・対象のアカウント ID・追加・外したロール ID、パスワードの変更: 実行・対象のアカウント ID。パスワードの値・ハッシュは残さない）
+  - パスワードを変えたときだけ、そのアカウントの `sessions`（`SESSION_CONNECTION`、無ければ既定の接続の `session.table`。`SESSION_DRIVER=database` のときだけ効く）の行を消し、`remember_token` を作り直す。自分のパスワードを変えたときは、その場でログアウトしてログイン画面へ行く
+  - `SESSION_DRIVER` が `database` でなければ `sessions` は消さない（`remember_token` の作り直しだけ効く）。`SESSION_CONNECTION` が `admin` 以外のときは、`sessions` の削除がトランザクションの外で走る（コミット失敗で、セッションだけ消えうる。安全側）。権限変更のログはコミット後に出す
