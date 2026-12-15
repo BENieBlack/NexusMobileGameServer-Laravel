@@ -20,7 +20,7 @@
 <div class="player-page">
     <h1>プレイヤー情報</h1>
     @if ($player)
-        <nav class="tabs"><a class="tab {{ $activeTab === 'info' ? 'active' : '' }}" href="{{ route('player.index', ['player_id' => $player->id, 'tab' => 'info']) }}">情報</a><a class="tab {{ $activeTab === 'history' ? 'active' : '' }}" href="{{ route('player.log', ['player_id' => $player->id]) }}">履歴</a></nav>
+        <nav class="tabs"><a class="tab {{ $activeTab === 'info' ? 'active' : '' }}" href="{{ route('player.index', ['player_id' => $player->id, 'tab' => 'info']) }}">情報</a>@if (auth()->user()?->canAccessPage(\App\Support\AdminPage::PlayerLog))<a class="tab {{ $activeTab === 'history' ? 'active' : '' }}" href="{{ route('player.log', ['player_id' => $player->id]) }}">履歴</a>@endif</nav>
 
         @if ($activeTab === 'info')
             <section class="card"><h2>基本情報</h2><dl>

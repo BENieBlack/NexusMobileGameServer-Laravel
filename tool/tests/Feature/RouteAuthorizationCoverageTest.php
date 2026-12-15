@@ -16,11 +16,8 @@ use Tests\TestCase;
 /**
  * ルートの付け漏れの検出（設計 9 節 (a)〜(f)）
  *
- * PR 1 の時点では、web.php のルートに page.access を付けていない。そのため:
- * - 検査の仕組み（inspect() と usedPageIds()）を、テスト用に登録したルートで確かめる（このファイルの上半分。常に有効）
- * - 実ルートへの適用は、いま成り立つ検査（(a) 除外、(b) auth、(d) 引数が enum、(e) excludedMiddleware が空）だけ有効
- * - 実ルートの (c)「page.access か super.admin が付く」と (f)「enum の全値が使われる」は、PR 4（全ルートに page.access を付ける）で
- *   `実ルートの全検査` の markTestSkipped を外して有効にする
+ * - 検査の仕組み（inspect() と usedPageIds()）を、テスト用に登録したルートで確かめる（このファイルの上半分）
+ * - 実ルートへの適用は `実ルートの全検査`（(a)〜(f) の全部）。新しいルートに page.access か super.admin を付け忘れると落ちる
  */
 class RouteAuthorizationCoverageTest extends TestCase
 {
@@ -291,7 +288,7 @@ class RouteAuthorizationCoverageTest extends TestCase
     #[Test]
     public function 実ルート_除外と_auth_と_excluded_middleware_と_page_access_の引数(): void
     {
-        // (a)(b)(d)(e)。(c) は PR 1 では付けていないので検査しない
+        // (a)(b)(d)(e)。(c)(f) は 実ルートの全検査 で確かめる
         $violations = $this->inspect($this->realRoutes(), self::UNAUTHENTICATED, self::AUTH_ONLY, false);
 
         $this->assertSame([], $violations, implode("\n", $violations));
@@ -340,10 +337,7 @@ class RouteAuthorizationCoverageTest extends TestCase
     #[Test]
     public function 実ルートの全検査(): void
     {
-        // PR 4 で有効にする: 次の markTestSkipped を外す。
-        // 全ルートに page.access か super.admin を付けた後、(c) と (f) が成り立つ
-        $this->markTestSkipped('PR 4（全ルートへの page.access の付与）で有効にする。いまは (c)(f) が成り立たない');
-
+        // 全ルートに page.access か super.admin を付けた状態で、(a)〜(f) の全部が成り立つ
         $routes = $this->realRoutes();
 
         $violations = $this->inspect($routes, self::UNAUTHENTICATED, self::AUTH_ONLY, true);

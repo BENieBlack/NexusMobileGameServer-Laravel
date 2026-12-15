@@ -96,9 +96,10 @@ class DashboardAllShardsTest extends TestCase
         });
 
         Artisan::call('migrate:fresh', ['--database' => 'admin', '--path' => 'database/migrations/admin', '--force' => true]);
+        // 売上の集計を確かめるテスト。ページの許可は対象外なので、常に可のスーパー管理者で入る（判定は PageAccessTest）
         $this->actingAs(AdmAccount::create([
-            'name' => 'operator',
-            'email' => 'operator@example.com',
+            'name' => 'admin',
+            'email' => config('auth.super_admin_email'),
             'password' => Hash::make('password'),
         ]));
 

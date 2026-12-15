@@ -40,7 +40,7 @@ class LoginController extends Controller
             $this->loginThrottle->clearEmail($credentials['email']);
             $request->session()->regenerate();
 
-            return redirect()->intended('/dashboard');
+            return redirect()->intended('/');
         }
 
         $this->loginThrottle->hitFailure($request, $credentials['email']);

@@ -75,7 +75,7 @@
                                 <p class="text-xs text-gray-500">版の DB: {{ target.current_version.mst_database }}</p>
                                 <p class="text-xs text-gray-500">start_at: <DateBoth :value="target.current_version.start_at" /></p>
                             </div>
-                            <button class="px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 disabled:opacity-50" :disabled="!canMutate" @click="askDeactivate(target.current_version)">止める（緊急停止）</button>
+                            <button v-if="canSwitchPage" class="px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 disabled:opacity-50" :disabled="!canMutate" @click="askDeactivate(target.current_version)">止める（緊急停止）</button>
                         </div>
                         <p v-else class="text-sm text-gray-500">いまの版はありません（ゲーム API は版が無いエラーを返す状態）。</p>
                     </div>
@@ -105,9 +105,11 @@
                                             <span v-else class="px-2 py-0.5 bg-green-100 text-green-700 rounded-full whitespace-nowrap">有効</span>
                                         </td>
                                         <td class="px-3 py-2 text-right whitespace-nowrap space-x-1">
-                                            <button class="px-2.5 py-1 bg-white border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50" :disabled="!canMutate" @click="askCancel(s)">取り消し</button>
-                                            <button v-if="s.is_active" class="px-2.5 py-1 text-red-700 bg-red-50 border border-red-200 rounded hover:bg-red-100 disabled:opacity-50" :disabled="!canMutate" @click="askDeactivate(s)">止める</button>
-                                            <button v-else class="px-2.5 py-1 text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 disabled:opacity-50" :disabled="!canMutate" @click="askActivate(s)">再開</button>
+                                            <template v-if="canSwitchPage">
+                                                <button class="px-2.5 py-1 bg-white border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50" :disabled="!canMutate" @click="askCancel(s)">取り消し</button>
+                                                <button v-if="s.is_active" class="px-2.5 py-1 text-red-700 bg-red-50 border border-red-200 rounded hover:bg-red-100 disabled:opacity-50" :disabled="!canMutate" @click="askDeactivate(s)">止める</button>
+                                                <button v-else class="px-2.5 py-1 text-blue-700 bg-blue-50 border border-blue-200 rounded hover:bg-blue-100 disabled:opacity-50" :disabled="!canMutate" @click="askActivate(s)">再開</button>
+                                            </template>
                                         </td>
                                     </tr>
                                 </tbody>
@@ -122,7 +124,7 @@
                         <ul class="space-y-1">
                             <li v-for="s in inactiveOnly" :key="s.sys_deploy_id" class="flex items-center justify-between bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs">
                                 <span>sys_deploy_id={{ s.sys_deploy_id }} / <span class="font-mono">{{ s.deploy_key }}</span> / {{ shortHash(s.hash) }} / <DateBoth :value="s.start_at" /></span>
-                                <button class="px-2.5 py-1 text-blue-700 bg-white border border-blue-200 rounded hover:bg-blue-50 disabled:opacity-50" :disabled="!canMutate" @click="askActivate(s)">再開</button>
+                                <button v-if="canSwitchPage" class="px-2.5 py-1 text-blue-700 bg-white border border-blue-200 rounded hover:bg-blue-50 disabled:opacity-50" :disabled="!canMutate" @click="askActivate(s)">再開</button>
                             </li>
                         </ul>
                     </div>
@@ -140,7 +142,7 @@
                             <p>開始 <DateBoth :value="target.last_run.started_at" /> / 終了 <DateBoth :value="target.last_run.finished_at" /></p>
                             <p v-if="target.last_run.error_code" class="text-red-700">{{ target.last_run.error_code }}: {{ target.last_run.error_message }}</p>
                             <button
-                                v-if="target.last_run.error_code === 'register_unknown'"
+                                v-if="canMaintainPage && target.last_run.error_code === 'register_unknown'"
                                 class="mt-2 px-3 py-1.5 text-xs bg-white border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50"
                                 :disabled="!canMutate"
                                 @click="askResolveUnknown(target.last_run)"
@@ -190,7 +192,7 @@
                         </p>
                     </section>
 
-                    <section class="bg-white rounded-lg shadow p-6 space-y-4" data-testid="build-panel">
+                    <section v-if="canBuildPage" class="bg-white rounded-lg shadow p-6 space-y-4" data-testid="build-panel">
                         <div>
                             <h2 class="text-lg font-semibold text-gray-700">build（シート → 成果物と版の DB → 登録）</h2>
                             <p class="text-sm text-gray-500 mt-1">全シートを読み、T（{{ target.deploy_key ?? '未設定' }}）以下を畳んで、新しい版を登録します。T・シート・表は指定しません。</p>
@@ -210,7 +212,7 @@
                         <p class="text-xs text-gray-500">dry run は DB・成果物・sys を変えず、ロックも取りません。成功しても、型・NOT NULL・<code>uk_*</code> の衝突は build で初めて分かります（<code>load_failed</code>）。</p>
                     </section>
 
-                    <section class="bg-white rounded-lg shadow p-6 space-y-4" data-testid="finalize-panel">
+                    <section v-if="canBuildPage" class="bg-white rounded-lg shadow p-6 space-y-4" data-testid="finalize-panel">
                         <div>
                             <h2 class="text-lg font-semibold text-gray-700">QA 完了（検証 → 確定）</h2>
                             <p class="text-sm text-gray-500 mt-1">成果物がシートの現在の内容に追従しているかを確かめ（検証）、問題なければ最終版の印（<code>final.json</code>）を付けます（確定）。確定は、同じ成果物の検証が成功した後に押せます。</p>
@@ -277,7 +279,7 @@
 
                 <!-- ================= import の環境 ================= -->
                 <template v-else-if="role === 'import'">
-                    <section class="bg-white rounded-lg shadow p-6 space-y-4" data-testid="import-panel">
+                    <section v-if="canImportPage" class="bg-white rounded-lg shadow p-6 space-y-4" data-testid="import-panel">
                         <div>
                             <h2 class="text-lg font-semibold text-gray-700">import（上流の成果物 → 版の DB → 登録）</h2>
                             <p class="text-sm text-gray-500 mt-1">上流の成果物から取り込む版を選び、切り替える時刻（start_at）を指定します。シートは読みません。</p>
@@ -355,7 +357,7 @@
                                         <span v-else-if="v.rollback_state === 'blocked_by_scheduled'" class="text-yellow-700">先に予約を取り消してください</span>
                                         <span v-else-if="v.rollback_state === 'schema_mismatch'" class="text-red-700">スキーマが不一致のため戻せません</span>
                                         <span v-else-if="v.rollback_state === 'unavailable'" class="text-red-700">DB も成果物も無く戻せません</span>
-                                        <div v-else class="flex flex-col items-end gap-1">
+                                        <div v-else-if="canSwitchPage" class="flex flex-col items-end gap-1">
                                             <button class="px-2.5 py-1 text-white bg-orange-500 rounded hover:bg-orange-600 disabled:opacity-50 whitespace-nowrap" :disabled="!canMutate" @click="askRollback(v)">
                                                 この版に戻す<span v-if="v.rollback_state === 'needs_restore'">（DB を復元）</span>
                                             </button>
@@ -370,10 +372,11 @@
                 </section>
 
                 <!-- ================= 掃除など ================= -->
-                <section class="bg-white rounded-lg shadow p-6 space-y-3" data-testid="maintenance-panel">
+                <section v-if="canMaintainPage || canClearCachePage" class="bg-white rounded-lg shadow p-6 space-y-3" data-testid="maintenance-panel">
                     <h2 class="text-lg font-semibold text-gray-700">掃除・キャッシュ</h2>
                     <p class="text-sm text-gray-500">古い版の DB・失敗した run の孤児・一時の場所を片付けます（手動。保持する版の数・猶予は環境設定）。まず dry run で対象を確認してから実行します。成果物・基底 DB は消しません。</p>
                     <div class="flex flex-wrap items-center gap-3">
+                        <template v-if="canMaintainPage">
                         <button class="px-4 py-2 text-sm font-medium bg-white border border-purple-300 text-purple-700 rounded-lg hover:bg-purple-50 disabled:opacity-50" :disabled="busy !== null" @click="runCleanup(true)">
                             {{ busy === 'cleanup-dry' ? '確認中...' : '掃除（dry run）' }}
                         </button>
@@ -382,8 +385,9 @@
                         </button>
                         <span v-if="!cleanupPlanned" class="text-xs text-gray-400">先に dry run を実行してください</span>
                         <span v-else-if="cleanupPlanned.drop_count === 0" class="text-xs text-gray-400">消す対象はありません</span>
+                        </template>
                         <span class="flex-1"></span>
-                        <button class="px-4 py-2 text-xs text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50" :disabled="busy !== null" @click="runClearCache">
+                        <button v-if="canClearCachePage" class="px-4 py-2 text-xs text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50" :disabled="busy !== null" @click="runClearCache">
                             {{ busy === 'clear-cache' ? '破棄中...' : 'キャッシュ破棄（clear-cache）' }}
                         </button>
                     </div>
@@ -391,7 +395,7 @@
 
                 <!-- ================= 結果 ================= -->
                 <div ref="resultAnchor">
-                    <ResultPanel v-if="result" :result="result" @clear-cache="runClearCache" />
+                    <ResultPanel v-if="result" :result="result" :can-clear-cache="canClearCachePage" @clear-cache="runClearCache" />
                 </div>
 
                 <!-- ================= 運営向けの説明 ================= -->
@@ -443,6 +447,15 @@ const props = defineProps({
     cached_at: String,
     target: Object,         // api.md 4 節。読めなかったときは null
 });
+
+// ---- 操作の許可（共有プロップ auth.permitted_pages。ボタンの出し分けだけで、判定の正はサーバー側。設計 6.5）----
+const permittedPages = computed(() => props.auth?.permitted_pages ?? []);
+const canBuildPage = computed(() => permittedPages.value.includes('master.build'));        // build・finalize
+const canImportPage = computed(() => permittedPages.value.includes('master.import'));      // import
+const canSwitchPage = computed(() => permittedPages.value.includes('master.switch'));      // rollback・cancel-schedule・deactivate・activate
+const canMaintainPage = computed(() => permittedPages.value.includes('master.maintenance')); // cleanup・resolve-unknown
+// clear-cache は import・switch・maintenance のいずれか
+const canClearCachePage = computed(() => canImportPage.value || canSwitchPage.value || canMaintainPage.value);
 
 // 成果物の選択表（build の QA 完了・import で共通）
 const ArtifactTable = defineComponent({

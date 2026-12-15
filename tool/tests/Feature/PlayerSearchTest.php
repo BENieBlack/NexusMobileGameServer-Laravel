@@ -16,9 +16,10 @@ class PlayerSearchTest extends TestCase
         parent::setUp();
         Artisan::call('migrate:fresh', ['--database' => 'admin', '--path' => 'database/migrations/admin', '--force' => true]);
         $this->ensureSysPlayerTable();
+        // 画面の描画を確かめるテスト。ページの許可は対象外なので、常に可のスーパー管理者で入る（判定は PageAccessTest）
         $this->actingAs(AdmAccount::updateOrCreate(
-            ['email' => 'player-search@example.com'],
-            ['name' => 'operator', 'password' => Hash::make('password')],
+            ['email' => config('auth.super_admin_email')],
+            ['name' => 'admin', 'password' => Hash::make('password')],
         ));
     }
 
