@@ -32,6 +32,7 @@
 | master-distribution（マスターデータの配信） | [db](design/master-distribution/db.md)・[api](design/master-distribution/api.md)・[sequence](design/master-distribution/sequence.md) |
 | mst-id-introduction（マスターの ID の導入） | [db](design/mst-id-introduction/db.md)・[api](design/mst-id-introduction/api.md)・[sequence](design/mst-id-introduction/sequence.md) |
 | api-trace（1 リクエストの処理の流れを画像にするスキル） | [design](design/api-trace/design.md) |
+| tool-role-permission（運営ツールの認可の第 2 段。担当者のロールでページ単位に許可する） | [design](design/tool-role-permission/design.md) |
 | 書き込みトランザクションの接続の絞り込み | [write-transaction-shard-narrowing](design/write-transaction-shard-narrowing.md)（計測: [measurements/write-transaction-connections](measurements/write-transaction-connections.md)） |
 
 ## ゲーム API
