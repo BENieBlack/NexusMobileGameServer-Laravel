@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Admin\AdmAccount;
+use App\Models\Admin\AdmPage;
+use App\Models\Admin\AdmRole;
+use App\Support\AdminPage;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -13,9 +16,9 @@ use Tests\TestCase;
 /**
  * スーパー管理者だけのゲート（super.admin）のテスト
  *
- * 対象: アカウント・ロール・ページの管理（adm.*）と、マスターの書き込み系の POST（master-import）。
- * 守りたいこと: ログイン済みなら誰でも、他のアカウントのパスワードを変えたり、本番のマスターを書き換えたりできた状態を塞ぐ。
- * 読み取りの画面（ダッシュボード・マスターの GET）は、ログイン済みの全員のまま。
+ * 対象: アカウント・ロール・ページの管理（adm.*）。マスターの書き込み系の POST（master-import）は、第 2 段で
+ * ページ単位の許可（page.access）に置き換わったので、ここでは「許可の無い担当者は 403」だけを固定する（許可ごとの判定は PageAccessTest）。
+ * 守りたいこと: 他のアカウントのパスワードを変えたり、権限を変えたりできるのはスーパー管理者だけ（担当者にどの許可があっても入れない）。
  *
  * 判定は AdmAccount::isSuperAdmin()（名前が admin で、メールアドレスが auth.super_admin_email）。
  */
@@ -96,7 +99,7 @@ class SuperAdminGateTest extends TestCase
 
     /**
      * 前提: スーパー管理者でないアカウントでログインしている
-     * 期待: マスターの書き込み系の POST は 403。コントローラには届かない（モックを用意せずに 403 になる）
+     * 期待: 許可の無い担当者は、マスターの書き込み系の POST が 403。コントローラには届かない（モックを用意せずに 403 になる）
      */
     #[Test]
     #[DataProvider('masterWriteRoutes')]
@@ -219,17 +222,42 @@ class SuperAdminGateTest extends TestCase
     // ---- ゲートの対象外 ----
 
     /**
-     * 前提: スーパー管理者でないアカウントでログインしている
-     * 期待: ダッシュボードとマスターの読み取り（GET）は、従来どおり入れる（403 にならない）
+     * 前提: master.view だけを許可された担当者でログインしている
+     * 期待: マスターの読み取り（GET）は 403 にならない（第 2 段で、全員から許可リストに変わった。許可の無い担当者の 403 は PageAccessTest）
      */
     #[Test]
-    public function 担当者は読み取りの画面に入れる(): void
+    public function 許可された担当者は読み取りの画面に入れる(): void
     {
-        $this->loginAsOperator();
+        $operator = $this->loginAsOperator();
+        $role = AdmRole::create(['id' => 'viewer', 'name' => 'viewer']);
+        AdmPage::create(['id' => AdminPage::MasterView->value]);
+        $role->permittedPages()->attach(AdminPage::MasterView->value);
+        $operator->roles()->attach($role->id);
         // 画面の描画はフロントエンドのビルド（Vite の manifest）を要るが、見たいのは認可だけ
         $this->withoutVite();
 
         $this->get('/master-import')->assertOk();
+    }
+
+    /**
+     * 前提: 担当者に、マスターの 5 つと player・dashboard の許可を全部付けている
+     * 期待: それでも adm/* は 403。存在しない ID（/adm/accounts/99999/edit）も 404 でなく 403（判定がモデルバインディングより先）
+     */
+    #[Test]
+    public function 全ページを許可された担当者でも_adm_は403で_存在しないidも404でなく403(): void
+    {
+        $operator = $this->loginAsOperator();
+        $role = AdmRole::create(['id' => 'everything', 'name' => 'everything']);
+        foreach (AdminPage::cases() as $page) {
+            AdmPage::create(['id' => $page->value]);
+            $role->permittedPages()->attach($page->value);
+        }
+        $operator->roles()->attach($role->id);
+
+        $this->get('/adm/accounts')->assertForbidden();
+        $this->get('/adm/accounts/99999/edit')->assertForbidden();
+        $this->get('/adm/roles/no-such-role/edit')->assertForbidden();
+        $this->put('/adm/accounts/99999')->assertForbidden();
     }
 
     /**

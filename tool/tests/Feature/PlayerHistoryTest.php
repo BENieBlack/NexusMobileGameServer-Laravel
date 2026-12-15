@@ -21,9 +21,10 @@ class PlayerHistoryTest extends TestCase
             ['uuid' => 'player-uuid', 'name' => 'テストプレイヤー'],
         );
         DB::connection('shard1')->statement('CREATE TABLE IF NOT EXISTS log_change_trx_player (id BIGINT PRIMARY KEY, sys_player_id BIGINT, operation_type VARCHAR(20), created_at DATETIME NULL)');
+        // 画面の描画を確かめるテスト。ページの許可は対象外なので、常に可のスーパー管理者で入る（判定は PageAccessTest）
         $this->actingAs(AdmAccount::updateOrCreate(
-            ['email' => 'history@example.com'],
-            ['name' => 'history', 'password' => Hash::make('password')],
+            ['email' => config('auth.super_admin_email')],
+            ['name' => 'admin', 'password' => Hash::make('password')],
         ));
     }
 

@@ -35,7 +35,7 @@
                 <code class="font-semibold">{{ w.code }}</code> {{ w.message }}
             </p>
             <button
-                v-if="hasCacheWarning"
+                v-if="hasCacheWarning && canClearCache"
                 class="mt-1 text-xs px-3 py-1.5 bg-yellow-100 text-yellow-800 rounded hover:bg-yellow-200"
                 @click="$emit('clear-cache')"
             >clear-cache を実行（schedule キーの破棄を再試行）</button>
@@ -176,7 +176,11 @@ import { both, shortHash } from './format';
 const ERROR_LIMIT = 20;
 
 // result: { label, ok, http_status, data, kind }
-const props = defineProps({ result: { type: Object, required: true } });
+// canClearCache: clear-cache を押してよいか（import・switch・maintenance のいずれかの許可。見た目だけで、判定はサーバー側）
+const props = defineProps({
+    result: { type: Object, required: true },
+    canClearCache: { type: Boolean, default: true },
+});
 defineEmits(['clear-cache']);
 
 const d = computed(() => props.result.data ?? {});

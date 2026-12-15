@@ -6,7 +6,13 @@
             <div class="flex items-center justify-between px-6 h-14">
                 <!-- 左: ロゴ・タイトル -->
                 <div class="flex items-center gap-3">
-                    <Link href="/dashboard" class="flex items-center gap-3 hover:opacity-80 transition-opacity">
+                    <!-- ダッシュボードの許可が無いときはリンクにしない（押すと 403 になるため。判定の正はサーバー側） -->
+                    <component
+                        :is="canDashboard ? Link : 'div'"
+                        v-bind="canDashboard ? { href: '/dashboard' } : {}"
+                        class="flex items-center gap-3 transition-opacity"
+                        :class="canDashboard ? 'hover:opacity-80' : ''"
+                    >
                         <div class="w-7 h-7 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-lg flex items-center justify-center">
                             <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
@@ -14,7 +20,7 @@
                             </svg>
                         </div>
                         <span class="text-base font-bold text-gray-800">{{ appTitle }}</span>
-                    </Link>
+                    </component>
                 </div>
 
                 <!-- 右: アカウントアイコン -->
@@ -77,7 +83,7 @@
             <aside class="w-56 bg-white border-r border-gray-200 flex-shrink-0 overflow-y-auto">
                 <nav class="px-3 py-4">
                     <ul class="space-y-1">
-                        <li>
+                        <li v-if="canMasterView">
                             <Link
                                 href="/master-import"
                                 class="flex items-center gap-2.5 px-3 py-2.5 text-sm text-gray-700 rounded-lg transition-colors"
@@ -89,6 +95,19 @@
                                 マスターインポート
                             </Link>
                         </li>
+                        <!-- アカウント・ロール・ページの管理（Blade の画面）はスーパー管理者にだけ出す。担当者は URL を開いても 403 -->
+                        <template v-if="isSuperAdmin">
+                            <li class="px-3 pt-4 pb-1 text-xs font-semibold text-gray-400">権限の管理</li>
+                            <li v-for="item in admMenu" :key="item.href">
+                                <a
+                                    :href="item.href"
+                                    class="flex items-center gap-2.5 px-3 py-2.5 text-sm text-gray-700 rounded-lg transition-colors"
+                                    :class="isCurrentPage(item.href) ? 'bg-purple-50 text-purple-700 font-medium' : 'hover:bg-gray-50'"
+                                >
+                                    {{ item.label }}
+                                </a>
+                            </li>
+                        </template>
                     </ul>
                 </nav>
             </aside>
@@ -105,14 +124,26 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 
-defineProps({
+const props = defineProps({
     auth: Object,
 });
 
 const page = usePage();
+
+// 許可されたページ ID とスーパー管理者かどうか（共有プロップ。メニューの出し分けだけに使い、判定の正はサーバー側）
+const authProps = computed(() => page.props.auth ?? props.auth ?? {});
+const permittedPages = computed(() => authProps.value.permitted_pages ?? []);
+const isSuperAdmin = computed(() => authProps.value.is_super_admin === true);
+const canDashboard = computed(() => permittedPages.value.includes('dashboard'));
+const canMasterView = computed(() => permittedPages.value.includes('master.view'));
+const admMenu = [
+    { href: '/adm/accounts', label: 'アカウント' },
+    { href: '/adm/roles', label: 'ロール' },
+    { href: '/adm/pages', label: 'ページ' },
+];
 const appName = page.props.app?.name ?? 'Nexus';
 const appEnv  = page.props.app?.env  ?? 'local';
 const appTitle = `${appName}-${appEnv}`;

@@ -98,7 +98,6 @@ class MasterImportController extends Controller
         }
 
         return Inertia::render('MasterImport/Index', [
-            'auth' => ['user' => $request->user()],
             'is_configured' => $configured,
             'folder_id' => config('services.google_spreadsheet.folder_id'),
             'cached_sheets' => $cachedSheets,

@@ -82,13 +82,13 @@ docker compose exec -T tool-php php artisan migrate --path=database/migrations/t
 
 | ルート | 内容 |
 | --- | --- |
-| `GET /master-import` | 画面（Inertia。props に `target`）。画面（`Index.vue`。部品は `resources/js/Components/MasterImport/`）は `target.role` で切り替える。build は検証（dry run）・build・QA 完了（検証 → 確定）とシート一覧（読まれるタブの確認用）、import は上流の成果物の選択と `start_at`（UTC 入力・JST 併記・「すぐ」）での dry run・取り込み。共通で、対象（env・T・基底 DB・いまの版・直近の run・warning）、予約の取り消し・止める・再開、版の一覧と「この版に戻す」、掃除（dry run → 確認 → 実行）、結果表示（表ごとの件数・`error_list` 20 件・警告・棚卸し）を持つ。504 でも処理は続くので、応答が切れたら `target` を自動で再取得して run を追う |
-| `GET /master-import/target`・`/artifact-list?source=upstream\|own` | 対象・版の一覧・予約・警告 / 成果物の一覧 |
-| `POST /master-import/build`・`/import`・`/finalize`・`/rollback` | `dry_run` 可。import は `start_at` のキーが必須（値は null 可） |
-| `POST /master-import/cancel-schedule`・`/deactivate`・`/activate` | `sys_deploy_id` |
-| `POST /master-import/cleanup` | 既定は `dry_run`（`dry_run=false` で実行） |
-| `POST /master-import/clear-cache`・`/resolve-unknown` | schedule キー（と `id`・`deploy_key`・`tables`・旧キー）の破棄 / `register_unknown` の片付け（`run_id`） |
-| `GET /master-import/all-sheets`・`/spreadsheets`・`/sheets`・`/preview` | シートの一覧・内容の確認。build の環境だけ（import の環境は `role_forbidden`） |
+| `GET /master-import`（`master.view`） | 画面（Inertia。props に `target`）。画面（`Index.vue`。部品は `resources/js/Components/MasterImport/`）は `target.role` で切り替える。build は検証（dry run）・build・QA 完了（検証 → 確定）とシート一覧（読まれるタブの確認用）、import は上流の成果物の選択と `start_at`（UTC 入力・JST 併記・「すぐ」）での dry run・取り込み。共通で、対象（env・T・基底 DB・いまの版・直近の run・warning）、予約の取り消し・止める・再開、版の一覧と「この版に戻す」、掃除（dry run → 確認 → 実行）、結果表示（表ごとの件数・`error_list` 20 件・警告・棚卸し）を持つ。504 でも処理は続くので、応答が切れたら `target` を自動で再取得して run を追う |
+| `GET /master-import/target`・`/artifact-list?source=upstream\|own`（`master.view`） | 対象・版の一覧・予約・警告 / 成果物の一覧 |
+| `POST /master-import/build`・`/finalize`（`master.build`）、`/import`（`master.import`）、`/rollback`（`master.switch`） | `dry_run` 可。import は `start_at` のキーが必須（値は null 可） |
+| `POST /master-import/cancel-schedule`・`/deactivate`・`/activate`（`master.switch`） | `sys_deploy_id` |
+| `POST /master-import/cleanup`（`master.maintenance`） | 既定は `dry_run`（`dry_run=false` で実行） |
+| `POST /master-import/clear-cache`（import・switch・maintenance のいずれか）・`/resolve-unknown`（`master.maintenance`） | schedule キー（と `id`・`deploy_key`・`tables`・旧キー）の破棄 / `register_unknown` の片付け（`run_id`） |
+| `GET /master-import/all-sheets`・`/spreadsheets`・`/sheets`・`/preview`（`master.view`） | シートの一覧・内容の確認。build の環境だけ（import の環境は `role_forbidden`） |
 
 - 失敗は `{status: error, code, message, error_list, run_id}` を、`api.md` 13.1 の HTTP ステータスで返す（`MasterDeployRunException`）。入力の形式の誤りは Laravel 標準の 422。入力は `app/Http/Requests/MasterImport/`
 - `POST /master-import/deploy`・`execute`・`export` は廃止（404）
@@ -126,21 +126,54 @@ master を使うテストは実 MySQL（db-core）に、テストごとの使い
 
 ## 権限
 
-- `adm_role`（ID は文字列）と `adm_page`（ID は文字列。例 `master.items`）を `adm_permission` で結ぶ。`adm_permission` は**許可リスト**で、ロールに許可するページを登録する（`AdmRole::permittedPages()`。下の PR 1 の記述）
-- アカウントとロールは `adm_account_role` で多対多
-- 判定は `AdmAccount::canAccessPage($pageId)`。スーパー管理者（name が `admin` かつ email が `config('auth.super_admin_email')`。既定は `admin@example.com`、`ADMIN_INITIAL_EMAIL` を渡していればその値）は常に可、それ以外は所属ロールのどれかが許可していれば可（許可リスト。下の PR 1 の記述）
-- **スーパー管理者だけのゲート**（`super.admin`、`App\Http\Middleware\EnsureSuperAdmin`）: アカウント・ロール・ページの管理（`adm/*`）と、マスターの書き込み系の POST（`master-import` の build・import・finalize・rollback・cancel-schedule・cleanup・clear-cache・resolve-unknown・deactivate・activate）は、スーパー管理者でなければ 403（警告ログにアカウント ID・メソッド・パスを残す。本文は残さない）。ダッシュボード・プレイヤー・マスターの読み取り（GET）は、ログイン済みの全員が入れる。スーパー管理者の名前とメールアドレスは、画面から変えられない（変えると誰もスーパー管理者でなくなる）
-- 残課題: 画面（`resources/views/adm/*`・`DashboardLayout.vue`・`MasterImport/Index.vue`）のメニューやボタンは、スーパー管理者でない担当者にも見える。押すと 403 になる。表示を出し分けるのは、許可リストを入れる段階で行う
-- 担当者のロールで画面ごとに許可する形（設計: `docs/design/tool-role-permission/design.md`）は段階的に入れている。**PR 1 の時点の事実**（全面の書き直しは PR 4）:
-  - `adm_permission` は**許可リスト**（行がある `(ロール, ページ)` だけが許可。`AdmRole::permittedPages()`・`AdmPage::permittingRoles()`）。ページ ID は `App\Support\AdminPage`（enum）が正本
-  - `AdmAccount::canAccessPage(AdminPage|string)` は許可リストで判定する（スーパー管理者は常に可、所属ロールの和集合、enum に無い値・ロール無し・許可が空は不可）。許可済み ID はインスタンスに 1 回のクエリで保持する（`refresh()`・`forgetPermittedPages()` で捨てる）
-  - ミドルウェア `page.access`（`EnsurePageAccess`）は登録済みだが、**`routes/web.php` のルートにはまだ付けていない**（挙動は第 1 段のまま）
-  - `HandleInertiaRequests` が `auth.permitted_pages`・`auth.is_super_admin` を共有する（画面ではまだ使っていない）
-  - `local` ディスクの `serve` は `false`（認証なしの `storage.local` ルートを作らない）
-- **PR 2 の時点の事実**（設定画面・ログ・失効。全面の書き直しは PR 4）:
-  - ロールの作成・編集（`adm.roles.*`）に、`AdminPage::group()` ごとのページのチェックボックスがある。保存は 1 つのトランザクション（`admin` 接続）で、`pages` を `Rule::in(AdminPage::values())` で検証（enum 外は 422）→ `AdminPage::requires()` の依存を検証（足りなければ検証エラー。自動では足さない）→ 選ばれた ID の `adm_page` の行を無ければ作る → `permittedPages()->sync()`。enum に無い古い許可の行は、保存の sync で消える
-  - アカウントの作成・編集（`adm.accounts.*`）に、ロールのチェックボックスがある（`roles()->sync()`、`Rule::exists('admin.adm_role', 'id')`）。スーパー管理者の編集画面には欄を出さず、更新でロールが送られても付与しない
-  - `adm.pages.index` は enum と `adm_page` の行の突き合わせ（行あり・行が無い・enum に無い古い行）を出す読み取りの画面。`createPage`・`storePage`・`editPage`・`updatePage` とルートは残すが、画面からのリンクは無く、`id` は enum の値だけ（外は 422）
-  - 権限の変更は `Log::info` に残す（ロールの許可: 実行したアカウント ID・ロール ID・追加・外したページ ID、アカウントのロール: 実行・対象のアカウント ID・追加・外したロール ID、パスワードの変更: 実行・対象のアカウント ID。パスワードの値・ハッシュは残さない）
-  - パスワードを変えたときだけ、そのアカウントの `sessions`（`SESSION_CONNECTION`、無ければ既定の接続の `session.table`。`SESSION_DRIVER=database` のときだけ効く）の行を消し、`remember_token` を作り直す。自分のパスワードを変えたときは、その場でログアウトしてログイン画面へ行く
-  - `SESSION_DRIVER` が `database` でなければ `sessions` は消さない（`remember_token` の作り直しだけ効く）。`SESSION_CONNECTION` が `admin` 以外のときは、`sessions` の削除がトランザクションの外で走る（コミット失敗で、セッションだけ消えうる。安全側）。権限変更のログはコミット後に出す
+担当者のロールに、画面（ページ）単位の許可を付ける。設計の正本は `docs/design/tool-role-permission/design.md`。
+
+### 構造
+
+- `adm_role`（ID は文字列）と `adm_page`（ID は文字列）を `adm_permission` で結ぶ。`adm_permission` は**許可リスト**（行がある `(ロール, ページ)` だけが許可。`AdmRole::permittedPages()`・`AdmPage::permittingRoles()`）。アカウントとロールは `adm_account_role` で多対多
+- ページ ID は `App\Support\AdminPage`（enum）が正本（`dashboard`・`player.list`・`player.detail`・`player.log`・`master.view`・`master.build`・`master.import`・`master.switch`・`master.maintenance`）。`adm_page` の行は、ロールの保存時に無ければ作る（enum に無い古い行は判定に影響しない）
+- 判定は `AdmAccount::canAccessPage(AdminPage|string)`。スーパー管理者（name が `admin` かつ email が `config('auth.super_admin_email')`。既定は `admin@example.com`、`ADMIN_INITIAL_EMAIL` を渡していればその値）は常に可、それ以外は所属ロールの許可の和集合に入っていれば可（enum に無い値・ロール無し・許可が空は不可）。許可済み ID はインスタンスに 1 回のクエリで保持する（`refresh()`・`forgetPermittedPages()` で捨てる）。キャッシュはせず、権限の変更は次のリクエストから効く
+- 判定は ID ごとに独立で、書き込みの ID は `master.view` を含意しない。そのためロールの保存時に、同じロールの中で依存を検証する（`AdminPage::requires()`。`master.build`・`master.import`・`master.switch`・`master.maintenance` は `master.view` が、`player.detail`・`player.log` は `player.list` が要る。足りなければ検証エラーで、自動では足さない）
+
+### ルートへの適用
+
+- 全ルートに、次のどれかが付く（`RouteAuthorizationCoverageTest` が `Route::getRoutes()` の全ルートで固定する。新しいルートを足して付け忘れると落ちる）
+  - `page.access:<ページ ID>`（`App\Http\Middleware\EnsurePageAccess`）: 指定した ID の**いずれか 1 つ**を許可されたアカウントだけを通す。それ以外は 403（本文は「このページを開く権限がありません。」。警告ログにはアカウント ID・メソッド・パス・要求されたページ ID だけを残し、本文・クエリ・メールアドレスは残さない）。ルートモデルバインディングより前に判定する（存在しない ID でも 404 でなく 403）
+  - `super.admin`（`App\Http\Middleware\EnsureSuperAdmin`）: アカウント・ロール・ページの管理（`adm/*` の 15 ルート）。担当者には、どんな許可があっても開けない（権限を変える権限を渡さないため）
+  - 認証（`auth`）だけ: `POST /logout`（権限が無くてもログアウトできる）と `GET /`
+  - ゲスト: `GET・POST /login`。ほかに `GET /up`（ヘルスチェック）
+- ページ ID とルートの対応
+
+| ルート | ページ ID |
+| --- | --- |
+| `GET /dashboard`・`/dashboard/access-status`・`/dashboard/retention-status` | `dashboard` |
+| `GET /player/list` / `/player/index` / `/player/log` | `player.list` / `player.detail` / `player.log` |
+| `GET /master-import` と、画面が読む GET（`target`・`artifact-list`・`all-sheets`・`spreadsheets`・`sheets`・`preview`） | `master.view` |
+| `POST /master-import/build`・`/finalize` | `master.build` |
+| `POST /master-import/import` | `master.import` |
+| `POST /master-import/rollback`・`/cancel-schedule`・`/deactivate`・`/activate` | `master.switch` |
+| `POST /master-import/cleanup`・`/resolve-unknown` | `master.maintenance` |
+| `POST /master-import/clear-cache` | `master.import`・`master.switch`・`master.maintenance` のいずれか |
+
+- `dry_run` も本実行と同じルートなので、同じページ ID が要る
+- `GET /` は、許可された最初のページ（`AdminPage::menuOrder()` 順。画面になるのは `dashboard`・`master.view`・`player.list`）へ redirect する（`HomeRedirectController`）。1 つも許可が無ければ 403 で、`errors/403.blade.php`（「権限がありません。管理者に連絡してください。」とログアウトのフォーム）を出す。ログイン後の行き先は `intended('/')`（ログイン前に開こうとしたページがあればそこへ戻る）
+- `local` ディスクの `serve` は `false`（認証なしの `storage.local` ルートを作らない）
+
+### 画面の出し分け
+
+- `HandleInertiaRequests` が `auth.permitted_pages`（許可された ID。スーパー管理者は全 ID）・`auth.is_super_admin` を共有する
+- `DashboardLayout.vue`: 側面メニューの `/master-import` は `master.view`、ヘッダーのロゴの `/dashboard` リンクは `dashboard` のときだけ。`adm/*`（アカウント・ロール・ページ）への導線は、スーパー管理者にだけ側面メニューに出す
+- `MasterImport/Index.vue`: build・finalize は `master.build`、import は `master.import`、rollback・cancel-schedule・deactivate・activate は `master.switch`、cleanup・resolve-unknown は `master.maintenance`、clear-cache は import・switch・maintenance のいずれか、のときだけボタンを出す（`ResultPanel.vue` の clear-cache の再試行ボタンも同じ）
+- Blade: プレイヤー一覧の行のリンクは `player.detail`、詳細の履歴タブは `player.log` のときだけ出す（`$account->canAccessPage()`）
+- **判定の正はサーバー側**。画面の非表示は見た目だけで、押せば 403 になる。Vue の描画はテストが無い（ビルド・描画の仕組みが無い）ので、共有プロップの値までをテストで固定し、ボタンの出し分けは実機で確かめる。XHR（axios）の 403 は JSON の `{message}` で返り、`Index.vue` の結果パネルに文言が出る
+
+### 設定画面と運用
+
+- ロールの作成・編集（`adm.roles.*`）に、`AdminPage::group()` ごとのページのチェックボックスがある。保存は 1 つのトランザクション（`admin` 接続）で、`pages` を `Rule::in(AdminPage::values())` で検証（enum 外は 422）→ `requires()` の依存を検証 → 選ばれた ID の `adm_page` の行を無ければ作る → `permittedPages()->sync()`。enum に無い古い許可の行は、保存の sync で消える
+- アカウントの作成・編集（`adm.accounts.*`）に、ロールのチェックボックスがある（`roles()->sync()`、`Rule::exists('admin.adm_role', 'id')`）。スーパー管理者の編集画面には欄を出さず、更新でロールが送られても付与しない。スーパー管理者の名前とメールアドレスは、画面から変えられない
+- `adm.pages.index` は enum と `adm_page` の行の突き合わせ（行あり・行が無い・enum に無い古い行）を出す読み取りの画面。`createPage`・`storePage`・`editPage`・`updatePage` とルートは残すが、画面からのリンクは無く、`id` は enum の値だけ（外は 422）
+- 権限の変更は `Log::info` に残す（ロールの許可: 実行したアカウント ID・ロール ID・追加・外したページ ID、アカウントのロール: 実行・対象のアカウント ID・追加・外したロール ID、パスワードの変更: 実行・対象のアカウント ID。パスワードの値・ハッシュは残さない）
+- パスワードを変えたときだけ、そのアカウントの `sessions`（`SESSION_CONNECTION`、無ければ既定の接続の `session.table`。`SESSION_DRIVER=database` のときだけ効く）の行を消し、`remember_token` を作り直す。自分のパスワードを変えたときは、その場でログアウトしてログイン画面へ行く。`SESSION_DRIVER` が `database` でなければ `sessions` は消さない（`remember_token` の作り直しだけ効く）。`SESSION_CONNECTION` が `admin` 以外のときは、`sessions` の削除がトランザクションの外で走る（コミット失敗で、セッションだけ消えうる。安全側）。権限変更のログはコミット後に出す
+- **`ADMIN_INITIAL_EMAIL` を後から変えない**: スーパー管理者の判定は name と email（`config('auth.super_admin_email')`）なので、既存のスーパー管理者アカウントの email と一致しなくなると、誰もスーパー管理者でなくなる（`adm/*` に誰も入れず、許可の設定ができなくなる）
+- **担当者への許可を付け忘れない**: 許可が 1 つも無い担当者は、ログインしても `/` で 403 になる。付けたら、アカウント編集画面（付けたロール）とロール編集画面（そのロールの許可）の両方で確かめる
+- **離任時の手順**（アカウントの削除・無効化の手段は無い）: ① ロールを全部外す（権限が無くなる）→ ② パスワードを変更する（本人が知らない値にする。保存でセッションと `remember_token` が失効する）。②を忘れるとログインはできてしまう（ただし権限は無い）

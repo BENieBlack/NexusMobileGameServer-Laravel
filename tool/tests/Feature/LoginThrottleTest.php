@@ -45,7 +45,7 @@ class LoginThrottleTest extends TestCase
     #[Test]
     public function 正しいパスワードならログインできる(): void
     {
-        $this->tryLogin('operator@example.com', self::PASSWORD)->assertRedirect('/dashboard');
+        $this->tryLogin('operator@example.com', self::PASSWORD)->assertRedirect('/');
         $this->assertAuthenticated();
     }
 
@@ -79,13 +79,13 @@ class LoginThrottleTest extends TestCase
     {
         $this->tryLogin('operator@example.com', 'wrong');
         $this->tryLogin('operator@example.com', 'wrong');
-        $this->tryLogin('operator@example.com', self::PASSWORD)->assertRedirect('/dashboard');
+        $this->tryLogin('operator@example.com', self::PASSWORD)->assertRedirect('/');
         $this->post('/logout');
 
         // 戻っているので、さらに 2 回失敗しても上限（3 回）に達しない
         $this->tryLogin('operator@example.com', 'wrong');
         $this->tryLogin('operator@example.com', 'wrong');
-        $this->tryLogin('operator@example.com', self::PASSWORD)->assertRedirect('/dashboard');
+        $this->tryLogin('operator@example.com', self::PASSWORD)->assertRedirect('/');
     }
 
     #[Test]
@@ -124,6 +124,6 @@ class LoginThrottleTest extends TestCase
             $this->post('/login', ['email' => 'operator@example.com'])->assertSessionHasErrors('password');
         }
 
-        $this->tryLogin('operator@example.com', self::PASSWORD)->assertRedirect('/dashboard');
+        $this->tryLogin('operator@example.com', self::PASSWORD)->assertRedirect('/');
     }
 }
