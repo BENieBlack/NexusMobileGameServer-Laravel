@@ -1,4 +1,5 @@
 {
+  "model": "haiku",
   "permissions": {
     "deny": [
       "Read(./api/vendor/**)",
