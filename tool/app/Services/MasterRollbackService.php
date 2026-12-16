@@ -50,7 +50,7 @@ class MasterRollbackService extends MasterDeployOperation
             $this->phase('check');
             $plan = $this->plan($sysDeployMasterId, false);
             $master = $plan['master'];
-            $this->runRecord->update($this->runId, [
+            $this->runRecord->update($this->run->id, [
                 'deploy_key' => (int) $master->deploy_key,
                 'master_hash' => (string) $master->hash,
                 'artifact_dir' => (string) $master->artifact_dir,
@@ -58,8 +58,8 @@ class MasterRollbackService extends MasterDeployOperation
             ], true);
 
             $this->phase('register');
-            $registration = $this->sysRegistrar->register(runId: $this->runId, onUnknown: function (): void {
-                $this->keepDatabases = true;
+            $registration = $this->sysRegistrar->register(runId: $this->run->id, onUnknown: function (): void {
+                $this->run->keepDatabases();
             }, input: [
                 'deploy_key' => (int) $master->deploy_key,
                 'hash' => (string) $master->hash,
@@ -80,10 +80,10 @@ class MasterRollbackService extends MasterDeployOperation
             if (! $cache['invalidated']) {
                 $warningList[] = $this->sysRegistrar->cacheWarning();
             }
-            $this->summary['warning_list'] = $warningList;
-            $this->summary['cache_invalidated'] = $cache['invalidated'];
-            $this->summary['restored'] = $plan['restore']['restored'];
-            $this->summary['previous_sys_deploy_id'] = $plan['previous_sys_deploy_id'];
+            $this->run->put('warning_list', $warningList);
+            $this->run->put('cache_invalidated', $cache['invalidated']);
+            $this->run->put('restored', $plan['restore']['restored']);
+            $this->run->put('previous_sys_deploy_id', $plan['previous_sys_deploy_id']);
             if ($plan['restore']['restored']) {
                 // 登録（sys の更新）が済んだので、以後は sys が指す DB。失敗でも DROP しない
                 $this->forgetCreated($registration['mst_database']);

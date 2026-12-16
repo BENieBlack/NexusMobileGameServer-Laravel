@@ -115,7 +115,7 @@ class MasterImportRunner extends MasterDeployOperation
         $deployKey = (int) $manifest['deploy_key'];
         $hash = (string) $manifest['hash'];
         $tables = $this->restorer->manifestTables($manifest);
-        $this->runRecord->update($this->runId, ['deploy_key' => $deployKey, 'master_hash' => $hash, 'artifact_dir' => $artifactDir, 'schema_fingerprint' => (string) $manifest['schema_fingerprint']], true);
+        $this->runRecord->update($this->run->id, ['deploy_key' => $deployKey, 'master_hash' => $hash, 'artifact_dir' => $artifactDir, 'schema_fingerprint' => (string) $manifest['schema_fingerprint']], true);
 
         if (in_array((string) config('app.env'), (array) config('master_deploy.fixed_key_forbidden_envs'), true) && $this->policy->isReservedBand($deployKey)) {
             throw new MasterDeployRunException(MasterDeployRunException::RESERVED_KEY_FORBIDDEN, "予約帯の成果物（deploy_key={$deployKey}）はこの環境では import できません。", 403);
@@ -174,7 +174,7 @@ class MasterImportRunner extends MasterDeployOperation
             $databaseName = $created['name'];
             $loaded = $created['adopted'] ? [] : array_column($tables, 'row_count', 'name');
         }
-        $this->runRecord->update($this->runId, ['mst_database' => $dryRun ? null : $databaseName], true);
+        $this->runRecord->update($this->run->id, ['mst_database' => $dryRun ? null : $databaseName], true);
 
         // check_rows: I5（production。既存の master の再利用では省略）
         $referenceResult = null;
@@ -223,8 +223,8 @@ class MasterImportRunner extends MasterDeployOperation
         // register
         $this->phase('register');
         $startAt = $start['start_at'] ?? $this->runRecord->nowString();
-        $registration = $this->sysRegistrar->register(runId: $this->runId, onUnknown: function (): void {
-            $this->keepDatabases = true;
+        $registration = $this->sysRegistrar->register(runId: $this->run->id, onUnknown: function (): void {
+            $this->run->keepDatabases();
         }, input: [
             'deploy_key' => $deployKey,
             'hash' => $hash,
@@ -246,10 +246,10 @@ class MasterImportRunner extends MasterDeployOperation
         if (! $cache['invalidated']) {
             $warningList[] = $this->sysRegistrar->cacheWarning();
         }
-        $this->summary['warning_list'] = $warningList;
-        $this->summary['cache_invalidated'] = $cache['invalidated'];
-        $this->summary['database_reused'] = $reused;
-        $this->summary['loaded'] = $loaded;
+        $this->run->put('warning_list', $warningList);
+        $this->run->put('cache_invalidated', $cache['invalidated']);
+        $this->run->put('database_reused', $reused);
+        $this->run->put('loaded', $loaded);
         $import['warning_list'] = $warningList;
 
         $deploy['mst_database'] = $registration['mst_database'];
@@ -422,12 +422,12 @@ class MasterImportRunner extends MasterDeployOperation
                 $this->forgetCreated($name);
             }
         } catch (MasterDeployRunException $e) {
-            if ($name !== null && in_array($name, $this->created, true)) {
+            if ($name !== null && $this->run->isCreated($name)) {
                 $this->dropCreated($name); // この run が作った DB だけ。採用した DB は消さない
             }
             throw $e->errorCode === MasterDeployRunException::REFERENCE_UNAVAILABLE ? $e : $unavailable('復元に失敗した', $e);
         } catch (Throwable $e) {
-            if ($name !== null && in_array($name, $this->created, true)) {
+            if ($name !== null && $this->run->isCreated($name)) {
                 $this->dropCreated($name);
             }
             throw $unavailable('参照版の更新に失敗した', $e);

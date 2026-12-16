@@ -6,7 +6,6 @@ use App\Exceptions\MasterDeployKeyException;
 use App\Exceptions\MasterDeployRunException;
 use Closure;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -50,22 +49,8 @@ abstract class MasterDeployOperation
 
     protected readonly MasterVersionRestorer $restorer;
 
-    /** @var list<string> この run が新規に作った DB 名（失敗時の DROP の対象。db.md 4.7） */
-    protected array $created = [];
-
-    /** @var array<string, mixed> 実行記録の summary */
-    protected array $summary = [];
-
-    protected ?int $runId = null;
-
-    /** true なら失敗時に版の DB を DROP しない（sys の COMMIT の成否が不明。db.md 4.7） */
-    protected bool $keepDatabases = false;
-
-    /** 作業用 DB の名前（build だけ。sys が指さないので、keepDatabases でも失敗時に捨てる） */
-    protected ?string $workDatabase = null;
-
-    /** @var list<string> run の終わりに消す作業ディレクトリ */
-    private array $tempDirs = [];
+    /** この呼び出しの実行状態（runLocked が create の後に差し替える。ロックなしの経路は resetState の空の run） */
+    protected MasterDeployRun $run;
 
     public function __construct(
         ?MasterDeployLock $lock = null,
@@ -92,6 +77,7 @@ abstract class MasterDeployOperation
         $this->provisioner = new MasterVersionDatabaseProvisioner($this->databases);
         $this->sysRegistrar = $sys ?? new MasterSysRegistrar($this->deployService, $this->invalidator);
         $this->restorer = $restorer ?? new MasterVersionRestorer($this->databases, $this->provisioner, $this->store, $this->verifier);
+        $this->resetState();
     }
 
     // ---- 排他・実行記録 ----
@@ -122,26 +108,26 @@ abstract class MasterDeployOperation
 
         $this->resetState();
         try {
-            $this->runId = $this->runRecord->create($kind, $admAccountId, $deployKey, $createExtra);
+            $this->run = new MasterDeployRun($this->runRecord->create($kind, $admAccountId, $deployKey, $createExtra), $this->runRecord, $this->databases);
             $out = $body();
-            $this->runRecord->update($this->runId, [
+            $this->runRecord->update($this->run->id, [
                 ...($out['run'] ?? []),
                 'status' => 'succeeded',
                 'phase' => 'done',
-                'summary' => $this->runRecord->encodeSummary($this->summary, $this->created),
+                'summary' => $this->run->encodeSummary(),
                 'finished_at' => $this->runRecord->nowString(),
             ], false);
-            $out['response']['run_id'] = $this->runId;
+            $out['response']['run_id'] = $this->run->id;
 
             return $out['response'];
         } catch (MasterDeployRunException $e) {
             $this->failRun($e);
-            throw $e->withRunId($this->runId);
+            throw $e->withRunId($this->run->id);
         } catch (Throwable $e) {
-            Log::error("マスターデプロイ（{$kind}）で想定外のエラー", ['exception' => $e, 'run_id' => $this->runId]);
+            Log::error("マスターデプロイ（{$kind}）で想定外のエラー", ['exception' => $e, 'run_id' => $this->run->id]);
             $error = new MasterDeployRunException(MasterDeployRunException::INTERNAL_ERROR, '想定外のエラーが発生しました。ログの詳細を確認してください。', 500, previous: $e);
             $this->failRun($error);
-            throw $error->withRunId($this->runId);
+            throw $error->withRunId($this->run->id);
         } finally {
             $this->cleanupTempDirs();
             $this->releaseLock();
@@ -175,9 +161,7 @@ abstract class MasterDeployOperation
         try {
             return $body();
         } finally {
-            foreach ($this->created as $name) {
-                $this->dropCreated($name);
-            }
+            $this->run->dropAllCreated();
             $this->cleanupTempDirs();
             $this->releaseLock();
         }
@@ -185,12 +169,7 @@ abstract class MasterDeployOperation
 
     protected function resetState(): void
     {
-        $this->created = [];
-        $this->summary = [];
-        $this->runId = null;
-        $this->keepDatabases = false;
-        $this->workDatabase = null;
-        $this->tempDirs = [];
+        $this->run = new MasterDeployRun(null, $this->runRecord, $this->databases);
     }
 
     private function releaseLock(): void
@@ -204,7 +183,7 @@ abstract class MasterDeployOperation
 
     protected function phase(string $phase): void
     {
-        $this->runRecord->update($this->runId, ['phase' => $phase], true);
+        $this->run->phase($phase);
     }
 
     /**
@@ -212,25 +191,16 @@ abstract class MasterDeployOperation
      */
     private function failRun(MasterDeployRunException $e): void
     {
-        foreach ($this->created as $name) {
-            if ($this->keepDatabases && $name !== $this->workDatabase) {
-                continue;
-            }
-            $this->dropCreated($name);
-        }
-        if ($this->runId === null) {
+        $this->run->dropForFailure();
+        if ($this->run->id === null) {
             return;
         }
-        foreach (['error_total', 'error_count_by_code', 'changed_deploy_key_list'] as $key) {
-            if (isset($e->extra[$key])) {
-                $this->summary[$key] = $e->extra[$key];
-            }
-        }
-        $this->runRecord->update($this->runId, [
+        $this->run->absorbFailureExtra($e->extra);
+        $this->runRecord->update($this->run->id, [
             'status' => 'failed',
             'error_code' => $e->errorCode,
             'error_message' => $e->getMessage(),
-            'summary' => $this->runRecord->encodeSummary($this->summary, $this->created),
+            'summary' => $this->run->encodeSummary(),
             'finished_at' => $this->runRecord->nowString(),
         ], false);
     }
@@ -240,12 +210,7 @@ abstract class MasterDeployOperation
      */
     protected function recordCreated(string $name, bool $work = false): void
     {
-        if ($work) {
-            $this->workDatabase = $name;
-            $this->summary['work_database'] = $name;
-        }
-        $this->created[] = $name;
-        $this->runRecord->update($this->runId, ['summary' => $this->runRecord->encodeSummary($this->summary, $this->created)], true);
+        $this->run->recordCreated($name, $work);
     }
 
     /**
@@ -253,18 +218,13 @@ abstract class MasterDeployOperation
      */
     protected function dropCreated(string $name): void
     {
-        try {
-            $this->databases->drop($name);
-            $this->created = array_values(array_filter($this->created, static fn (string $n): bool => $n !== $name));
-        } catch (Throwable $e) {
-            Log::warning('この run が作った DB を DROP できませんでした（孤児掃除の対象）', ['exception' => $e, 'database' => $name]);
-        }
+        $this->run->dropCreated($name);
     }
 
     /** 一覧から外すだけ（DROP しない。sys が指す DB になったものを、以後の失敗で消さないため。6.6 の手順 4） */
     protected function forgetCreated(string $name): void
     {
-        $this->created = array_values(array_filter($this->created, static fn (string $n): bool => $n !== $name));
+        $this->run->forgetCreated($name);
     }
 
     protected function fromKeyException(MasterDeployKeyException $e): MasterDeployRunException
@@ -276,19 +236,12 @@ abstract class MasterDeployOperation
 
     protected function newTempDir(): string
     {
-        $dir = sys_get_temp_dir().'/nexus-master-'.bin2hex(random_bytes(6));
-        mkdir($dir, 0755, true);
-        $this->tempDirs[] = $dir;
-
-        return $dir;
+        return $this->run->newTempDir();
     }
 
     private function cleanupTempDirs(): void
     {
-        foreach ($this->tempDirs as $dir) {
-            File::deleteDirectory($dir);
-        }
-        $this->tempDirs = [];
+        $this->run->cleanupTempDirs();
     }
 
     // ---- 版の DB（version_db。db.md 6.6。作成・復元の手順は MasterVersionRestorer） ----
@@ -296,7 +249,6 @@ abstract class MasterDeployOperation
     /** 版の DB を作る直前の記録（mst_database を実行記録へ書き、created に入れる） */
     protected function beginCreate(string $name): void
     {
-        $this->runRecord->update($this->runId, ['mst_database' => $name], true);
-        $this->recordCreated($name);
+        $this->run->beginCreate($name);
     }
 }
