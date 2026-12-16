@@ -57,7 +57,7 @@ class MasterCleanupService extends MasterDeployOperation
             $this->phase('check');
             // ロックの後に対象を再計算する（dry_run の後に版が切り替わりうる）
             $plan = $this->plan();
-            $this->summary['drop_list'] = $plan['drop_list'];
+            $this->run->put('drop_list', $plan['drop_list']);
 
             $this->phase('drop');
             $dropped = [];
@@ -71,8 +71,8 @@ class MasterCleanupService extends MasterDeployOperation
                     $failed[] = ['kind' => $item['kind'], 'name' => $item['name'], 'message' => MasterErrorMessage::safeMessage($e)];
                 }
             }
-            $this->summary['dropped_list'] = $dropped;
-            $this->summary['failed_list'] = $failed;
+            $this->run->put('dropped_list', $dropped);
+            $this->run->put('failed_list', $failed);
 
             if ($failed !== []) {
                 throw new MasterDeployRunException(

@@ -52,8 +52,8 @@ class MasterActivationService extends MasterDeployOperation
             if ($row === null) {
                 throw new MasterDeployRunException(MasterDeployRunException::DEPLOY_NOT_FOUND, "切り替え行（sys_deploy.id={$sysDeployId}）がありません。", 404);
             }
-            $this->summary['is_active'] = $active;
-            $this->runRecord->update($this->runId, [
+            $this->run->put('is_active', $active);
+            $this->runRecord->update($this->run->id, [
                 'deploy_key' => (int) $row->deploy_key,
                 'sys_deploy_master_id' => (int) $row->sys_deploy_master_id,
                 'sys_deploy_id' => (int) $row->id,
@@ -67,7 +67,7 @@ class MasterActivationService extends MasterDeployOperation
 
             if ((bool) $row->is_active === $active) {
                 $code = 'already_in_state';
-                $this->summary['already_in_state'] = true;
+                $this->run->put('already_in_state', true);
             } else {
                 $at = (string) $row->start_at > $now ? (string) $row->start_at : $now;
                 if (! $active) {
@@ -80,7 +80,7 @@ class MasterActivationService extends MasterDeployOperation
                 $updatedAt = $this->runRecord->nowString();
                 if ($restored) {
                     // COMMIT の成否が不明でも復元した DB を DROP しない（登録済みなら消すと Unknown database になるため）
-                    $this->keepDatabases = true;
+                    $this->run->keepDatabases();
                 }
                 $sys->transaction(function () use ($sys, $row, $active, $restore, $restored, $updatedAt): void {
                     if ($restored) {
@@ -105,9 +105,9 @@ class MasterActivationService extends MasterDeployOperation
                 $warningList[] = $this->sysRegistrar->cacheWarning();
                 $warningList[] = ['code' => 'stale_cache_possible', 'message' => '最大 '.(int) config('master_deploy.schedule_ttl').' 秒、止める前の判断（キャッシュ）が API に残りうります。'];
             }
-            $this->summary['warning_list'] = $warningList;
-            $this->summary['cache_invalidated'] = $cache['invalidated'];
-            $this->summary['restored'] = $restored;
+            $this->run->put('warning_list', $warningList);
+            $this->run->put('cache_invalidated', $cache['invalidated']);
+            $this->run->put('restored', $restored);
 
             $after = $this->selector->latest($now);
             $current = $sys->table('sys_deploy')->where('id', $sysDeployId)->first();

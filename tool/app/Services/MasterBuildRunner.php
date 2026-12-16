@@ -157,10 +157,10 @@ class MasterBuildRunner extends MasterDeployOperation
             $start = $this->startAtResolver->resolve($startAtInput);
             $warningList = $start['warning_list'];
 
-            $prepared = $this->prepare($deployKey, false, $this->runId);
+            $prepared = $this->prepare($deployKey, false, $this->run->id);
 
             // work_db: 作業用 DB を作って採用行を入れる。この run が作った DB なので、失敗しても DROP してよい
-            $this->runRecord->update($this->runId, ['phase' => 'work_db'], true);
+            $this->run->phase('work_db');
             $work = $this->databases->naming->workName();
             $this->recordCreated($work, true);
             $this->databases->createFromBase($work);
@@ -169,10 +169,10 @@ class MasterBuildRunner extends MasterDeployOperation
             } catch (Throwable $e) {
                 throw $this->sheetReader->loadFailed($e);
             }
-            $this->summary['loaded'] = $loaded;
+            $this->run->put('loaded', $loaded);
 
             // artifact: 作業用 DB から成果物をローカルの作業ディレクトリに作る（hash の確定。まだストレージに置かない）
-            $this->runRecord->update($this->runId, ['phase' => 'artifact'], true);
+            $this->run->phase('artifact');
             $localDir = $this->newTempDir();
             try {
                 $built = $this->builder->build($work, $deployKey, $localDir, $this->sheetReader->buildDeployKeyLookup($prepared['folded']), [
@@ -191,30 +191,30 @@ class MasterBuildRunner extends MasterDeployOperation
                     previous: $e,
                 );
             }
-            $this->summary['row_digest'] = $built['row_digest_list'];
-            $this->runRecord->update($this->runId, [
+            $this->run->put('row_digest', $built['row_digest_list']);
+            $this->runRecord->update($this->run->id, [
                 'master_hash' => $built['hash'],
                 'artifact_dir' => $built['artifact_dir'],
                 'schema_fingerprint' => $built['schema_fingerprint'],
-                'summary' => $this->runRecord->encodeSummary($this->summary, $this->created),
+                'summary' => $this->run->encodeSummary(),
             ], true);
 
             // version_db: 版の DB を確定する。作業用 DB はここで捨てる（この run が作った）
-            $this->runRecord->update($this->runId, ['phase' => 'version_db'], true);
+            $this->run->phase('version_db');
             $version = $this->ensureVersionDatabase($deployKey, $built, $work);
             $this->dropCreated($work);
-            $this->runRecord->update($this->runId, ['mst_database' => $version['name'], 'summary' => $this->runRecord->encodeSummary($this->summary, $this->created)], true);
+            $this->runRecord->update($this->run->id, ['mst_database' => $version['name'], 'summary' => $this->run->encodeSummary()], true);
 
             // store: 成果物をストレージに置く（manifest.json は最後。同じディレクトリに完成した成果物があれば作り直さず既存を使う）
-            $this->runRecord->update($this->runId, ['phase' => 'store'], true);
+            $this->run->phase('store');
             $artifact = $this->placer->place($built['artifact_dir'], $built['hash'], $built['tables'], $localDir);
 
             // register: sys に 1 トランザクションで登録する
-            $this->runRecord->update($this->runId, ['phase' => 'register'], true);
+            $this->run->phase('register');
             $startAt = $start['start_at'] ?? now()->utc()->format('Y-m-d H:i:s');
             // COMMIT の成否が不明のときの確認・版の DB を DROP しない扱いは MasterSysRegistrar が行う（警告 register_confirmed_after_error も付く）
-            $registration = $this->sysRegistrar->register(runId: $this->runId, onUnknown: function (): void {
-                $this->keepDatabases = true;
+            $registration = $this->sysRegistrar->register(runId: $this->run->id, onUnknown: function (): void {
+                $this->run->keepDatabases();
             }, input: [
                 'deploy_key' => $deployKey,
                 'hash' => $built['hash'],
@@ -236,9 +236,9 @@ class MasterBuildRunner extends MasterDeployOperation
             if (! $cache['invalidated']) {
                 $warningList[] = $this->sysRegistrar->cacheWarning();
             }
-            $this->summary['warning_list'] = $warningList;
-            $this->summary['cache_invalidated'] = $cache['invalidated'];
-            $this->summary['database_reused'] = $version['reused'];
+            $this->run->put('warning_list', $warningList);
+            $this->run->put('cache_invalidated', $cache['invalidated']);
+            $this->run->put('database_reused', $version['reused']);
             $registrationRun = [
                 'deploy_key' => $deployKey,
                 'start_at' => $registration['start_at'],
@@ -254,7 +254,7 @@ class MasterBuildRunner extends MasterDeployOperation
                     ? "新しい版を登録しました（deploy_key={$deployKey}）。"
                     : "同じ内容の版が既にあるため、既存の版を再利用して新しい切り替え行を足しました（deploy_key={$deployKey}）。",
                 'dry_run' => false,
-                'run_id' => $this->runId,
+                'run_id' => $this->run->id,
                 'deploy' => [
                     'mode' => $target['mode'],
                     'deploy_key' => $deployKey,
@@ -313,7 +313,7 @@ class MasterBuildRunner extends MasterDeployOperation
     {
         return $this->sheetReader->prepare($deployKey, $dryRun, function (string $phase) use ($runId): void {
             if ($runId !== null) {
-                $this->runRecord->update($this->runId, ['phase' => $phase], true);
+                $this->run->phase($phase);
             }
         });
     }

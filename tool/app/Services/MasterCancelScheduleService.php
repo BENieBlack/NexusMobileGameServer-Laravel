@@ -49,7 +49,7 @@ class MasterCancelScheduleService extends MasterDeployOperation
                 );
             }
 
-            $this->runRecord->update($this->runId, [
+            $this->runRecord->update($this->run->id, [
                 'deploy_key' => (int) $row->deploy_key,
                 'sys_deploy_master_id' => (int) $row->sys_deploy_master_id,
                 'sys_deploy_id' => (int) $row->id,
@@ -67,8 +67,8 @@ class MasterCancelScheduleService extends MasterDeployOperation
             if (! $cache['invalidated']) {
                 $warningList[] = $this->sysRegistrar->cacheWarning();
             }
-            $this->summary['warning_list'] = $warningList;
-            $this->summary['cache_invalidated'] = $cache['invalidated'];
+            $this->run->put('warning_list', $warningList);
+            $this->run->put('cache_invalidated', $cache['invalidated']);
 
             $remaining = [];
             foreach ($sys->table('sys_deploy')->where('start_at', '>', $nowString)->orderBy('start_at')->orderBy('id')->get() as $r) {

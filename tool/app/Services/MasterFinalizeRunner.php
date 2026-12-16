@@ -85,21 +85,21 @@ class MasterFinalizeRunner extends MasterDeployOperation
         return $this->runLocked('finalize', $admAccountId, $manifestForKey === null ? null : (int) ($manifestForKey['deploy_key'] ?? 0), function () use ($artifactDir, $allowUnverified): array {
             $this->phase('check');
             $manifest = $this->assertTarget($artifactDir);
-            $this->runRecord->update($this->runId, [
+            $this->runRecord->update($this->run->id, [
                 'deploy_key' => (int) $manifest['deploy_key'],
                 'master_hash' => (string) $manifest['hash'],
                 'artifact_dir' => $artifactDir,
             ], true);
 
             if ($this->existingFinal($artifactDir, $manifest) === 'already') {
-                $this->summary['already_finalized'] = true;
+                $this->run->put('already_finalized', true);
 
-                return ['response' => $this->alreadyFinalized($this->runId, false)];
+                return ['response' => $this->alreadyFinalized($this->run->id, false)];
             }
 
             $followCheck = $this->followCheck($manifest, $allowUnverified);
-            $this->summary['follow_check'] = $followCheck;
-            $this->summary['allow_unverified'] = $allowUnverified && $followCheck['status'] === 'unverified';
+            $this->run->put('follow_check', $followCheck);
+            $this->run->put('allow_unverified', $allowUnverified && $followCheck['status'] === 'unverified');
 
             $this->phase('register');
             $final = [
@@ -115,7 +115,7 @@ class MasterFinalizeRunner extends MasterDeployOperation
                 throw new MasterDeployRunException(MasterDeployRunException::STORE_FAILED, 'final.json の書き込みに失敗しました: '.MasterErrorMessage::safeMessage($e), 500, previous: $e);
             }
             $warningList = $this->unverifiedWarning($followCheck);
-            $this->summary['warning_list'] = $warningList;
+            $this->run->put('warning_list', $warningList);
 
             return ['response' => [
                 'status' => 'success',
@@ -246,7 +246,7 @@ class MasterFinalizeRunner extends MasterDeployOperation
         }
         sort($changed);
         if ($changed !== []) {
-            $this->summary['follow_check'] = [...$base, 'status' => 'changed', 'changed_deploy_key_list' => $changed];
+            $this->run->put('follow_check', [...$base, 'status' => 'changed', 'changed_deploy_key_list' => $changed]);
 
             throw new MasterDeployRunException(
                 MasterDeployRunException::SHEET_CHANGED_SINCE_BUILD,
