@@ -4,6 +4,8 @@ namespace App\Domain\InAppPurchase\Services;
 
 use App\Domain\InAppPurchase\Constants\InAppPurchaseConst;
 use App\Domain\Item\Contracts\ItemInventoryInterface;
+use App\Exceptions\GameErrorCode;
+use App\Exceptions\GameException;
 use App\Models\Master\MstInAppPurchase;
 use App\Repositories\Shard\TrxEquipmentRepository;
 use App\Repositories\Shard\TrxInAppPurchaseRepository;
@@ -55,6 +57,16 @@ class InAppPurchasePackService
         // 3. Pack商品のコンテンツを取得
         $contentCollection = $mstInAppPurchase->contents;
         $grantedContentArray = [];
+
+        // 未知の種類は黙って無視せず、何も付与する前に止める
+        foreach ($contentCollection as $content) {
+            if (! InAppPurchaseConst::isValidContentType($content->getContentType())) {
+                throw new GameException(
+                    GameErrorCode::INVALID_RESOURCE_TYPE,
+                    "Unsupported pack content type: {$content->getContentType()}"
+                );
+            }
+        }
 
         // 4. 各コンテンツを付与
         foreach ($contentCollection as $content) {
