@@ -1,6 +1,6 @@
 # Gacha System Implementation Guide
 
-> **注記（2026-12-17）**: この文書は初期の設計メモで、名前が現行の実装と違う。対応: `prize_type` → `content_type`、`prize_target_id` → `content_mst_id`、`prize_amount` → `amount`、`guaranteed_choice_id` → `selected_candidate_id`。現行の正本は `packages/nexus-gacha/` と [gacha_system_design.md](gacha_system_design.md)。
+> **注記（2026-12-17）**: この文書は初期の設計メモで、名前が現行の実装と違う。名前の対応: `prize_type` → `content_type`、`prize_target_id` → `content_mst_id`、`prize_amount` → `amount`、`guaranteed_choice_id` → `selected_candidate_id`。`selected_candidate_id` の値は `mst_gacha_step_bonus_content` の行の ID であり、コンテンツ ID（`unit_ssr_001` など）ではない。そのステップボーナスに属する行だけを受け付ける。現行の実装は `packages/nexus-gacha/`。[gacha_system_design.md](gacha_system_design.md) も旧い名前（`gacha_id`・`prizes`）を含むので、名前はこの対応で読む。
 
 ## Overview
 

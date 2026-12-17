@@ -169,6 +169,8 @@ POST /api/mailbox/receive_all
 }
 ```
 
+> `trx_mailbox_ids` を 1 件以上指定すると、`category` は使わない（ID で取得する）。カテゴリで絞るのは `trx_mailbox_ids` を省略したときだけ。
+
 **Response:**
 ```json
 {
