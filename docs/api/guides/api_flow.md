@@ -118,17 +118,16 @@ Client-Version: <string>         # クライアントのバージョン（例: "
 ```json
 {
   "needs_update": true,
-  "latest_deploy_id": 123,
+  "sys_deploy_id": 123,
   "latest_deploy_key": 202602221,
   "master": {
-    "deploy_master_id": 45,
+    "sys_deploy_master_id": 45,
     "hash": "abc123def456"
   },
   "asset": {
-    "deploy_asset_id": 67,
+    "sys_deploy_asset_id": 67,
     "hash": "xyz789uvw012"
-  },
-  "maintenance": null
+  }
 }
 ```
 
@@ -141,7 +140,7 @@ Client-Version: <string>         # クライアントのバージョン（例: "
    ↓
 3. needs_update が true の場合
    → マスターデータ・アセットをダウンロード
-   → ダウンロード完了後、latest_deploy_id を保存
+   → ダウンロード完了後、sys_deploy_id を保存
    ↓
 4. 認証APIへ進む
 ```
@@ -236,7 +235,7 @@ Client-Version: <string>         # クライアントのバージョン（例: "
        needs_update?
            │
            ├─ YES → マスターデータ・アセットダウンロード
-           │         deploy_id を保存
+           │         sys_deploy_id を保存
            └─ NO
                │
                ▼
