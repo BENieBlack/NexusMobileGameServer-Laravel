@@ -5,6 +5,7 @@ namespace App\Domain\InAppPurchase\Services;
 use App\Domain\InAppPurchase\Constants\InAppPurchaseConst;
 use App\Domain\Item\Contracts\ItemInventoryInterface;
 use App\Models\Master\MstInAppPurchase;
+use App\Repositories\Shard\TrxEquipmentRepository;
 use App\Repositories\Shard\TrxInAppPurchaseRepository;
 use App\Repositories\Shard\TrxUnitRepository;
 
@@ -19,6 +20,7 @@ class InAppPurchasePackService
     public function __construct(
         private readonly ItemInventoryInterface $itemInventory,
         private readonly TrxUnitRepository $trxUnitRepository,
+        private readonly TrxEquipmentRepository $trxEquipmentRepository,
         private readonly InAppPurchaseValidationService $validationService,
         private readonly InAppPurchaseHistoryService $purchaseHistoryService,
         private readonly TrxInAppPurchaseRepository $trxInAppPurchaseRepository,
@@ -59,11 +61,11 @@ class InAppPurchasePackService
             switch ($content->getContentType()) {
                 case InAppPurchaseConst::CONTENT_TYPE_ITEM:
                     // アイテムを付与（無償ダイヤも item + free_diamond として同じ経路で trx_item に加算される）
-                    $this->itemInventory->addItem($sysPlayerId, $content->getContentMstId(), $content->getAmount());
+                    $this->itemInventory->addItem($sysPlayerId, $content->getContentMstId(), $content->getTotalQuantity());
                     $grantedContentArray[] = [
                         'type' => 'item',
                         'mst_item_id' => $content->getContentMstId(),
-                        'amount' => $content->getAmount(),
+                        'amount' => $content->getTotalQuantity(),
                     ];
                     break;
 
@@ -71,11 +73,23 @@ class InAppPurchasePackService
                     // ユニットを付与
                     // trx_unit.id はフラッシュまで採番されないので応答には載せない。
                     // アイテムと同じく、何がいくつ付いたかはマスターIDと個数で表す
-                    $this->grantUnit($sysPlayerId, $content->getContentMstId(), $content->getAmount());
+                    $option = $content->getContentOption() ?? [];
+                    $this->grantUnit($sysPlayerId, $content->getContentMstId(), $content->getTotalQuantity(), $option['grade'] ?? null, $option['level'] ?? null);
                     $grantedContentArray[] = [
                         'type' => 'unit',
                         'mst_unit_id' => $content->getContentMstId(),
-                        'amount' => $content->getAmount(),
+                        'amount' => $content->getTotalQuantity(),
+                    ];
+                    break;
+
+                case InAppPurchaseConst::CONTENT_TYPE_EQUIPMENT:
+                    // 装備を付与（ユニットと同じく、重複は変換せずに個数ぶん作る）
+                    $option = $content->getContentOption() ?? [];
+                    $this->grantEquipment($sysPlayerId, $content->getContentMstId(), $content->getTotalQuantity(), $option['level'] ?? null, $option['grade'] ?? null);
+                    $grantedContentArray[] = [
+                        'type' => 'equipment',
+                        'mst_equipment_id' => $content->getContentMstId(),
+                        'amount' => $content->getTotalQuantity(),
                     ];
                     break;
             }
@@ -105,10 +119,24 @@ class InAppPurchasePackService
      * @param  string  $mstUnitId  ユニットマスターID
      * @param  int  $count  付与数
      */
-    private function grantUnit(int $sysPlayerId, string $mstUnitId, int $count = 1): void
+    private function grantUnit(int $sysPlayerId, string $mstUnitId, int $count = 1, ?int $grade = null, ?int $level = null): void
     {
         for ($i = 0; $i < $count; $i++) {
-            $this->trxUnitRepository->insertUnitForPlayer($sysPlayerId, $mstUnitId);
+            $this->trxUnitRepository->insertUnitForPlayer($sysPlayerId, $mstUnitId, $grade, $level);
+        }
+    }
+
+    /**
+     * 装備を付与
+     *
+     * @param  int  $sysPlayerId  プレイヤーID
+     * @param  string  $mstEquipmentId  装備マスターID
+     * @param  int  $count  付与数
+     */
+    private function grantEquipment(int $sysPlayerId, string $mstEquipmentId, int $count = 1, ?int $level = null, ?int $grade = null): void
+    {
+        for ($i = 0; $i < $count; $i++) {
+            $this->trxEquipmentRepository->insertEquipmentForPlayer($sysPlayerId, $mstEquipmentId, $level, $grade);
         }
     }
 }

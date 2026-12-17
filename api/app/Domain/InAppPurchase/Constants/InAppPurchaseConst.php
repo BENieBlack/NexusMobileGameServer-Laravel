@@ -38,6 +38,8 @@ class InAppPurchaseConst
 
     const CONTENT_TYPE_UNIT = 'unit';
 
+    const CONTENT_TYPE_EQUIPMENT = 'equipment';
+
     /**
      * 効果タイプ
      */
@@ -90,6 +92,7 @@ class InAppPurchaseConst
         return [
             self::CONTENT_TYPE_ITEM,
             self::CONTENT_TYPE_UNIT,
+            self::CONTENT_TYPE_EQUIPMENT,
         ];
     }
 

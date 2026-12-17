@@ -157,6 +157,113 @@ class BuyPackUseCaseTest extends TestCase
     }
 
     #[Test]
+    public function 装備入りのパックを購入できる(): void
+    {
+        $mstInAppPurchase = $this->createProduct('pack');
+        $this->createEquipmentContent($mstInAppPurchase->getId(), amount: 2);
+
+        $result = app(BuyPackUseCase::class)->handle(
+            $this->sysPlayerId,
+            $mstInAppPurchase,
+            'Google',
+            'google_play',
+            'purchase-token-pack-equipment',
+            'GPA.PACK-0003',
+            'pack_equipment'
+        );
+
+        $this->queryManager->execAllQuery();
+
+        $equipments = DB::connection('shard1')->table('trx_equipment')
+            ->where('sys_player_id', $this->sysPlayerId)->get();
+
+        $this->assertCount(2, $equipments, '個数ぶんの装備が作られる');
+        $this->assertSame('equipment_001', $equipments[0]->mst_equipment_id);
+        $this->assertSame(1, $equipments[0]->grade, 'グレードの初期値が入る');
+        $this->assertSame(1, $equipments[0]->level);
+
+        $rewards = $result->toArray()['rewards'];
+        $this->assertSame('equipment', $rewards[0]['type']);
+        $this->assertSame('equipment_001', $rewards[0]['mst_equipment_id']);
+        $this->assertSame(2, $rewards[0]['amount']);
+    }
+
+    #[Test]
+    public function 装備の初期グレードとレベルはコンテンツのオプションに従う(): void
+    {
+        $mstInAppPurchase = $this->createProduct('pack');
+        $this->createEquipmentContent($mstInAppPurchase->getId(), amount: 1, option: ['grade' => 2, 'level' => 5]);
+
+        app(BuyPackUseCase::class)->handle(
+            $this->sysPlayerId,
+            $mstInAppPurchase,
+            'Google',
+            'google_play',
+            'purchase-token-pack-equip-option',
+            'GPA.PACK-0005',
+            'pack_equip_option'
+        );
+
+        $this->queryManager->execAllQuery();
+
+        $equipment = DB::connection('shard1')->table('trx_equipment')
+            ->where('sys_player_id', $this->sysPlayerId)->first();
+        $this->assertSame(2, $equipment->grade, 'オプションのグレードが入る');
+        $this->assertSame(5, $equipment->level, 'オプションのレベルが入る');
+    }
+
+    #[Test]
+    public function ユニットの初期グレードとレベルはコンテンツのオプションに従う(): void
+    {
+        $mstInAppPurchase = $this->createProduct('pack');
+        $this->createUnitContent($mstInAppPurchase->getId(), amount: 1, option: ['grade' => 3, 'level' => 7]);
+
+        app(BuyPackUseCase::class)->handle(
+            $this->sysPlayerId,
+            $mstInAppPurchase,
+            'Google',
+            'google_play',
+            'purchase-token-pack-unit-option',
+            'GPA.PACK-0006',
+            'pack_unit_option'
+        );
+
+        $this->queryManager->execAllQuery();
+
+        $unit = DB::connection('shard1')->table('trx_unit')
+            ->where('sys_player_id', $this->sysPlayerId)->first();
+        $this->assertSame(3, $unit->grade, 'オプションのグレードが入る');
+        $this->assertSame(7, $unit->level, 'オプションのレベルが入る');
+    }
+
+    #[Test]
+    public function 配布数は数量と個数の積になる(): void
+    {
+        // 報酬の数は amount だけでなく content_quantity × amount（配布総量）で決まる
+        $mstInAppPurchase = $this->createProduct('pack');
+        $this->createEquipmentContent($mstInAppPurchase->getId(), amount: 2, quantity: 2);
+
+        $result = app(BuyPackUseCase::class)->handle(
+            $this->sysPlayerId,
+            $mstInAppPurchase,
+            'Google',
+            'google_play',
+            'purchase-token-pack-quantity',
+            'GPA.PACK-0004',
+            'pack_quantity'
+        );
+
+        $this->queryManager->execAllQuery();
+
+        $count = DB::connection('shard1')->table('trx_equipment')
+            ->where('sys_player_id', $this->sysPlayerId)->count();
+        $this->assertSame(4, $count, '配布総量（2 × 2）ぶんの装備が作られる');
+
+        $rewards = $result->toArray()['rewards'];
+        $this->assertSame(4, $rewards[0]['amount'], '応答の amount も配布総量');
+    }
+
+    #[Test]
     public function 三種類のコンテンツをまとめて付与できる(): void
     {
         $mstInAppPurchase = $this->createProduct('pack');
@@ -299,9 +406,29 @@ class BuyPackUseCaseTest extends TestCase
     }
 
     /**
+     * パックに装備のコンテンツを足す
+     */
+    private function createEquipmentContent(string $mstInAppPurchaseId, int $amount = 1, int $quantity = 1, ?array $option = null): void
+    {
+        DB::connection('master')->table('mst_in_app_purchase_content')->insert([
+            'deploy_key' => self::DEPLOY_KEY,
+            'id' => MstInAppPurchaseContent::makeId($mstInAppPurchaseId, 'equipment', 'equipment_001'),
+            'mst_in_app_purchase_id' => $mstInAppPurchaseId,
+            'content_type' => 'equipment',
+            'content_mst_id' => 'equipment_001',
+            'content_quantity' => $quantity,
+            'content_option' => $option === null ? null : json_encode($option),
+            'amount' => $amount,
+            'sort_desc' => 4,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    /**
      * パックにユニットのコンテンツを足す
      */
-    private function createUnitContent(string $mstInAppPurchaseId, int $amount = 1): void
+    private function createUnitContent(string $mstInAppPurchaseId, int $amount = 1, ?array $option = null): void
     {
         DB::connection('master')->table('mst_in_app_purchase_content')->insert([
             'deploy_key' => self::DEPLOY_KEY,
@@ -310,6 +437,7 @@ class BuyPackUseCaseTest extends TestCase
             'content_type' => 'unit',
             'content_mst_id' => 'unit_001',
             'content_quantity' => 1,
+            'content_option' => $option === null ? null : json_encode($option),
             'amount' => $amount,
             'sort_desc' => 3,
             'created_at' => now(),
