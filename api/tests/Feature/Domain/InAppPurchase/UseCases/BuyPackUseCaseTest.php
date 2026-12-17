@@ -157,6 +157,38 @@ class BuyPackUseCaseTest extends TestCase
     }
 
     #[Test]
+    public function 装備入りのパックを購入できる(): void
+    {
+        $mstInAppPurchase = $this->createProduct('pack');
+        $this->createEquipmentContent($mstInAppPurchase->getId(), amount: 2);
+
+        $result = app(BuyPackUseCase::class)->handle(
+            $this->sysPlayerId,
+            $mstInAppPurchase,
+            'Google',
+            'google_play',
+            'purchase-token-pack-equipment',
+            'GPA.PACK-0003',
+            'pack_equipment'
+        );
+
+        $this->queryManager->execAllQuery();
+
+        $equipments = DB::connection('shard1')->table('trx_equipment')
+            ->where('sys_player_id', $this->sysPlayerId)->get();
+
+        $this->assertCount(2, $equipments, '個数ぶんの装備が作られる');
+        $this->assertSame('equipment_001', $equipments[0]->mst_equipment_id);
+        $this->assertSame(1, $equipments[0]->grade, 'グレードの初期値が入る');
+        $this->assertSame(1, $equipments[0]->level);
+
+        $rewards = $result->toArray()['rewards'];
+        $this->assertSame('equipment', $rewards[0]['type']);
+        $this->assertSame('equipment_001', $rewards[0]['mst_equipment_id']);
+        $this->assertSame(2, $rewards[0]['amount']);
+    }
+
+    #[Test]
     public function 三種類のコンテンツをまとめて付与できる(): void
     {
         $mstInAppPurchase = $this->createProduct('pack');
@@ -296,6 +328,25 @@ class BuyPackUseCaseTest extends TestCase
 
         $this->queryManager->execAllQuery();
         $this->queryManager->clear();
+    }
+
+    /**
+     * パックに装備のコンテンツを足す
+     */
+    private function createEquipmentContent(string $mstInAppPurchaseId, int $amount = 1): void
+    {
+        DB::connection('master')->table('mst_in_app_purchase_content')->insert([
+            'deploy_key' => self::DEPLOY_KEY,
+            'id' => MstInAppPurchaseContent::makeId($mstInAppPurchaseId, 'equipment', 'equipment_001'),
+            'mst_in_app_purchase_id' => $mstInAppPurchaseId,
+            'content_type' => 'equipment',
+            'content_mst_id' => 'equipment_001',
+            'content_quantity' => 1,
+            'amount' => $amount,
+            'sort_desc' => 4,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     /**
