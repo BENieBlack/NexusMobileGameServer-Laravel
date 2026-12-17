@@ -77,19 +77,19 @@ class AdminAccountSeederTest extends TestCase
     {
         return [
             '既定のメールアドレス' => ['admin@example.com', 'a-long-random-password-1'],
-            '既定のパスワード' => ['ops@corp.invalid', 'admin'],
-            '12 文字未満' => ['ops@corp.invalid', 'short-pass1'],
+            '既定のパスワード' => ['ops@example.com', 'admin'],
+            '12 文字未満' => ['ops@example.com', 'short-pass1'],
         ];
     }
 
     #[Test]
     public function 本番では環境変数で渡した資格情報で作る(): void
     {
-        config(['auth.initial_admin.email' => 'ops@corp.invalid', 'auth.initial_admin.password' => 'a-long-random-password-1']);
+        config(['auth.initial_admin.email' => 'ops@example.com', 'auth.initial_admin.password' => 'a-long-random-password-1']);
 
         $this->seedIn('production');
 
-        $account = AdmAccount::query()->where('email', 'ops@corp.invalid')->first();
+        $account = AdmAccount::query()->where('email', 'ops@example.com')->first();
         $this->assertNotNull($account);
         $this->assertTrue(Hash::check('a-long-random-password-1', $account->password));
         $this->assertNull(AdmAccount::query()->where('email', 'admin@example.com')->first());
@@ -111,9 +111,9 @@ class AdminAccountSeederTest extends TestCase
     #[Test]
     public function スーパー管理者のメールアドレスは設定で変えられる(): void
     {
-        config(['auth.super_admin_email' => 'ops@corp.invalid']);
+        config(['auth.super_admin_email' => 'ops@example.com']);
 
-        $ops = new AdmAccount(['name' => 'admin', 'email' => 'ops@corp.invalid']);
+        $ops = new AdmAccount(['name' => 'admin', 'email' => 'ops@example.com']);
         $default = new AdmAccount(['name' => 'admin', 'email' => 'admin@example.com']);
 
         $this->assertTrue($ops->isSuperAdmin());

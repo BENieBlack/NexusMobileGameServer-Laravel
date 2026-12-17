@@ -124,12 +124,13 @@ jobs:
       DB_SYSTEM_HOST: 127.0.0.1
       DB_SYSTEM_PORT: 33070
       DB_SYSTEM_DATABASE: nexus-testing-system
-      # tool/phpunit.xml でシャード数を2に固定している。2シャードとも同じデータベースへ向ける
+      # tool/phpunit.xml でシャード数を2に固定している。shard1 と shard2 は別のデータベースへ向ける（同じだと全シャード集計が 2 倍に数える）
       DB_SHARD1_HOST: 127.0.0.1
       DB_SHARD1_PORT: 33070
       DB_SHARD2_HOST: 127.0.0.1
       DB_SHARD2_PORT: 33070
       DB_SHARD_DATABASE: nexus-testing-shard
+      DB_SHARD2_DATABASE: nexus-testing-shard2
       # マスターのインポートのテストが使う（同じMySQLの別データベース）
       DB_MASTER_HOST: 127.0.0.1
       DB_MASTER_PORT: 33070
@@ -189,7 +190,7 @@ jobs:
       - name: テスト用データベースの作成
         run: >-
           mysql -h 127.0.0.1 -P 33070 -uroot -proot
-          -e "CREATE DATABASE IF NOT EXISTS \`nexus-testing-system\`; CREATE DATABASE IF NOT EXISTS \`nexus-testing-shard\`; CREATE DATABASE IF NOT EXISTS \`nexus-testing-tool-master\`;"
+          -e "CREATE DATABASE IF NOT EXISTS \`nexus-testing-system\`; CREATE DATABASE IF NOT EXISTS \`nexus-testing-shard\`; CREATE DATABASE IF NOT EXISTS \`nexus-testing-shard2\`; CREATE DATABASE IF NOT EXISTS \`nexus-testing-tool-master\`;"
 
       - name: テスト
         working-directory: tool
