@@ -679,7 +679,7 @@ protected $listen = [
 
 ### 5.1 VIP情報取得 API
 
-**エンドポイント:** `GET /api/player/vip`
+**エンドポイント（現行のルートには無い。未実装）:** `GET /api/player/vip`
 
 **レスポンス:**
 ```json
@@ -700,7 +700,7 @@ protected $listen = [
 
 ### 5.2 VIPレベル一覧取得 API
 
-**エンドポイント:** `GET /api/vip/levels`
+**エンドポイント（現行のルートには無い。未実装）:** `GET /api/vip/levels`
 
 **レスポンス:**
 ```json

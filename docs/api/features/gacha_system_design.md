@@ -273,7 +273,10 @@ app/Repositories/
 
 ## API設計
 
-### GET /api/gacha
+### GET /api/gacha（未実装・設計メモ）
+
+> 注記（2026-12-17）: この一覧 API はまだ実装されていない。現行のルートは `POST /api/gacha/draw` だけ。一覧が要るときに、この形で作るかを決める。
+
 ガチャ一覧取得
 
 **レスポンス**:
