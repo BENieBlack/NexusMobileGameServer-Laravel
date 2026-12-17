@@ -189,6 +189,33 @@ class BuyPackUseCaseTest extends TestCase
     }
 
     #[Test]
+    public function 配布数は数量と個数の積になる(): void
+    {
+        // 報酬の数は amount だけでなく content_quantity × amount（配布総量）で決まる
+        $mstInAppPurchase = $this->createProduct('pack');
+        $this->createEquipmentContent($mstInAppPurchase->getId(), amount: 2, quantity: 2);
+
+        $result = app(BuyPackUseCase::class)->handle(
+            $this->sysPlayerId,
+            $mstInAppPurchase,
+            'Google',
+            'google_play',
+            'purchase-token-pack-quantity',
+            'GPA.PACK-0004',
+            'pack_quantity'
+        );
+
+        $this->queryManager->execAllQuery();
+
+        $count = DB::connection('shard1')->table('trx_equipment')
+            ->where('sys_player_id', $this->sysPlayerId)->count();
+        $this->assertSame(4, $count, '配布総量（2 × 2）ぶんの装備が作られる');
+
+        $rewards = $result->toArray()['rewards'];
+        $this->assertSame(4, $rewards[0]['amount'], '応答の amount も配布総量');
+    }
+
+    #[Test]
     public function 三種類のコンテンツをまとめて付与できる(): void
     {
         $mstInAppPurchase = $this->createProduct('pack');
@@ -333,7 +360,7 @@ class BuyPackUseCaseTest extends TestCase
     /**
      * パックに装備のコンテンツを足す
      */
-    private function createEquipmentContent(string $mstInAppPurchaseId, int $amount = 1): void
+    private function createEquipmentContent(string $mstInAppPurchaseId, int $amount = 1, int $quantity = 1): void
     {
         DB::connection('master')->table('mst_in_app_purchase_content')->insert([
             'deploy_key' => self::DEPLOY_KEY,
@@ -341,7 +368,7 @@ class BuyPackUseCaseTest extends TestCase
             'mst_in_app_purchase_id' => $mstInAppPurchaseId,
             'content_type' => 'equipment',
             'content_mst_id' => 'equipment_001',
-            'content_quantity' => 1,
+            'content_quantity' => $quantity,
             'amount' => $amount,
             'sort_desc' => 4,
             'created_at' => now(),

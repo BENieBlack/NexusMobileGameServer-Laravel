@@ -61,11 +61,11 @@ class InAppPurchasePackService
             switch ($content->getContentType()) {
                 case InAppPurchaseConst::CONTENT_TYPE_ITEM:
                     // アイテムを付与（無償ダイヤも item + free_diamond として同じ経路で trx_item に加算される）
-                    $this->itemInventory->addItem($sysPlayerId, $content->getContentMstId(), $content->getAmount());
+                    $this->itemInventory->addItem($sysPlayerId, $content->getContentMstId(), $content->getTotalQuantity());
                     $grantedContentArray[] = [
                         'type' => 'item',
                         'item_id' => $content->getContentMstId(),
-                        'amount' => $content->getAmount(),
+                        'amount' => $content->getTotalQuantity(),
                     ];
                     break;
 
@@ -73,21 +73,21 @@ class InAppPurchasePackService
                     // ユニットを付与
                     // trx_unit.id はフラッシュまで採番されないので応答には載せない。
                     // アイテムと同じく、何がいくつ付いたかはマスターIDと個数で表す
-                    $this->grantUnit($sysPlayerId, $content->getContentMstId(), $content->getAmount());
+                    $this->grantUnit($sysPlayerId, $content->getContentMstId(), $content->getTotalQuantity());
                     $grantedContentArray[] = [
                         'type' => 'unit',
                         'mst_unit_id' => $content->getContentMstId(),
-                        'amount' => $content->getAmount(),
+                        'amount' => $content->getTotalQuantity(),
                     ];
                     break;
 
                 case InAppPurchaseConst::CONTENT_TYPE_EQUIPMENT:
                     // 装備を付与（ユニットと同じく、重複は変換せずに個数ぶん作る）
-                    $this->grantEquipment($sysPlayerId, $content->getContentMstId(), $content->getAmount());
+                    $this->grantEquipment($sysPlayerId, $content->getContentMstId(), $content->getTotalQuantity());
                     $grantedContentArray[] = [
                         'type' => 'equipment',
                         'mst_equipment_id' => $content->getContentMstId(),
-                        'amount' => $content->getAmount(),
+                        'amount' => $content->getTotalQuantity(),
                     ];
                     break;
             }
