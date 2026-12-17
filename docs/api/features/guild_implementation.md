@@ -280,17 +280,17 @@ Game-specific implementation:
 **GuildCreateRequest** (`Requests/GuildCreateRequest.php`)
 - `name`: required, string, max:255, unique:sys.sys_guild,name
 
-**GuildApplySendRequest** (`Requests/GuildApplySendRequest.php`)
-- `guild_id`: required, integer
+**ApplySendRequest** (`Requests/Guild/ApplySendRequest.php`)
+- `sys_guild_id`: required, integer
 
-**GuildApplyAcceptRequest** (`Requests/GuildApplyAcceptRequest.php`)
-- `apply_id`: required, integer
+**ApplyAcceptRequest** (`Requests/Guild/ApplyAcceptRequest.php`)
+- `sys_guild_apply_id`: required, integer
 
-**GuildApplyRejectRequest** (`Requests/GuildApplyRejectRequest.php`)
-- `apply_id`: required, integer
+**ApplyRejectRequest** (`Requests/Guild/ApplyRejectRequest.php`)
+- `sys_guild_apply_id`: required, integer
 
-**GuildLeaveRequest** (`Requests/GuildLeaveRequest.php`)
-- `guild_id`: required, integer
+**LeaveRequest** (`Requests/Guild/LeaveRequest.php`)
+- 本文なし（所属のギルドはサーバーが決める）
 
 #### Response Objects
 
@@ -312,11 +312,11 @@ Game-specific implementation:
 2. `POST /api/guild/apply/send` - Send application (Auth required)
 3. `POST /api/guild/apply/accept` - Accept application (Auth required)
 4. `POST /api/guild/apply/reject` - Reject application (Auth required)
-5. `POST /api/guild/leave` - Leave guild (Auth required)
-6. `GET /api/guild/list` - List guilds (No auth for testing)
-7. `GET /api/guild/{guild_id}` - Guild detail (No auth for testing)
-8. `GET /api/guild/{guild_id}/members` - Member list (No auth for testing)
-9. `GET /api/guild/{guild_id}/applies` - Application list (Auth required)
+5. `POST /api/guild/apply/list` - Application list (Auth required)
+6. `POST /api/guild/leave` - Leave guild (Auth required)
+7. `GET /api/guild/list` - List guilds (No auth for testing)
+8. `GET /api/guild/detail` - Guild detail, `sys_guild_id` in the query (No auth for testing)
+9. `GET /api/guild/member/list` - Member list, `sys_guild_id` in the query (No auth for testing)
 
 ### Configuration
 
@@ -353,9 +353,9 @@ Route::post('/guild/apply/accept', [GuildController::class, 'applyAccept'])->mid
 Route::post('/guild/apply/reject', [GuildController::class, 'applyReject'])->middleware('auth:sanctum');
 Route::post('/guild/leave', [GuildController::class, 'leave'])->middleware('auth:sanctum');
 Route::get('/guild/list', [GuildController::class, 'list']); // No auth for testing
-Route::get('/guild/{guild_id}', [GuildController::class, 'detail']); // No auth for testing
-Route::get('/guild/{guild_id}/members', [GuildController::class, 'memberList']); // No auth for testing
-Route::get('/guild/{guild_id}/applies', [GuildController::class, 'applyList'])->middleware('auth:sanctum');
+Route::get('/guild/detail', [GuildController::class, 'detail']); // No auth for testing
+Route::get('/guild/member/list', [GuildController::class, 'memberList']); // No auth for testing
+Route::post('/guild/apply/list', [GuildController::class, 'applyList'])->middleware('auth:sanctum');
 ```
 
 #### Error Codes
@@ -476,7 +476,7 @@ Response:
 ### 3. Guild Detail
 
 ```bash
-curl -X GET http://localhost/api/guild/1
+curl -X GET "http://localhost/api/guild/detail?sys_guild_id=1"
 ```
 
 Response:
@@ -502,7 +502,7 @@ curl -X POST http://localhost/api/guild/apply/send \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_TOKEN" \
   -d '{
-    "guild_id": 1
+    "sys_guild_id": 1
   }'
 ```
 
@@ -526,7 +526,7 @@ curl -X POST http://localhost/api/guild/apply/accept \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer MASTER_TOKEN" \
   -d '{
-    "apply_id": 1
+    "sys_guild_apply_id": 1
   }'
 ```
 
@@ -546,7 +546,7 @@ Response:
 ### 6. Member List
 
 ```bash
-curl -X GET http://localhost/api/guild/1/members
+curl -X GET "http://localhost/api/guild/member/list?sys_guild_id=1"
 ```
 
 Response:
@@ -576,10 +576,7 @@ Response:
 ```bash
 curl -X POST http://localhost/api/guild/leave \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer YOUR_TOKEN" \
-  -d '{
-    "guild_id": 1
-  }'
+  -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
 Response:
