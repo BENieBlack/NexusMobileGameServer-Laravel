@@ -213,7 +213,7 @@
 | # | 確認事項 | 既定案 |
 | --- | --- | --- |
 | ~~U-S1~~（解決済み。人の決定 B） | 購入応答は `updated_resources` と `rewards`（Pack/Pass のときだけ）だけ。`paid_diamond_amount`・`total_paid_diamond_amount`・`total_free_diamond_amount` は載せない。サービス戻り値からも外し、`findFreeAmount`・`findBalance` の読み取りは作らない／無くす | 要件 F3 の直しを申し送り（R3） |
-| U-S2 | 課金パックの `rewards`（API の応答）の無償ダイヤの表現 | `{"type": "item", "item_id": "free_diamond", "amount": n}`（`item` の分岐に統一。F2）。いまの `{"type": "free_diamond", "amount": n}` は無くなる。クライアントは `rewards` をまだ読まない（未確認。クライアントのコードで `rewards` の参照を検索していない。S4 で確認） |
+| U-S2 | 課金パックの `rewards`（API の応答）の無償ダイヤの表現 | `{"type": "item", "mst_item_id": "free_diamond", "amount": n}`（`item` の分岐に統一。F2）。いまの `{"type": "free_diamond", "amount": n}` は無くなる。クライアントは `rewards` をまだ読まない（未確認。クライアントのコードで `rewards` の参照を検索していない。S4 で確認） |
 | U-S3 | U-1 の結論（値の直しは無く、コメントだけ）を要件 F9 の範囲に書き足すか | **足さない**（コメントの直しだけなので、要件の追記は不要。S3 で直す）。要件の追記が要ると判断するなら人が依頼する |
 | ~~U-S4~~（確定。旧 U-Q2 を統合） | **確定（人の決定）: 案 A**。balance 合計が引く量に満たなければ、例外でトランザクションごと巻き戻す（`TransactionDataException` 系。`DIAMOND_NOT_ENOUGH` にしない）。運営調整は `paid_amount` と balance を両方整合させて操作する想定（別機能）なので、合計 = `paid_amount` の前提は保たれる。`PAID_DIAMOND` 経路を運営調整の入口に使うかは別機能で決める | 案 B・C は採らない |
 | U-S5 | 消費サービスが platform を受け取る方法 | `DiamondBalanceInterface` の引数は変えず、`InAppPurchaseDiamondBalanceService` が `ApiSession::getPlatform()` で `X-Platform` を読む（未設定なら `RuntimeException`。`ApiSession.php:422-430`。暗黙の既定値を使わせない。HTTP 以外の経路からの消費は想定しない）。**代替**: 既存の `DiamondDeliveryHandler` と同じ `DefaultPlatformProviderInterface`（`ApiSessionPlatformProvider`）経由にそろえる。テストで差し替えやすい。ただし未設定のとき `null` を返すので、消費では `null` を例外にする（`Apple` に落とさない）。引数に `platform` を足す案は、呼び出し元（ガチャ・交換）の変更が増えるので採らない |

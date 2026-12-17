@@ -52,9 +52,9 @@ class ApplyAcceptRequest extends _BaseRequest
     public function messages(): array
     {
         return [
-            'apply_id.required' => 'Apply ID is required',
-            'apply_id.integer' => 'Apply ID must be an integer',
-            'apply_id.min' => 'Apply ID must be at least 1',
+            'sys_guild_apply_id.required' => 'Apply ID is required',
+            'sys_guild_apply_id.integer' => 'Apply ID must be an integer',
+            'sys_guild_apply_id.min' => 'Apply ID must be at least 1',
         ];
     }
 

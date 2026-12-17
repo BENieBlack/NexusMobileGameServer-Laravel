@@ -64,7 +64,7 @@ class InAppPurchasePackService
                     $this->itemInventory->addItem($sysPlayerId, $content->getContentMstId(), $content->getTotalQuantity());
                     $grantedContentArray[] = [
                         'type' => 'item',
-                        'item_id' => $content->getContentMstId(),
+                        'mst_item_id' => $content->getContentMstId(),
                         'amount' => $content->getTotalQuantity(),
                     ];
                     break;
@@ -73,7 +73,8 @@ class InAppPurchasePackService
                     // ユニットを付与
                     // trx_unit.id はフラッシュまで採番されないので応答には載せない。
                     // アイテムと同じく、何がいくつ付いたかはマスターIDと個数で表す
-                    $this->grantUnit($sysPlayerId, $content->getContentMstId(), $content->getTotalQuantity());
+                    $option = $content->getContentOption() ?? [];
+                    $this->grantUnit($sysPlayerId, $content->getContentMstId(), $content->getTotalQuantity(), $option['grade'] ?? null, $option['level'] ?? null);
                     $grantedContentArray[] = [
                         'type' => 'unit',
                         'mst_unit_id' => $content->getContentMstId(),
@@ -83,7 +84,8 @@ class InAppPurchasePackService
 
                 case InAppPurchaseConst::CONTENT_TYPE_EQUIPMENT:
                     // 装備を付与（ユニットと同じく、重複は変換せずに個数ぶん作る）
-                    $this->grantEquipment($sysPlayerId, $content->getContentMstId(), $content->getTotalQuantity());
+                    $option = $content->getContentOption() ?? [];
+                    $this->grantEquipment($sysPlayerId, $content->getContentMstId(), $content->getTotalQuantity(), $option['level'] ?? null, $option['grade'] ?? null);
                     $grantedContentArray[] = [
                         'type' => 'equipment',
                         'mst_equipment_id' => $content->getContentMstId(),
@@ -117,10 +119,10 @@ class InAppPurchasePackService
      * @param  string  $mstUnitId  ユニットマスターID
      * @param  int  $count  付与数
      */
-    private function grantUnit(int $sysPlayerId, string $mstUnitId, int $count = 1): void
+    private function grantUnit(int $sysPlayerId, string $mstUnitId, int $count = 1, ?int $grade = null, ?int $level = null): void
     {
         for ($i = 0; $i < $count; $i++) {
-            $this->trxUnitRepository->insertUnitForPlayer($sysPlayerId, $mstUnitId);
+            $this->trxUnitRepository->insertUnitForPlayer($sysPlayerId, $mstUnitId, $grade, $level);
         }
     }
 
@@ -131,10 +133,10 @@ class InAppPurchasePackService
      * @param  string  $mstEquipmentId  装備マスターID
      * @param  int  $count  付与数
      */
-    private function grantEquipment(int $sysPlayerId, string $mstEquipmentId, int $count = 1): void
+    private function grantEquipment(int $sysPlayerId, string $mstEquipmentId, int $count = 1, ?int $level = null, ?int $grade = null): void
     {
         for ($i = 0; $i < $count; $i++) {
-            $this->trxEquipmentRepository->insertEquipmentForPlayer($sysPlayerId, $mstEquipmentId);
+            $this->trxEquipmentRepository->insertEquipmentForPlayer($sysPlayerId, $mstEquipmentId, $level, $grade);
         }
     }
 }

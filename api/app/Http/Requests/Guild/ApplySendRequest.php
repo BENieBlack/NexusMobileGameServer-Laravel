@@ -52,9 +52,9 @@ class ApplySendRequest extends _BaseRequest
     public function messages(): array
     {
         return [
-            'guild_id.required' => 'Guild ID is required',
-            'guild_id.integer' => 'Guild ID must be an integer',
-            'guild_id.min' => 'Guild ID must be at least 1',
+            'sys_guild_id.required' => 'Guild ID is required',
+            'sys_guild_id.integer' => 'Guild ID must be an integer',
+            'sys_guild_id.min' => 'Guild ID must be at least 1',
         ];
     }
 
