@@ -260,6 +260,8 @@ class BuyPackUseCaseTest extends TestCase
         $mstInAppPurchase->setRelation('contents', collect([$valid, $content]));
 
         $this->expectException(GameException::class);
+        // 種類だけでなく、API が返すエラーコードも契約として確かめる
+        $this->expectExceptionCode(GameErrorCode::INVALID_RESOURCE_TYPE);
 
         try {
             app(InAppPurchasePackService::class)->purchasePack(
