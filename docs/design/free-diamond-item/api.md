@@ -14,7 +14,7 @@
 | login の `trx_diamond` | `free_amount` を外す（`platform`・`paid_amount`・`is_delete` が残る）。行が無ければ `null`（従来どおり）。無償は `trx_item_list` の `free_diamond` で返る（実装済み） |
 | `updated_resources` の `trx_diamond_list` | **単数の `trx_diamond`（オブジェクト 1 件。`X-Platform` の行）に変える**（F11）。その処理で**変更があった方だけ**載る（F15・Q15）。変更の無い側のキーは省略 |
 | `updated_resources` の `trx_item_list` | 無償ダイヤを使った・もらったとき、`free_diamond` の行が載る（`free_amount` が残高。0 でも載る）。配列のまま（変更なし） |
-| 購入（`/in_app_purchase/buy`） | body の `platform` と `X-Platform` が不一致なら `INVALID_PLATFORM`（99003）で拒否（F13）。パックの `rewards` の無償ダイヤは `{type: item, item_id: free_diamond}` に（F2）。**応答から `paid_diamond_amount` を外す**（人の決定 B）。応答は `updated_resources` と `rewards`（Pack/Pass のときだけ）だけ。`total_*_diamond_amount` は載せない |
+| 購入（`/in_app_purchase/buy`） | body の `platform` と `X-Platform` が不一致なら `INVALID_PLATFORM`（99003）で拒否（F13）。パックの `rewards` の無償ダイヤは `{type: item, mst_item_id: free_diamond}` に（F2）。**応答から `paid_diamond_amount` を外す**（人の決定 B）。応答は `updated_resources` と `rewards`（Pack/Pass のときだけ）だけ。`total_*_diamond_amount` は載せない |
 | 報酬の種別 | 無償ダイヤの `type` は `item`（`id = free_diamond`）。`diamond` は廃止（F9）。login の `login_bonus_list`・メールの添付に影響 |
 | 通常のアイテム消費 | `free_diamond` は拒否（`INVALID_ITEM_TYPE`。db.md 6.4 節。U-3） |
 | 言語（design-change） | クライアントは `Accept-Language: ja` を全 API に送る。`ResolveLanguage`（既存）が受けるので**サーバーの変更は無い**。この機能の API の応答は l10n を使わない（アイテムの名前はクライアントが `mst_item__l10n` から引く。10 節） |
@@ -146,7 +146,7 @@
 | `type` | キー | 変更 |
 | --- | --- | --- |
 | `free_diamond` | `amount` | **廃止**（F2。`item` の分岐に統一） |
-| `item` | `item_id`・`amount` | 無償ダイヤは `{ "type": "item", "item_id": "free_diamond", "amount": n }` で出る（他のアイテムと同じ形） |
+| `item` | `mst_item_id`・`amount` | 無償ダイヤは `{ "type": "item", "mst_item_id": "free_diamond", "amount": n }` で出る（他のアイテムと同じ形） |
 | `unit` | `mst_unit_id`・`amount` | 変更なし |
 
 - **サービス戻り値から `total_*` を外す**: `InAppPurchaseDiamondService::purchaseDiamond` の戻り値は `paid_diamond_amount`・`total_paid_diamond_amount`・`total_free_diamond_amount` をすべて外す（呼ばれて捨てられるだけの読み取り `findBalance`・`findFreeAmount` も無くす）。`InAppPurchasePackService::purchasePack` の戻り値は `contents`（→ `rewards`）だけにし、`total_free_diamond_amount` と `$totalFreeDiamond` の集計を無くす。要件 F3「`total_free_diamond_amount` は残高を返す」は、**実態は「項目としては応答に出さず、残高は `updated_resources` で返す」**（要件側の直しとして申し送り。db.md 8 節 R3・R4）。
@@ -206,7 +206,7 @@
 | # | 確認事項 | 既定案 |
 | --- | --- | --- |
 | U-S1（解決済み） | 購入応答の `total_*_diamond_amount` と `paid_diamond_amount` | 載せない（`paid_diamond_amount` も外す。B） |
-| U-S2（再掲） | パックの `rewards` の無償ダイヤの表現 | `{type: item, item_id: free_diamond, amount}` |
+| U-S2（再掲） | パックの `rewards` の無償ダイヤの表現 | `{type: item, mst_item_id: free_diamond, amount}` |
 | U-Q3（確定） | 不一致エラーを Slack に通知するか | 通知しない（5.2 節。確定） |
 
 ## 10. 言語（design-change。アイテムの表示名の配信）

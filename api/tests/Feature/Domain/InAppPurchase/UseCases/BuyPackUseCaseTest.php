@@ -108,12 +108,12 @@ class BuyPackUseCaseTest extends TestCase
             ->where('sys_player_id', $this->sysPlayerId)->where('mst_item_id', 'item_potion_001')->first();
         $this->assertSame(5, $item->free_amount);
 
-        // rewards の無償ダイヤは他のアイテムと同じ形（type: item, item_id: free_diamond）。
+        // rewards の無償ダイヤは他のアイテムと同じ形（type: item, mst_item_id: free_diamond）。
         // 応答は rewards と updated_resources だけで、paid_diamond_amount は載せない
         $array = $result->toArray();
         $this->assertEqualsCanonicalizing(['rewards', 'updated_resources'], array_keys($array));
         $this->assertContains(
-            ['type' => 'item', 'item_id' => 'free_diamond', 'amount' => 300],
+            ['type' => 'item', 'mst_item_id' => 'free_diamond', 'amount' => 300],
             $array['rewards'],
         );
 

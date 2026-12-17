@@ -62,7 +62,7 @@ class InAppPurchasePackService
                     $this->itemInventory->addItem($sysPlayerId, $content->getContentMstId(), $content->getAmount());
                     $grantedContentArray[] = [
                         'type' => 'item',
-                        'item_id' => $content->getContentMstId(),
+                        'mst_item_id' => $content->getContentMstId(),
                         'amount' => $content->getAmount(),
                     ];
                     break;
