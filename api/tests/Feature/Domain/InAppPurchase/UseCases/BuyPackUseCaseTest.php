@@ -242,6 +242,14 @@ class BuyPackUseCaseTest extends TestCase
     {
         // DB の ENUM が未知の種類を弾くので、ここではマスターの関係に未保存の行を差し込んで確かめる
         $mstInAppPurchase = $this->createProduct('pack');
+        // 有効な item を未知の種類より前に置く。種類を 1 件ずつ判定する実装へ戻ると、この item が付与されてしまう
+        $valid = new MstInAppPurchaseContent([
+            'mst_in_app_purchase_id' => $mstInAppPurchase->getId(),
+            'content_type' => 'item',
+            'content_mst_id' => 'item_potion_001',
+            'content_quantity' => 1,
+            'amount' => 3,
+        ]);
         $content = new MstInAppPurchaseContent([
             'mst_in_app_purchase_id' => $mstInAppPurchase->getId(),
             'content_type' => 'free_diamond',
@@ -249,7 +257,7 @@ class BuyPackUseCaseTest extends TestCase
             'content_quantity' => 1,
             'amount' => 1,
         ]);
-        $mstInAppPurchase->setRelation('contents', collect([$content]));
+        $mstInAppPurchase->setRelation('contents', collect([$valid, $content]));
 
         $this->expectException(GameException::class);
 
