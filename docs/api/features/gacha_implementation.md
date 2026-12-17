@@ -1,5 +1,7 @@
 # Gacha System Implementation Guide
 
+> **注記（2026-12-17）**: この文書は初期の設計メモで、名前が現行の実装と違う。対応: `prize_type` → `content_type`、`prize_target_id` → `content_mst_id`、`prize_amount` → `amount`、`guaranteed_choice_id` → `selected_candidate_id`。現行の正本は `packages/nexus-gacha/` と [gacha_system_design.md](gacha_system_design.md)。
+
 ## Overview
 
 This document describes the complete gacha (lottery) system implementation for the mobile game. The system supports multiple gacha types including normal gacha, step-up gacha, and pickup gacha with flexible prize distribution.
