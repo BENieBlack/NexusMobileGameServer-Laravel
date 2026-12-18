@@ -165,27 +165,21 @@ POST /api/mailbox/list
 POST /api/mailbox/receive_all
 {
   "category": "Reward",       // オプション
-  "mailbox_ids": [1, 2, 3],   // オプション（指定がなければ全て）
-  "filter": {
-    "has_attachments": true,
-    "unread_only": false
-  }
+  "trx_mailbox_ids": [1, 2, 3]   // オプション（指定がなければ全て）
 }
 ```
+
+> `trx_mailbox_ids` を 1 件以上指定すると、`category` は使わない（ID で取得する）。カテゴリで絞るのは `trx_mailbox_ids` を省略したときだけ。
 
 **Response:**
 ```json
 {
-  "received_count": 15,
-  "rewards": {
-    "Diamond": 1000,
-    "Gold": 50000,
-    "items": [
-      {"item_id": "item_001", "amount": 10}
-    ]
-  },
-  "errors": [
-    {"mailbox_id": 123, "reason": "already_received"}
+  "received_trx_mailbox_id_list": [1, 2],
+  "total_count": 2,
+  "skipped_count": 1,
+  "updated_resources": {},
+  "delivery_content_list": [
+    {"type": "item", "id": "item_001", "amount": 10}
   ]
 }
 ```
