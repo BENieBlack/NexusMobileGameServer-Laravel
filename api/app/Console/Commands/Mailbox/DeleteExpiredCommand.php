@@ -58,7 +58,14 @@ class DeleteExpiredCommand extends Command
     public function handle(): int
     {
         $isDryRun = $this->option('dry-run');
-        $playerId = $this->option('player-id');
+        $playerIdOption = $this->option('player-id');
+        // 数字以外は (int) で 0 に化けて「全プレイヤー」扱いになるので、拒否する
+        if ($playerIdOption !== null && ! ctype_digit((string) $playerIdOption)) {
+            $this->error('--player-id は整数で指定してください');
+
+            return self::FAILURE;
+        }
+        $playerId = $playerIdOption === null ? null : (int) $playerIdOption;
         $limit = (int) $this->option('limit');
 
         $this->info('期限切れメール削除バッチを開始します');

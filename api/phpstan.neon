@@ -5,7 +5,7 @@ parameters:
     level: 8
     # 解析対象のPHPバージョンを固定する。
     # 実行環境のPHPに追従させると、CIとローカルで結果が変わる。
-    phpVersion: 80400
+    phpVersion: 80500
     paths:
         - app
         - ../packages/nexus-agreement/src
@@ -33,9 +33,6 @@ parameters:
         - ../packages/nexus-version/src
         - ../packages/nexus-vip/src
         - ../packages/nexus-wallet/src
-    excludePaths:
-        - app/Providers/*
-        - app/Console/*
     scanDirectories:
         - phpstan
 

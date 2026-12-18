@@ -125,6 +125,18 @@ class DeleteExpiredMailboxCommandTest extends TestCase
     }
 
     #[Test]
+    public function 数字でないプレイヤーIDは拒否し、何も削除しない(): void
+    {
+        // (int) で 0 に化けると「全プレイヤー」扱いになるので、数字以外は失敗させる
+        $expired = $this->makeMailbox(expiresAt: '2026-03-15 11:00:00');
+
+        $this->artisan('mailbox:delete-expired', ['--player-id' => 'abc'])
+            ->assertExitCode(1);
+
+        $this->assertFalse((bool) $this->findRow($expired->id)->is_delete);
+    }
+
+    #[Test]
     public function 件数の上限を指定できる(): void
     {
         $this->makeMailbox(expiresAt: '2026-03-15 11:00:00');

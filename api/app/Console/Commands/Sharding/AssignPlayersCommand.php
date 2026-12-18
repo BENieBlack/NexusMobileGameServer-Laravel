@@ -163,6 +163,6 @@ class AssignPlayersCommand extends Command
             $query->where('p.id', $playerId);
         }
 
-        return $query->pluck('p.id')->map(fn ($id) => (int) $id)->all();
+        return array_values($query->pluck('p.id')->map(fn ($id) => (int) $id)->all());
     }
 }

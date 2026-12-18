@@ -187,12 +187,12 @@ class BackfillLogShardConnectionCommand extends Command
 
             $lastId = (string) $rows->last()->id;
 
-            $sysPlayerIds = $rows->pluck('sys_player_id')
+            $sysPlayerIds = array_values($rows->pluck('sys_player_id')
                 ->map(fn ($id) => (int) $id)
                 ->filter(fn (int $id) => $id > 0)
                 ->unique()
                 ->values()
-                ->all();
+                ->all());
 
             $correctShardByPlayer = $this->resolveCorrectShards($sysPlayerIds);
 
@@ -252,7 +252,7 @@ class BackfillLogShardConnectionCommand extends Command
      * INSERT の後・DELETE の前で処理が中断しても、再実行時は insertOrIgnore が主キー（UUID）の
      * 重複を無視するので行が増えず、残っている元の行の DELETE だけがやり直される（冪等）。
      */
-    private function moveRow(string $fromConnection, string $toConnection, object $row): void
+    private function moveRow(string $fromConnection, string $toConnection, \stdClass $row): void
     {
         $data = (array) $row;
         $data['shard_connection'] = $toConnection;

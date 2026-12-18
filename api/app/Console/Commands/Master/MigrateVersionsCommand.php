@@ -62,7 +62,7 @@ class MigrateVersionsCommand extends Command
         $baseDatabase = (string) config('database.connections.master.database');
 
         if ($this->option('dry-run')) {
-            return $this->dryRun($this->sysDeployMasterRepository->selectKeptList()->all());
+            return $this->dryRun(array_values($this->sysDeployMasterRepository->selectKeptList()->all()));
         }
 
         if (! $this->lock->acquire()) {
@@ -72,7 +72,7 @@ class MigrateVersionsCommand extends Command
         }
 
         try {
-            return $this->migrateAll($this->sysDeployMasterRepository->selectKeptList()->all(), $baseDatabase);
+            return $this->migrateAll(array_values($this->sysDeployMasterRepository->selectKeptList()->all()), $baseDatabase);
         } finally {
             $this->useDatabase($baseDatabase);
             $this->lock->release();
@@ -102,9 +102,9 @@ class MigrateVersionsCommand extends Command
         $baseFingerprint = $this->fingerprint->fingerprint($baseDatabase);
         // 基底に migrations 表が無くても全版が異常終了しないよう、読めなければ空（旧版の初期化だけが版ごとに失敗する）
         try {
-            $baseMigrationList = DB::connection('master')->table('migrations')->orderBy('id')->get(['migration', 'batch'])
+            $baseMigrationList = array_values(DB::connection('master')->table('migrations')->orderBy('id')->get(['migration', 'batch'])
                 ->map(fn (object $row): array => ['migration' => (string) $row->migration, 'batch' => (int) $row->batch])
-                ->all();
+                ->all());
         } catch (Throwable) {
             $baseMigrationList = [];
         }
