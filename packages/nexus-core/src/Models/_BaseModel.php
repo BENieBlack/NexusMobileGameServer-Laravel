@@ -192,7 +192,7 @@ abstract class _BaseModel extends Model implements _BaseModelInterface
      *
      * タイムスタンプの自動設定（$timestamps）自体は有効なまま。
      *
-     * @return array<int, string|null>
+     * @return list<string>
      */
     public function getDates()
     {
