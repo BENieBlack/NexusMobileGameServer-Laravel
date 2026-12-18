@@ -75,7 +75,7 @@ class TransferByCodeUseCase extends _BaseUseCase
 
             $this->sysPlayerTransferCodeRepository->deleteTransferCode($sysPlayerTransferCode);
 
-            $signInResult = $this->accountTransferService->transfer(
+            $accountTransferResult = $this->accountTransferService->transfer(
                 $sysPlayerTransferCode->getSysPlayerId(),
                 $deviceId,
                 $deviceInfo,
@@ -84,7 +84,7 @@ class TransferByCodeUseCase extends _BaseUseCase
             // レスポンスにトークンIDを含めるため、採番を確定させる
             $this->flushQueue();
 
-            return $signInResult;
+            return $accountTransferResult;
         });
 
         if ($result === null) {

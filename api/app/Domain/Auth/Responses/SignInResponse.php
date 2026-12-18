@@ -3,7 +3,7 @@
 namespace App\Domain\Auth\Responses;
 
 use App\Domain\_BaseResponse;
-use App\Domain\Auth\DataTransferObjects\SignInResult;
+use App\Domain\Auth\DataTransferObjects\AccountTransferResult;
 use App\Models\System\SysPlayer;
 use App\Models\System\SysPlayerDevice;
 use App\Models\System\SysPlayerToken;
@@ -33,13 +33,13 @@ class SignInResponse extends _BaseResponse
     /**
      * UseCaseの結果からレスポンスを生成
      */
-    public static function from(SignInResult $signInResult): static
+    public static function from(AccountTransferResult $accountTransferResult): static
     {
         return new static(
-            sysPlayer: $signInResult->sysPlayer,
-            sysPlayerDevice: $signInResult->sysPlayerDevice,
-            sysPlayerToken: $signInResult->sysPlayerToken,
-            token: $signInResult->token,
+            sysPlayer: $accountTransferResult->sysPlayer,
+            sysPlayerDevice: $accountTransferResult->sysPlayerDevice,
+            sysPlayerToken: $accountTransferResult->sysPlayerToken,
+            token: $accountTransferResult->token,
         );
     }
 

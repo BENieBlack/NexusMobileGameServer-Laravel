@@ -38,7 +38,7 @@ class TransferByExternalAccountUseCase extends _BaseUseCase
             fn () => $this->externalIdTokenVerifier->verify($provider, $idToken)
         );
 
-        $signInResult = $this->executeWithTransaction(function () use ($provider, $providerUserId, $deviceId, $deviceInfo) {
+        $accountTransferResult = $this->executeWithTransaction(function () use ($provider, $providerUserId, $deviceId, $deviceInfo) {
             $linked = $this->sysPlayerExternalAccountRepository->selectByProviderUserId($provider, $providerUserId);
 
             if ($linked === null) {
@@ -48,14 +48,14 @@ class TransferByExternalAccountUseCase extends _BaseUseCase
                 );
             }
 
-            $signInResult = $this->accountTransferService->transfer($linked->getSysPlayerId(), $deviceId, $deviceInfo);
+            $accountTransferResult = $this->accountTransferService->transfer($linked->getSysPlayerId(), $deviceId, $deviceInfo);
 
             // レスポンスにトークンIDを含めるため、採番を確定させる
             $this->flushQueue();
 
-            return $signInResult;
+            return $accountTransferResult;
         });
 
-        return TransferByExternalAccountResponse::from($signInResult);
+        return TransferByExternalAccountResponse::from($accountTransferResult);
     }
 }

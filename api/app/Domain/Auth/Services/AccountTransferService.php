@@ -2,7 +2,7 @@
 
 namespace App\Domain\Auth\Services;
 
-use App\Domain\Auth\DataTransferObjects\SignInResult;
+use App\Domain\Auth\DataTransferObjects\AccountTransferResult;
 use App\Domain\Auth\Traits\BuildsSysPlayerToken;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
@@ -43,7 +43,7 @@ class AccountTransferService
      *
      * @throws GameException プレイヤーが存在しない場合
      */
-    public function transfer(int $sysPlayerId, string $deviceId, array $deviceInfo): SignInResult
+    public function transfer(int $sysPlayerId, string $deviceId, array $deviceInfo): AccountTransferResult
     {
         $sysPlayer = $this->sysPlayerRepository->selectById($sysPlayerId);
 
@@ -89,7 +89,7 @@ class AccountTransferService
             )
         );
 
-        return new SignInResult(
+        return new AccountTransferResult(
             sysPlayer: $sysPlayer,
             sysPlayerDevice: $sysPlayerDevice,
             sysPlayerToken: $sysPlayerToken,
