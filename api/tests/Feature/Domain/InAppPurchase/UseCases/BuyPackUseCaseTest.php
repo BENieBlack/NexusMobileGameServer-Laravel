@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Domain\InAppPurchase\UseCases;
 
+use App\Domain\InAppPurchase\Services\InAppPurchasePackService;
 use App\Domain\InAppPurchase\UseCases\BuyPackUseCase;
 use App\Exceptions\GameErrorCode;
 use App\Exceptions\GameException;
@@ -234,6 +235,48 @@ class BuyPackUseCaseTest extends TestCase
             ->where('sys_player_id', $this->sysPlayerId)->first();
         $this->assertSame(3, $unit->grade, 'オプションのグレードが入る');
         $this->assertSame(7, $unit->level, 'オプションのレベルが入る');
+    }
+
+    #[Test]
+    public function 未知のコンテンツ種別は何も付与せずに止める(): void
+    {
+        // DB の ENUM が未知の種類を弾くので、ここではマスターの関係に未保存の行を差し込んで確かめる
+        $mstInAppPurchase = $this->createProduct('pack');
+        // 有効な item を未知の種類より前に置く。種類を 1 件ずつ判定する実装へ戻ると、この item が付与されてしまう
+        $valid = new MstInAppPurchaseContent([
+            'mst_in_app_purchase_id' => $mstInAppPurchase->getId(),
+            'content_type' => 'item',
+            'content_mst_id' => 'item_potion_001',
+            'content_quantity' => 1,
+            'amount' => 3,
+        ]);
+        $content = new MstInAppPurchaseContent([
+            'mst_in_app_purchase_id' => $mstInAppPurchase->getId(),
+            'content_type' => 'free_diamond',
+            'content_mst_id' => 'diamond',
+            'content_quantity' => 1,
+            'amount' => 1,
+        ]);
+        $mstInAppPurchase->setRelation('contents', collect([$valid, $content]));
+
+        $this->expectException(GameException::class);
+        // 種類だけでなく、API が返すエラーコードも契約として確かめる
+        $this->expectExceptionCode(GameErrorCode::INVALID_RESOURCE_TYPE);
+
+        try {
+            app(InAppPurchasePackService::class)->purchasePack(
+                $this->sysPlayerId,
+                $mstInAppPurchase,
+                'Google',
+                'google_play',
+                'purchase-token-unknown-type',
+            );
+        } finally {
+            $this->queryManager->execAllQuery();
+            $count = DB::connection('shard1')->table('trx_item')
+                ->where('sys_player_id', $this->sysPlayerId)->count();
+            $this->assertSame(0, $count, '未知の種類があると何も付与されない');
+        }
     }
 
     #[Test]
