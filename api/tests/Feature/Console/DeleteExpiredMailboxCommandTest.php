@@ -134,6 +134,8 @@ class DeleteExpiredMailboxCommandTest extends TestCase
             ->assertExitCode(1);
         $this->artisan('mailbox:delete-expired', ['--player-id' => '0'])
             ->assertExitCode(1);
+        $this->artisan('mailbox:delete-expired', ['--player-id' => '999999999999999999999999'])
+            ->assertExitCode(1);
 
         $this->assertFalse((bool) $this->findRow($expired->id)->is_delete);
     }
