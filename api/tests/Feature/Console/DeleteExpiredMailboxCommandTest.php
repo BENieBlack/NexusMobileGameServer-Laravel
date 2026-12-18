@@ -125,7 +125,7 @@ class DeleteExpiredMailboxCommandTest extends TestCase
     }
 
     #[Test]
-    public function 数字でないプレイヤーIDは拒否し、何も削除しない(): void
+    public function 数字でないプレイヤー_i_dは拒否し、何も削除しない(): void
     {
         // (int) で 0 に化けると「全プレイヤー」扱いになるので、数字以外は失敗させる
         $expired = $this->makeMailbox(expiresAt: '2026-03-15 11:00:00');
