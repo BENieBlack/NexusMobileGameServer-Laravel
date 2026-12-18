@@ -59,9 +59,9 @@ class DeleteExpiredCommand extends Command
     {
         $isDryRun = $this->option('dry-run');
         $playerIdOption = $this->option('player-id');
-        // 数字以外は (int) で 0 に化けて「全プレイヤー」扱いになるので、拒否する
-        if ($playerIdOption !== null && ! ctype_digit((string) $playerIdOption)) {
-            $this->error('--player-id は整数で指定してください');
+        // 数字以外や 0 は (int) で 0 に化けて「全プレイヤー」と表示されるのに ID 0 で絞り込んでしまうので、拒否する（ID は 1 以上）
+        if ($playerIdOption !== null && (! ctype_digit((string) $playerIdOption) || (int) $playerIdOption < 1)) {
+            $this->error('--player-id は 1 以上の整数で指定してください');
 
             return self::FAILURE;
         }
