@@ -37,6 +37,20 @@ class ApiSessionTest extends TestCase
     }
 
     #[Test]
+    public function プレイヤーを設定し直しても_リクエスト開始時刻は変わらない(): void
+    {
+        // 時刻は 1 リクエストで 1 回だけ決める。途中で別のプレイヤーを設定しても取り直さない
+        ApiSession::setSysPlayerId(1);
+        $first = ApiSession::getNow();
+
+        ClockUtility::setNow('2026-03-15 13:00:00');
+        ApiSession::setSysPlayerId(2);
+
+        $this->assertSame(2, ApiSession::getSysPlayerId());
+        $this->assertSame($first->toDateTimeString(), ApiSession::getNow()->toDateTimeString());
+    }
+
+    #[Test]
     public function プレイヤー_i_dと時刻の設定ができる(): void
     {
         ApiSession::setSysPlayerId(123);

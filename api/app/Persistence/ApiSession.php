@@ -248,14 +248,17 @@ class ApiSession implements PlayerSessionInterface, PlayerSessionResolverInterfa
      */
     public static function setSysPlayerId(int $sysPlayerId): void
     {
-        $now = ClockUtility::now();
-
         if (! app()->bound(self::class)) {
-            app()->instance(self::class, new self($sysPlayerId, $now));
-        } else {
-            $instance = app(self::class);
-            $instance->setPlayerIdInstance($sysPlayerId);
-            $instance->setNow($now);
+            app()->instance(self::class, new self($sysPlayerId, ClockUtility::now()));
+
+            return;
+        }
+
+        $instance = app(self::class);
+        $instance->setPlayerIdInstance($sysPlayerId);
+        // リクエスト開始時刻は 1 リクエストで 1 回だけ決める。途中でプレイヤーを設定し直しても、時刻は取り直さない
+        if (! $instance->hasNowValue()) {
+            $instance->setNow(ClockUtility::now());
         }
     }
 
