@@ -22,6 +22,7 @@ class TrxPlayerSeeder extends Seeder
         'trx_diamond',
         'trx_wallet',
         'trx_wallet_balance',
+        'trx_diamond_balance',
     ];
 
     /**

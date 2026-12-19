@@ -292,6 +292,8 @@ class ShardSeedersTest extends TestCase
         DB::connection('master')->table('mst_unit')->delete();
         // shard3 は shard2 のエイリアスなので、shard2 側のユニットを空にする（シーダーが truncate する表）
         DB::connection('shard2')->table('trx_unit')->truncate();
+        // trx_player_seeder の回帰テストが入れる trx_stamina の行（shard3 は shard2 と同じ DB）
+        DB::connection('shard2')->table('trx_stamina')->where('sys_player_id', self::PLAYER_ID)->delete();
 
         DB::connection('system')->table('sys_sharding_node_player')->where('sys_player_id', self::PLAYER_ID)->delete();
         DB::connection('system')->table('sys_player')->where('id', self::PLAYER_ID)->delete();
