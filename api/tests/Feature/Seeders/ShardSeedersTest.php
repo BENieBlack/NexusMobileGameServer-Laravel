@@ -98,6 +98,34 @@ class ShardSeedersTest extends TestCase
     }
 
     #[Test]
+    public function trx_player_seederは前回のsign_upが残したtrx_staminaを消し_作り直したsys_playerと衝突させない(): void
+    {
+        // 前提: プレイヤーを shard3（shard2 と同じ DB）に割り当て、前回の sign_up が残した trx_stamina の行を置く
+        $this->assignPlayerToNode3();
+        DB::connection('shard2')->table('trx_stamina')->insert([
+            'sys_player_id' => self::PLAYER_ID,
+            'type' => 'normal',
+            'current_stamina' => 50,
+            'last_recovery_at' => '2026-12-01 00:00:00',
+            'recovery_rate_multiplier' => 1,
+        ]);
+
+        // 操作: seed を流す（sys_player は作り直し、shard 側の表も空にする）
+        $this->seed(TrxPlayerSeeder::class);
+
+        // 期待: 残っていた trx_stamina の行が消え、同じ ID・同じ種類の行を sign_up の INSERT で入れられる（主キーの衝突が起きない）
+        $this->assertSame(0, DB::connection('shard2')->table('trx_stamina')->where('sys_player_id', self::PLAYER_ID)->count());
+        DB::connection('shard2')->table('trx_stamina')->insert([
+            'sys_player_id' => self::PLAYER_ID,
+            'type' => 'normal',
+            'current_stamina' => 50,
+            'last_recovery_at' => '2026-12-19 00:00:00',
+            'recovery_rate_multiplier' => 1,
+        ]);
+        $this->assertSame(1, DB::connection('shard2')->table('trx_stamina')->where('sys_player_id', self::PLAYER_ID)->count());
+    }
+
+    #[Test]
     public function log_unit_seederは3つ目のシャードのユニットを持つプレイヤーのログを作り_2回流しても増えない(): void
     {
         // 前提: ユニットは（shard3 のエイリアス先の）shard2 側の DB にあり、アクセスログ（shard 接続）にそのプレイヤーの行がある

@@ -11,6 +11,20 @@ class TrxPlayerSeeder extends Seeder
     use UsesShardConnections;
 
     /**
+     * seed のたびに shard 側から消す、プレイヤー単位の trx 表。
+     * sign_up は trx_stamina を INSERT し、trx_diamond・trx_wallet は既存行に加算する。
+     * 残った行が sys_player の採番し直しと衝突・二重加算するので、ここで空にする。
+     */
+    private const PLAYER_TABLES = [
+        'trx_player_sns',
+        'trx_player',
+        'trx_stamina',
+        'trx_diamond',
+        'trx_wallet',
+        'trx_wallet_balance',
+    ];
+
+    /**
      * Run the database seeds.
      */
     public function run(): void
@@ -40,9 +54,12 @@ class TrxPlayerSeeder extends Seeder
             ->keyBy('sys_player_id');
 
         foreach ($connections as $connection) {
-            // べき等性を確保するため、既存データを削除
-            DB::connection($connection)->table('trx_player_sns')->truncate();
-            DB::connection($connection)->table('trx_player')->truncate();
+            // べき等性を確保するため、既存データを削除。
+            // sys_player は SysPlayerSeeder で 1 から採番し直すので、同じ sys_player_id を持つ shard 側の行も
+            // 残すと、次の sign_up が主キーで衝突する（trx_stamina などは sign_up が INSERT する）。
+            foreach (self::PLAYER_TABLES as $table) {
+                DB::connection($connection)->table($table)->truncate();
+            }
 
             $this->command->info("Processing connection: {$connection}");
         }
