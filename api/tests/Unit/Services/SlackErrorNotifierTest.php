@@ -185,6 +185,43 @@ class SlackErrorNotifierTest extends TestCase
     }
 
     #[Test]
+    public function 機密名を含む派生キーもマスクする(): void
+    {
+        $request = Request::create('/api/test', 'POST', [
+            'id_token' => 'idt-secret',
+            'transfer_code' => 'trc-secret',
+            'nonce' => 'nonce-secret',
+            'new_password' => 'npw-secret',
+            'keep' => 'ok',
+        ]);
+
+        /** @var array<string, mixed> $payload */
+        $payload = $this->callPrivate('buildPayload', [new RuntimeException('boom'), $request, 10001, 'C123']);
+
+        $body = $payload['blocks'][3]['text']['text'];
+        $this->assertStringNotContainsString('idt-secret', $body);
+        $this->assertStringNotContainsString('trc-secret', $body);
+        $this->assertStringNotContainsString('nonce-secret', $body);
+        $this->assertStringNotContainsString('npw-secret', $body);
+        $this->assertStringContainsString('"keep": "ok"', $body);
+    }
+
+    #[Test]
+    public function 機密名を含むヘッダはマスクする(): void
+    {
+        $request = Request::create('/api/test', 'POST', [], [], [], [
+            'HTTP_X_CLIENT_NONCE' => 'hdr-nonce-secret',
+            'HTTP_ACCEPT' => 'application/json',
+        ]);
+
+        $headers = (string) $this->callPrivate('formatHeaders', [$request]);
+
+        $this->assertStringNotContainsString('hdr-nonce-secret', $headers);
+        $this->assertStringContainsString('***MASKED***', $headers);
+        $this->assertStringContainsString('application/json', $headers);
+    }
+
+    #[Test]
     public function 機密名のキーの値が配列でも中身ごとマスクする(): void
     {
         $request = Request::create('/api/test?password[]=pw-secret&token[a]=tok-secret', 'POST', ['secret' => ['x' => 'sec-secret']]);
