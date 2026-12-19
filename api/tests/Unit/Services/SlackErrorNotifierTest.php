@@ -207,6 +207,21 @@ class SlackErrorNotifierTest extends TestCase
     }
 
     #[Test]
+    public function 機密名を含むヘッダはマスクする(): void
+    {
+        $request = Request::create('/api/test', 'POST', [], [], [], [
+            'HTTP_X_CLIENT_NONCE' => 'hdr-nonce-secret',
+            'HTTP_ACCEPT' => 'application/json',
+        ]);
+
+        $headers = (string) $this->callPrivate('formatHeaders', [$request]);
+
+        $this->assertStringNotContainsString('hdr-nonce-secret', $headers);
+        $this->assertStringContainsString('***MASKED***', $headers);
+        $this->assertStringContainsString('application/json', $headers);
+    }
+
+    #[Test]
     public function 機密名のキーの値が配列でも中身ごとマスクする(): void
     {
         $request = Request::create('/api/test?password[]=pw-secret&token[a]=tok-secret', 'POST', ['secret' => ['x' => 'sec-secret']]);

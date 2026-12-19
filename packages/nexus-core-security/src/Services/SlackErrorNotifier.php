@@ -202,12 +202,14 @@ class SlackErrorNotifier
             return '(POST以外のリクエスト)';
         }
 
+        // 完全一致で足りないもの（例: X-Client-Nonce は nonce を含む）は、ボディと同じ部分一致で判定する
         $sensitiveKeys = ['authorization', 'x-api-key', 'cookie', 'x-client-signature'];
         $lines = [];
 
         foreach ($request->headers->all() as $key => $values) {
             $lowerKey = strtolower($key);
-            $value = in_array($lowerKey, $sensitiveKeys, true)
+            $sensitive = in_array($lowerKey, $sensitiveKeys, true) || $this->isSensitiveField($lowerKey);
+            $value = $sensitive
                 ? '***MASKED***'
                 : implode(', ', $values);
 
