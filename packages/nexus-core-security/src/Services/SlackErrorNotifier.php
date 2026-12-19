@@ -30,8 +30,11 @@ class SlackErrorNotifier
 {
     private const SLACK_POST_URL = 'https://slack.com/api/chat.postMessage';
 
-    /** ボディ・URL のクエリでマスクするフィールド名（小文字） */
-    private const SENSITIVE_FIELDS = ['password', 'token', 'secret', 'refresh_token', 'access_token'];
+    /**
+     * ボディ・URL のクエリでマスクするフィールド名の部分文字列（小文字）。完全一致ではなく含むかで判定する
+     * （id_token・new_password・x_nonce などの派生名も漏らさないため）
+     */
+    private const SENSITIVE_FIELDS = ['password', 'token', 'secret', 'nonce', 'transfer_code'];
 
     /**
      * エラー通知を送信する
@@ -262,7 +265,7 @@ class SlackErrorNotifier
     private function maskSensitive(array $data): array
     {
         foreach ($data as $key => $value) {
-            if (in_array(strtolower((string) $key), self::SENSITIVE_FIELDS, true)) {
+            if ($this->isSensitiveField((string) $key)) {
                 // 値が配列（password[]=x など）でも、中身ごとマスクする
                 $data[$key] = '***MASKED***';
             } elseif (is_array($value)) {
@@ -271,5 +274,21 @@ class SlackErrorNotifier
         }
 
         return $data;
+    }
+
+    /**
+     * キー名が機密フィールドを含むか（大文字小文字は区別しない）
+     */
+    private function isSensitiveField(string $key): bool
+    {
+        $lower = strtolower($key);
+
+        foreach (self::SENSITIVE_FIELDS as $field) {
+            if (str_contains($lower, $field)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
