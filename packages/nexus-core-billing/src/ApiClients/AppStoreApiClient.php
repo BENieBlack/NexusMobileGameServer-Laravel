@@ -359,8 +359,9 @@ class AppStoreApiClient
     /**
      * 証明書チェーンを検証する
      *
-     * Apple Root CA - G3 が設定されている場合のみ実施する。
-     * 未設定なら署名（リーフ証明書）の検証だけになるため、警告を残す。
+     * Apple Root CA - G3 が設定されている場合に実施する。
+     * 未設定なら署名（リーフ証明書）の検証だけになるため、本番（app.env = production）では失敗させ、
+     * 開発・テストでは警告を残す（本番で証明書を確かめずに課金を通さないため）。
      *
      * @param  list<string>  $chain  x5c（base64のDER証明書）
      *
@@ -371,6 +372,10 @@ class AppStoreApiClient
         $root = config('services.app_store.jwt.root_certificate');
 
         if (! is_string($root) || $root === '') {
+            if (config('app.env') === 'production') {
+                throw new PlatformApiException('App Store root certificate is required in production (set APP_STORE_JWT_ROOT_CERTIFICATE)');
+            }
+
             Log::warning(
                 'App Store signed payload: certificate chain is not verified '
                 .'(set APP_STORE_JWT_ROOT_CERTIFICATE to enable)'

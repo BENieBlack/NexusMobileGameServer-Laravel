@@ -59,7 +59,7 @@ return [
             'private_key' => env('APP_STORE_JWT_PRIVATE_KEY'),
             // 有効期間（秒）。Appleの上限は3600秒
             'ttl' => (int) env('APP_STORE_JWT_TTL', 1800),
-            // 署名検証に使うApple Root CA - G3。未設定なら証明書チェーンの検証を行わない
+            // 署名検証に使うApple Root CA - G3。本番では必須（未設定だと課金の検証が失敗する）。開発・テストで未設定なら証明書チェーンの検証を行わない
             'root_certificate' => env('APP_STORE_JWT_ROOT_CERTIFICATE'),
         ],
     ],

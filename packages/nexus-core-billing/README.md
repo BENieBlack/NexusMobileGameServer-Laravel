@@ -45,7 +45,7 @@ APP_STORE_JWT_ISSUER_ID=...            # Issuer ID（iss）
 APP_STORE_JWT_BUNDLE_ID=com.example.yourapp
 APP_STORE_JWT_PRIVATE_KEY=/path/to/AuthKey_ABCD123456.p8   # パス or PEM文字列
 APP_STORE_JWT_TTL=1800                 # 秒（Appleの上限3600）
-APP_STORE_JWT_ROOT_CERTIFICATE=        # 任意。設定すると証明書チェーンも検証する
+APP_STORE_JWT_ROOT_CERTIFICATE=        # 本番では必須（未設定だと課金の検証が失敗）。開発・テストは任意。設定すると証明書チェーンも検証する
 
 # Google Play
 GOOGLE_PLAY_PACKAGE_NAME=com.example.yourapp

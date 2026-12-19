@@ -400,6 +400,20 @@ class AppStoreServerApiTest extends TestCase
     }
 
     #[Test]
+    public function 本番でルート証明書が無ければ例外になる(): void
+    {
+        config([
+            'app.env' => 'production',
+            'services.app_store.jwt.root_certificate' => null,
+        ]);
+
+        $this->expectException(PlatformApiException::class);
+        $this->expectExceptionMessage('App Store root certificate is required in production');
+
+        $this->client->decodeSignedPayload($this->signPayload(['transactionId' => '1']));
+    }
+
+    #[Test]
     public function ルート証明書ファイルが読めなければ例外になる(): void
     {
         config(['services.app_store.jwt.root_certificate' => '/no/such/AppleRootCA-G3.cer']);
