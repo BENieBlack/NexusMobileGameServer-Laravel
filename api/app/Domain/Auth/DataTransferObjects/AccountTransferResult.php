@@ -8,7 +8,7 @@ use App\Models\System\SysPlayerToken;
 use NexusAuth\ValueObjects\Token;
 
 /**
- * SignInResult
+ * AccountTransferResult
  *
  * AccountTransferService::transfer() の結果（端末の付け替えとトークン発行で得た 4 つの値）
  *
@@ -20,7 +20,7 @@ use NexusAuth\ValueObjects\Token;
  *   Account 系の UseCase 2 つにまたがるため。1 つの UseCase 系統の内部でしか使わない Result なら Support に置いてよい（coding-standards.md）
  * サインイン（SignInUseCase）は呼び出し元が 1 か所のため、Result を使わず Response を直接組む
  */
-class SignInResult
+class AccountTransferResult
 {
     /**
      * @param  SysPlayer  $sysPlayer  プレイヤー情報
