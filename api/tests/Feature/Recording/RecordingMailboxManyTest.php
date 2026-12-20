@@ -86,20 +86,23 @@ class RecordingMailboxManyTest extends RecordingTestCase
         $response = $this->postJson('/api/mailbox/list', [], $this->authHeaders($this->token));
 
         $response->assertOk();
-        $many = collect($response->json('mailbox_list'))
-            ->filter(fn (array $mail): bool => str_starts_with($mail['mst_mailbox_id'], 'rec_mail_many_'));
+        $many = [];
+        foreach ($response->json('mailbox_list') as $mail) {
+            if (str_starts_with($mail['mst_mailbox_id'], 'rec_mail_many_')) {
+                $many[] = $mail;
+            }
+        }
         $this->assertCount(RecordingMailboxManySeeder::COUNT, $many);
-        $this->assertSame(
-            RecordingMailboxManySeeder::COUNT,
-            $many->filter(fn (array $mail): bool => str_starts_with($mail['title'], '【録画用】大量のメール'))->count(),
-        );
+        foreach ($many as $mail) {
+            $this->assertStringStartsWith('【録画用】大量のメール', $mail['title']);
+        }
     }
 
     private function startFreshRequest(): void
     {
         ApiSession::clearForTest();
         app(QueryManager::class)->clear();
-        foreach (app('router')->getRoutes() as $route) {
+        foreach (app('router')->getRoutes()->getRoutes() as $route) {
             $route->flushController();
         }
     }
