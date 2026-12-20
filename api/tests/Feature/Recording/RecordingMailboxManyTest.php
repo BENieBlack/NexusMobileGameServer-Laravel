@@ -6,6 +6,7 @@ use App\Persistence\ApiSession;
 use Database\Seeders\Recording\Scenarios\RecordingMailboxManySeeder;
 use Database\Seeders\Recording\Scenarios\RecordingMailboxSeeder;
 use Illuminate\Support\Facades\DB;
+use Nexus\Core\UnitOfWork\Persistence\QueryManager;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -18,6 +19,8 @@ class RecordingMailboxManyTest extends RecordingTestCase
 
     private string $myId;
 
+    private string $token;
+
     private string $connection;
 
     public function beginDatabaseTransaction(): void
@@ -29,7 +32,7 @@ class RecordingMailboxManyTest extends RecordingTestCase
     {
         parent::setUp();
 
-        ['player' => $player] = $this->signUpPlayer();
+        ['player' => $player, 'token' => $this->token] = $this->signUpPlayer();
         $this->playerId = $player->getId();
         $this->myId = $player->getMyId();
         $this->connection = $this->playerConnection($this->playerId);
@@ -71,6 +74,34 @@ class RecordingMailboxManyTest extends RecordingTestCase
     {
         $this->assertSame(RecordingMailboxSeeder::ID_PREFIX.'many_001', RecordingMailboxManySeeder::mailId(1));
         $this->assertStringStartsWith(RecordingMailboxSeeder::ID_PREFIX, RecordingMailboxManySeeder::mailId(RecordingMailboxManySeeder::COUNT));
+    }
+
+    /** 一覧の API が 60 通を返すことを確かめる（マスターの参照切れや絞り込みの不整合を見つけるため） */
+    #[Test]
+    public function 一覧の応答に60通が載る(): void
+    {
+        $this->seedMany();
+        $this->startFreshRequest();
+
+        $response = $this->postJson('/api/mailbox/list', [], $this->authHeaders($this->token));
+
+        $response->assertOk();
+        $many = collect($response->json('mailbox_list'))
+            ->filter(fn (array $mail): bool => str_starts_with($mail['mst_mailbox_id'], 'rec_mail_many_'));
+        $this->assertCount(RecordingMailboxManySeeder::COUNT, $many);
+        $this->assertSame(
+            RecordingMailboxManySeeder::COUNT,
+            $many->filter(fn (array $mail): bool => str_starts_with($mail['title'], '【録画用】大量のメール'))->count(),
+        );
+    }
+
+    private function startFreshRequest(): void
+    {
+        ApiSession::clearForTest();
+        app(QueryManager::class)->clear();
+        foreach (app('router')->getRoutes() as $route) {
+            $route->flushController();
+        }
     }
 
     private function seedMany(): void
