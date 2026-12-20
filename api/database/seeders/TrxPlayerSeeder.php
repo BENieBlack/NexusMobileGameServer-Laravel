@@ -23,6 +23,8 @@ class TrxPlayerSeeder extends Seeder
         'trx_wallet',
         'trx_wallet_balance',
         'trx_diamond_balance',
+        'trx_in_app_purchase',
+        'trx_in_app_purchase_effect',
     ];
 
     /**

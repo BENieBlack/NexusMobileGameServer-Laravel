@@ -45,6 +45,8 @@ class ShardSeedersTest extends TestCase
         'trx_wallet',
         'trx_wallet_balance',
         'trx_diamond_balance',
+        'trx_in_app_purchase',
+        'trx_in_app_purchase_effect',
     ];
 
     public function beginDatabaseTransaction(): void
@@ -119,7 +121,7 @@ class ShardSeedersTest extends TestCase
         $this->seed(TrxPlayerSeeder::class);
 
         // 期待: seed が作らない表（残高・ステータス）は、残っていた行が全部消える
-        foreach (['trx_stamina', 'trx_diamond', 'trx_wallet', 'trx_wallet_balance', 'trx_diamond_balance'] as $table) {
+        foreach (['trx_stamina', 'trx_diamond', 'trx_wallet', 'trx_wallet_balance', 'trx_diamond_balance', 'trx_in_app_purchase', 'trx_in_app_purchase_effect'] as $table) {
             $this->assertSame(0, DB::connection('shard2')->table($table)->where('sys_player_id', self::PLAYER_ID)->count(), $table);
         }
         // 期待: seed が作り直す表（trx_player・trx_player_sns）は、残した印の行が消え、seed の行に置き換わる
@@ -319,6 +321,21 @@ class ShardSeedersTest extends TestCase
             'is_paid' => false,
             'current_amount' => 10,
             'initial_amount' => 10,
+        ]);
+        $connection->table('trx_in_app_purchase')->insert([
+            'sys_player_id' => self::PLAYER_ID,
+            'billing_platform' => 'GooglePlay',
+            'mst_in_app_purchase_id' => 'stale_pass',
+            'transaction_id' => 'stale-txn-'.self::PLAYER_ID,
+            'total_purchase_count' => 3,
+            'purchase_count' => 1,
+        ]);
+        $connection->table('trx_in_app_purchase_effect')->insert([
+            'sys_player_id' => self::PLAYER_ID,
+            'mst_in_app_purchase_id' => 'stale_pass',
+            'effect_type' => 'ad_skip',
+            'value' => 1.00,
+            'expires_at' => '2099-01-01 00:00:00',
         ]);
         $connection->table('trx_diamond_balance')->insert([
             'sys_player_id' => self::PLAYER_ID,
