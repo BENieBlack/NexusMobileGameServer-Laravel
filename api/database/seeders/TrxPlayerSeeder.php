@@ -11,6 +11,29 @@ class TrxPlayerSeeder extends Seeder
     use UsesShardConnections;
 
     /**
+     * shard 上の、プレイヤー単位の trx 表の一覧（sys_player_id を持つ trx_* 表）。
+     *
+     * sys_player は seed で 1 から採番し直すので、shard 側に残った行（前回の sign_up・購入・
+     * 進行など）は、新しいプレイヤーの ID と衝突するか、旧状態を引き継ぐ。
+     * 表の名前を書き並べると、後から増えた表が抜けるので、information_schema から見つける。
+     *
+     * @return list<string>
+     */
+    public static function playerTables(string $connection): array
+    {
+        $database = DB::connection($connection)->getDatabaseName();
+
+        return DB::connection($connection)
+            ->table('information_schema.COLUMNS')
+            ->where('TABLE_SCHEMA', $database)
+            ->where('COLUMN_NAME', 'sys_player_id')
+            ->where('TABLE_NAME', 'like', 'trx\\_%')
+            ->orderBy('TABLE_NAME')
+            ->pluck('TABLE_NAME')
+            ->all();
+    }
+
+    /**
      * Run the database seeds.
      */
     public function run(): void
@@ -40,9 +63,12 @@ class TrxPlayerSeeder extends Seeder
             ->keyBy('sys_player_id');
 
         foreach ($connections as $connection) {
-            // べき等性を確保するため、既存データを削除
-            DB::connection($connection)->table('trx_player_sns')->truncate();
-            DB::connection($connection)->table('trx_player')->truncate();
+            // べき等性を確保するため、既存データを削除。
+            // sys_player は SysPlayerSeeder で 1 から採番し直すので、同じ sys_player_id を持つ shard 側の行も
+            // 残すと、次の sign_up が主キーで衝突する（trx_stamina などは sign_up が INSERT する）。
+            foreach (self::playerTables($connection) as $table) {
+                DB::connection($connection)->table($table)->truncate();
+            }
 
             $this->command->info("Processing connection: {$connection}");
         }

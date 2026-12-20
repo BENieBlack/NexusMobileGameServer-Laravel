@@ -36,6 +36,19 @@ class ShardSeedersTest extends TestCase
     /** 3 つ目のシャードに割り当てるプレイヤー（他のテストの ID と衝突しない値） */
     private const PLAYER_ID = 9301;
 
+    /** 回帰テストが前回の行を入れる表。seed が見つける表（TrxPlayerSeeder::playerTables）に全部含まれることも確かめる */
+    private const STALE_PLAYER_TABLES = [
+        'trx_player_sns',
+        'trx_player',
+        'trx_stamina',
+        'trx_diamond',
+        'trx_wallet',
+        'trx_wallet_balance',
+        'trx_diamond_balance',
+        'trx_in_app_purchase',
+        'trx_in_app_purchase_effect',
+    ];
+
     public function beginDatabaseTransaction(): void
     {
         // シーダーの truncate が暗黙コミットになるため、自動ラップしない
@@ -95,6 +108,40 @@ class ShardSeedersTest extends TestCase
         $this->assertGreaterThanOrEqual(3, $second);
         $this->assertLessThanOrEqual(8, $second);
         $this->assertSame(1, (int) DB::connection('shard3')->table('trx_unit')->min('id'));
+    }
+
+    #[Test]
+    public function trx_player_seederは前回のsign_upが残したプレイヤー単位のtrx行を全部消し_作り直したsys_playerと衝突させない(): void
+    {
+        // 前提: プレイヤーを shard3（shard2 と同じ DB）に割り当て、前回の sign_up・購入が残した行を全表に置く
+        $this->assignPlayerToNode3();
+        $this->insertStalePlayerRows();
+
+        // 操作: seed を流す（sys_player は作り直し、shard 側のプレイヤー単位の表も空にする）
+        $this->seed(TrxPlayerSeeder::class);
+
+        // 期待: 見つけた全表（sys_player_id を持つ trx_*）が、seed の後に 0 件になる。
+        // 例外は seed が作り直す trx_player・trx_player_sns（次の 2 行で、残した印が消えたことを確かめる）
+        $found = TrxPlayerSeeder::playerTables('shard2');
+        foreach (self::STALE_PLAYER_TABLES as $table) {
+            $this->assertContains($table, $found, 'seed が見つける表に含まれる: '.$table);
+        }
+        foreach (array_diff($found, ['trx_player', 'trx_player_sns']) as $table) {
+            $this->assertSame(0, DB::connection('shard2')->table($table)->where('sys_player_id', self::PLAYER_ID)->count(), $table);
+        }
+        // 期待: seed が作り直す表（trx_player・trx_player_sns）は、残した印の行が消え、seed の行に置き換わる
+        $this->assertSame(0, DB::connection('shard2')->table('trx_player')->where('sys_player_id', self::PLAYER_ID)->where('is_delete', true)->count(), 'trx_player');
+        $this->assertSame(0, DB::connection('shard2')->table('trx_player_sns')->where('sys_player_id', self::PLAYER_ID)->where('sns_user_id', 'stale')->count(), 'trx_player_sns');
+
+        // 期待: 同じ ID で sign_up と同じ INSERT を入れられる（主キーの衝突が起きない）
+        DB::connection('shard2')->table('trx_stamina')->insert([
+            'sys_player_id' => self::PLAYER_ID,
+            'type' => 'normal',
+            'current_stamina' => 50,
+            'last_recovery_at' => '2026-12-19 00:00:00',
+            'recovery_rate_multiplier' => 1,
+        ]);
+        $this->assertSame(1, DB::connection('shard2')->table('trx_stamina')->where('sys_player_id', self::PLAYER_ID)->count());
     }
 
     #[Test]
@@ -257,6 +304,54 @@ class ShardSeedersTest extends TestCase
             ->where('sys_player_id', self::PLAYER_ID)->count();
     }
 
+    /** 前回の sign_up・購入が残した想定の行を、プレイヤー単位の表に 1 行ずつ入れる（shard2 = shard3） */
+    private function insertStalePlayerRows(): void
+    {
+        $connection = DB::connection('shard2');
+        // seed は trx_player・trx_player_sns を作り直す（プレイヤーごとに 1 行）ので、残した行は印（is_delete・sns_user_id）で見分ける
+        $connection->table('trx_player')->insert(['sys_player_id' => self::PLAYER_ID, 'is_delete' => true]);
+        $connection->table('trx_player_sns')->insert(['sys_player_id' => self::PLAYER_ID, 'sns_type' => 'google', 'sns_user_id' => 'stale', 'auth' => 'stale']);
+        $connection->table('trx_stamina')->insert([
+            'sys_player_id' => self::PLAYER_ID,
+            'type' => 'normal',
+            'current_stamina' => 50,
+            'last_recovery_at' => '2026-12-01 00:00:00',
+            'recovery_rate_multiplier' => 1,
+        ]);
+        $connection->table('trx_diamond')->insert(['sys_player_id' => self::PLAYER_ID, 'platform' => 'Google', 'paid_amount' => 100]);
+        $connection->table('trx_wallet')->insert(['sys_player_id' => self::PLAYER_ID, 'mst_item_id' => 'gold', 'free_amount' => 10, 'paid_amount' => 0]);
+        $connection->table('trx_wallet_balance')->insert([
+            'sys_player_id' => self::PLAYER_ID,
+            'mst_item_id' => 'gold',
+            'is_paid' => false,
+            'current_amount' => 10,
+            'initial_amount' => 10,
+        ]);
+        $connection->table('trx_in_app_purchase')->insert([
+            'sys_player_id' => self::PLAYER_ID,
+            'billing_platform' => 'GooglePlay',
+            'mst_in_app_purchase_id' => 'stale_pass',
+            'transaction_id' => 'stale-txn-'.self::PLAYER_ID,
+            'total_purchase_count' => 3,
+            'purchase_count' => 1,
+        ]);
+        $connection->table('trx_in_app_purchase_effect')->insert([
+            'sys_player_id' => self::PLAYER_ID,
+            'mst_in_app_purchase_id' => 'stale_pass',
+            'effect_type' => 'ad_skip',
+            'value' => 1.00,
+            'expires_at' => '2099-01-01 00:00:00',
+        ]);
+        $connection->table('trx_diamond_balance')->insert([
+            'sys_player_id' => self::PLAYER_ID,
+            'platform' => 'Google',
+            'billing_platform' => 'GooglePlay',
+            'current_amount' => 100,
+            'purchase_amount' => 100,
+            'unit_price' => 1.00,
+        ]);
+    }
+
     private function cleanUp(): void
     {
         DB::connection('shard1')->table('log_action_unit_levelup')->truncate();
@@ -264,6 +359,10 @@ class ShardSeedersTest extends TestCase
         DB::connection('master')->table('mst_unit')->delete();
         // shard3 は shard2 のエイリアスなので、shard2 側のユニットを空にする（シーダーが truncate する表）
         DB::connection('shard2')->table('trx_unit')->truncate();
+        // 回帰テストが入れるプレイヤー単位の行（shard3 は shard2 と同じ DB）。表は seed と同じ見つけ方で全部
+        foreach (TrxPlayerSeeder::playerTables('shard2') as $table) {
+            DB::connection('shard2')->table($table)->where('sys_player_id', self::PLAYER_ID)->delete();
+        }
 
         DB::connection('system')->table('sys_sharding_node_player')->where('sys_player_id', self::PLAYER_ID)->delete();
         DB::connection('system')->table('sys_player')->where('id', self::PLAYER_ID)->delete();
