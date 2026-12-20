@@ -36,7 +36,7 @@ class ShardSeedersTest extends TestCase
     /** 3 つ目のシャードに割り当てるプレイヤー（他のテストの ID と衝突しない値） */
     private const PLAYER_ID = 9301;
 
-    /** seed が空にするプレイヤー単位の trx 表（TrxPlayerSeeder::PLAYER_TABLES と同じ一覧を、テストで個別に確かめる） */
+    /** 回帰テストが前回の行を入れる表。seed が見つける表（TrxPlayerSeeder::playerTables）に全部含まれることも確かめる */
     private const STALE_PLAYER_TABLES = [
         'trx_player_sns',
         'trx_player',
@@ -120,8 +120,13 @@ class ShardSeedersTest extends TestCase
         // 操作: seed を流す（sys_player は作り直し、shard 側のプレイヤー単位の表も空にする）
         $this->seed(TrxPlayerSeeder::class);
 
-        // 期待: seed が作らない表（残高・ステータス）は、残っていた行が全部消える
-        foreach (['trx_stamina', 'trx_diamond', 'trx_wallet', 'trx_wallet_balance', 'trx_diamond_balance', 'trx_in_app_purchase', 'trx_in_app_purchase_effect'] as $table) {
+        // 期待: 見つけた全表（sys_player_id を持つ trx_*）が、seed の後に 0 件になる。
+        // 例外は seed が作り直す trx_player・trx_player_sns（次の 2 行で、残した印が消えたことを確かめる）
+        $found = TrxPlayerSeeder::playerTables('shard2');
+        foreach (self::STALE_PLAYER_TABLES as $table) {
+            $this->assertContains($table, $found, 'seed が見つける表に含まれる: '.$table);
+        }
+        foreach (array_diff($found, ['trx_player', 'trx_player_sns']) as $table) {
             $this->assertSame(0, DB::connection('shard2')->table($table)->where('sys_player_id', self::PLAYER_ID)->count(), $table);
         }
         // 期待: seed が作り直す表（trx_player・trx_player_sns）は、残した印の行が消え、seed の行に置き換わる
@@ -354,8 +359,8 @@ class ShardSeedersTest extends TestCase
         DB::connection('master')->table('mst_unit')->delete();
         // shard3 は shard2 のエイリアスなので、shard2 側のユニットを空にする（シーダーが truncate する表）
         DB::connection('shard2')->table('trx_unit')->truncate();
-        // 回帰テストが入れるプレイヤー単位の行（shard3 は shard2 と同じ DB）
-        foreach (self::STALE_PLAYER_TABLES as $table) {
+        // 回帰テストが入れるプレイヤー単位の行（shard3 は shard2 と同じ DB）。表は seed と同じ見つけ方で全部
+        foreach (TrxPlayerSeeder::playerTables('shard2') as $table) {
             DB::connection('shard2')->table($table)->where('sys_player_id', self::PLAYER_ID)->delete();
         }
 
