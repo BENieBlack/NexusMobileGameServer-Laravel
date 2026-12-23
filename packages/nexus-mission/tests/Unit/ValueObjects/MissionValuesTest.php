@@ -78,6 +78,14 @@ class MissionValuesTest extends TestCase
     }
 
     #[Test]
+    public function an_all_in_the_input_still_comes_last_exactly_once(): void
+    {
+        $trigger = new MissionTrigger('battle', [Progress::SUB_TARGET_ALL, 'tag_a', 'tag_b', 'tag_a']);
+
+        $this->assertSame(['tag_a', 'tag_b', Progress::SUB_TARGET_ALL], $trigger->findSubTargetIds());
+    }
+
+    #[Test]
     public function a_trigger_without_tags_looks_up_only_all(): void
     {
         $this->assertSame([Progress::SUB_TARGET_ALL], (new MissionTrigger('login'))->findSubTargetIds());
