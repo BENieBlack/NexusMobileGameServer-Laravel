@@ -86,6 +86,61 @@ class AgreementServiceTest extends TestCase
     }
 
     #[Test]
+    public function pending_agreements_carry_version_title_url_and_published_at(): void
+    {
+        $agreement = new Agreement(
+            id: 7,
+            version: '2.0',
+            title: 'Terms of Service',
+            url: 'https://example.com/terms/7',
+            isRequired: true,
+            publishedAt: '2026-09-01 00:00:00',
+        );
+
+        $this->repository->shouldReceive('selectRequiredPublishedUntil')->once()->andReturn([$agreement]);
+        $this->repository->shouldReceive('selectConsentedAgreementIds')->once()->andReturn([]);
+
+        $pending = (new AgreementService($this->repository))->getPendingAgreements(100)->first();
+
+        $this->assertSame(7, $pending->getSysAgreementId());
+        $this->assertSame('2.0', $pending->getVersion());
+        $this->assertSame('Terms of Service', $pending->getTitle());
+        $this->assertSame('https://example.com/terms/7', $pending->getUrl());
+        $this->assertSame('2026-09-01 00:00:00', $pending->getPublishedAt());
+    }
+
+    #[Test]
+    public function consenting_to_a_missing_agreement_reports_agreement_not_found(): void
+    {
+        $this->repository->shouldReceive('selectRequiredPublishedUntil')->once()->andReturn([]);
+        $this->repository->shouldNotReceive('insertConsent');
+
+        try {
+            (new AgreementService($this->repository))->consent(100, 999);
+            $this->fail('AgreementException が出るべき');
+        } catch (AgreementException $e) {
+            $this->assertSame(AgreementException::CODE_AGREEMENT_NOT_FOUND, $e->getErrorCode());
+        }
+    }
+
+    #[Test]
+    public function consenting_twice_reports_already_consented(): void
+    {
+        $agreement = $this->makeAgreement(id: 1);
+
+        $this->repository->shouldReceive('selectRequiredPublishedUntil')->once()->andReturn([$agreement]);
+        $this->repository->shouldReceive('selectConsentedAgreementIds')->once()->andReturn([1]);
+        $this->repository->shouldNotReceive('insertConsent');
+
+        try {
+            (new AgreementService($this->repository))->consent(100, 1);
+            $this->fail('AgreementException が出るべき');
+        } catch (AgreementException $e) {
+            $this->assertSame(AgreementException::CODE_ALREADY_CONSENTED, $e->getErrorCode());
+        }
+    }
+
+    #[Test]
     public function 同意を記録できる(): void
     {
         $agreement = $this->makeAgreement(id: 1);
