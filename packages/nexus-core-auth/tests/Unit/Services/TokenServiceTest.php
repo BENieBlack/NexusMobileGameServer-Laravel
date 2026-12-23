@@ -129,13 +129,16 @@ class TokenServiceTest extends TestCase
     }
 
     #[Test]
-    public function rejects_a_token_signed_with_another_algorithm(): void
+    public function rejects_a_token_signed_with_another_algorithm_even_with_the_same_key(): void
     {
-        $service = new TokenService($this->tokenRepository, self::APP_KEY);
-        // HS512 は 64 バイト以上の鍵が要る。偽造側は長い鍵で署名する（検証側の鍵は APP_KEY のまま）
-        $token = JWT::encode($this->claimsNow(), str_repeat(self::APP_KEY, 2), 'HS512');
+        // HS512 は 64 バイト以上の鍵が要る。検証と署名で同じ長い鍵を使い、違いをアルゴリズムだけにする
+        $key = str_repeat(self::APP_KEY, 2);
+        $service = new TokenService($this->tokenRepository, $key);
 
-        $this->assertNull($service->validateAccessToken($token));
+        // 対照: 同じ鍵の HS256 は通る。鍵そのものは正しいことを示す
+        $this->assertIsArray($service->validateAccessToken(JWT::encode($this->claimsNow(), $key, 'HS256')));
+
+        $this->assertNull($service->validateAccessToken(JWT::encode($this->claimsNow(), $key, 'HS512')));
     }
 
     #[Test]
