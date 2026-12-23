@@ -72,7 +72,8 @@ class VerifyClientSignatureTest extends TestCase
     #[Test]
     public function rejects_future_timestamp(): void
     {
-        $timestamp = (string) (time() + 301);
+        // 許容値（300 秒）から十分離す。検査の時刻が数秒進んでも境界に掛からないように
+        $timestamp = (string) (time() + 600);
         $nonce = 'nonce-future-0001';
         $body = '{}';
 
