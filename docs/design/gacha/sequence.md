@@ -53,7 +53,7 @@ sequenceDiagram
     S->>TRX: 書く（キュー）: trx_gacha（日次回数+1、通算+draw_count、current_step、リセット時刻）
     S->>TRX: 書く（キュー）: log_action_gacha_draw（unique_request_id, 消費, 景品）
     Note over S,TRX: コールバック終了 → flush（キューの書き込みを実行）→ execAllLogs（log_* を同じトランザクションで）
-    Note over S,TRX: COMMIT（BEGIN した順: system → 自分のシャード）。失敗時は全接続を ROLLBACK
+    Note over S,TRX: COMMIT（BEGIN した順: system → 自分のシャード）。COMMIT 前の失敗は全接続を ROLLBACK。COMMIT 途中の失敗は全接続の原子性の対象外（先に確定した接続は戻らない）
     end
     S->>S: 変更した trx を updated_resources にして Response に付ける
     S->>R: 2xx の応答を gzip で保存（既定 24 時間）→ ロック解放
@@ -180,7 +180,7 @@ draw（読んだ）:
 2. 検証（ガチャの存在・有効・期間・消費の定義）は **BEGIN の前**。ここは master DB の読み取りだけ。
 3. `executeWithTransaction` で BEGIN: system → 自分のシャード（`resolveNarrowedConnections` の順。`#[TransactionConnections]` の宣言は DrawUseCase に無い）。
 4. コールバックの中の書き込みは QueryManager に積む。コールバックが終わると `flush()`（業務テーブルと PITR ログ）→ `execAllLogs()`（`log_*`。シャードと同じ接続）。
-5. COMMIT は BEGIN した順（system → シャード）。1 つでも失敗したら全接続を ROLLBACK し、`updated_resources` を捨てる。系列の途中の COMMIT 失敗で、先にコミットした接続が戻らない場合があるかは、読んでいない（未確認）。
+5. COMMIT は BEGIN した順（system → シャード）。COMMIT の前（コールバック・flush）の失敗は全接続を ROLLBACK し、`updated_resources` を捨てる。**COMMIT の途中で失敗すると、先に確定した接続は戻らない**（`UseCaseTrait` の個別の COMMIT。既知の制約）。この場合の整合の回復は、部分コミットの復旧手順による（未確認の範囲は S3 で確かめる）。
 6. 応答の `updated_resources` は COMMIT の後に取り出して Response に付ける。
 7. 2xx の応答を冪等として保存し、ロックを解放する。
 8. 書く DB: **シャードのみ**（trx_gacha・消費の trx_*・景品の trx_*・log_action_gacha_draw）。system には書かない（読んだ範囲）。
