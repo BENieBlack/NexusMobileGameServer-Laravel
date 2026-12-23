@@ -49,12 +49,13 @@ class HomeSnapshotTest extends TestCase
     #[Test]
     public function スタミナは自然回復を加算した現在値で返し、_d_bには保存しない(): void
     {
+        // 時刻は基本シードの版の start_at（2026-02-22）より後にする。それより前だと「いまの版」が無く 299 になる
+        // トークンは発行時刻（nbf）以降でしか通らないので、ユーザー登録より前に時刻を決める
+        ClockUtility::setNow('2026-03-15 10:25:00');
         ['player' => $player, 'token' => $token] = $this->signUpPlayer();
         $connection = $this->playerConnection($player->id);
 
-        // 時刻は基本シードの版の start_at（2026-02-22）より後にする。それより前だと「いまの版」が無く 299 になる
         // 25分前に最後に回復した、スタミナ1（300秒で1ポイント回復するので、5ポイント分の自然回復）
-        ClockUtility::setNow('2026-03-15 10:25:00');
         DB::connection($connection)->table('trx_stamina')->updateOrInsert(
             ['sys_player_id' => $player->id, 'type' => 'normal'],
             [

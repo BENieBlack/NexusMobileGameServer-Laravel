@@ -83,7 +83,8 @@ class TokenService
      */
     public function generateAccessToken(PlayerModelInterface $player, DeviceModelInterface $device): string
     {
-        $now = time();
+        // 時刻は ClockUtility から取る（テストで固定できるように）
+        $now = ClockUtility::now()->getTimestamp();
 
         // JWT標準のペイロード
         $payload = [
@@ -113,6 +114,10 @@ class TokenService
      */
     public function validateAccessToken(string $token): ?array
     {
+        // exp・nbf の基準の時刻を ClockUtility に合わせる。JWT::$timestamp は静的な設定なので、必ず元に戻す
+        $previousTimestamp = JWT::$timestamp;
+        JWT::$timestamp = ClockUtility::now()->getTimestamp();
+
         try {
             // JWT::decode は以下を自動的に検証:
             // - 署名の検証（hash_equals使用でタイミング攻撃耐性あり）
@@ -136,6 +141,8 @@ class TokenService
         } catch (\Exception $e) {
             // その他のエラー（形式不正など）
             return null;
+        } finally {
+            JWT::$timestamp = $previousTimestamp;
         }
     }
 

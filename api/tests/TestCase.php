@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Models\Master\MstPlayerLevel;
 use App\Models\System\SysPlayer;
+use App\Models\System\SysPlayerDevice;
 use App\Persistence\ApiSession;
 use App\Repositories\Master\_BaseMstRepository;
 use Illuminate\Database\QueryException;
@@ -16,6 +17,7 @@ use Nexus\Core\Models\Master\_BaseMst;
 use Nexus\Core\Pitr\Logger\ShardMapper;
 use Nexus\Core\UnitOfWork\Contracts\QueryManagerInterface;
 use Nexus\Core\Utilities\ClockUtility;
+use NexusAuth\Services\TokenService;
 use NexusMaintenance\Contracts\MaintenanceStorageInterface;
 use NexusSecurity\Middleware\VerifyClientSignature;
 use Tests\Support\InMemoryMaintenanceStorage;
@@ -392,6 +394,20 @@ abstract class TestCase extends BaseTestCase
     protected function playerLogConnection(int $sysPlayerId): string
     {
         return ShardMapper::resolveLogConnection($this->playerConnection($sysPlayerId));
+    }
+
+    /**
+     * 今の時刻で、同じプレイヤーのアクセストークンを発行し直す
+     *
+     * トークンは発行時刻（nbf）以降、かつ有効期限（1時間）の間だけ通る。テストで時刻を動かしたあとは、
+     * 動かした時刻でトークンを発行し直す。
+     */
+    protected function reissueAccessToken(int $sysPlayerId): string
+    {
+        $player = SysPlayer::findOrFail($sysPlayerId);
+        $device = SysPlayerDevice::where('sys_player_id', $sysPlayerId)->firstOrFail();
+
+        return app(TokenService::class)->generateAccessToken($player, $device);
     }
 
     protected function authHeaders(string $accessToken): array

@@ -87,6 +87,15 @@ class TradeEndpointTest extends TestCase
         parent::tearDown();
     }
 
+    /**
+     * 時刻を動かし、その時刻でアクセストークンを発行し直す（トークンは発行時刻の前には通らず、1時間で切れる）
+     */
+    private function moveClock(string $dateTime): void
+    {
+        ClockUtility::setNow($dateTime);
+        $this->accessToken = $this->reissueAccessToken($this->sysPlayerId);
+    }
+
     #[Test]
     public function 開催中の交換所にある交換期間内の商品だけが並ぶ(): void
     {
@@ -253,7 +262,7 @@ class TradeEndpointTest extends TestCase
         $this->assertBusinessError($this->exchange('product_daily_limited', quantity: 1), GameErrorCode::TRADE_LIMIT_EXCEEDED);
 
         // ゲーム内日付が変わる（04:00）と数え直す
-        ClockUtility::setNow('2026-10-16 04:00:00');
+        $this->moveClock('2026-10-16 04:00:00');
         $this->exchange('product_daily_limited', quantity: 1)->assertOk()
             ->assertJsonPath('trade_product.traded_count', 1);
         $this->assertSame(1, $this->itemAmount(self::TICKET_ID));

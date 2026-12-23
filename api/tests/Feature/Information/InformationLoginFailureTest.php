@@ -38,9 +38,10 @@ class InformationLoginFailureTest extends TestCase
     {
         parent::setUp();
 
+        // トークンは発行時刻（nbf）以降でしか通らない。ユーザー登録より前に時刻を決める
+        ClockUtility::setNow(self::NOW);
         ['player' => $player, 'token' => $this->token] = $this->signUpPlayer();
         $this->sysPlayerId = $player->id;
-        ClockUtility::setNow(self::NOW);
 
         $this->app->bind(SysInformationRepository::class, MissingTableSysInformationRepository::class);
     }

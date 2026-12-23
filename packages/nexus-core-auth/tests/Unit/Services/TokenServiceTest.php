@@ -19,9 +19,8 @@ use Tests\TestCase;
  * TokenService のユニットテスト
  *
  * アクセストークン（JWT）の発行と検証、リフレッシュトークンの保存・照合・更新・失効を固定する。
- * アクセストークンの iat・nbf・exp は TokenService が time()（システムの実時刻）から作る。
- * リフレッシュトークンの有効期限は ClockUtility の時刻を基準にする（テストで固定できる）。
- * JWT の検証（期限・nbf）はライブラリが実時刻で行うため、期限切れ・未来のトークンは実時刻を基準に作って確かめる。
+ * 発行時刻（iat・nbf・exp）と検証の時刻は、どちらも ClockUtility の時刻を基準にする（テストで固定できる）。
+ * JWT の検証（期限・nbf）は、TokenService が JWT::$timestamp に ClockUtility の時刻を入れて行う。
  */
 class TokenServiceTest extends TestCase
 {
@@ -84,7 +83,7 @@ class TokenServiceTest extends TestCase
 
         $claims = $this->payloadOf($service->generateAccessToken($this->player, $this->device));
 
-        $this->assertEqualsWithDelta(time(), $claims['iat'], 5);
+        $this->assertSame(ClockUtility::now()->getTimestamp(), $claims['iat']);
         $this->assertSame($claims['iat'], $claims['nbf']);
         $this->assertSame($claims['iat'] + 3600, $claims['exp']);
         $this->assertSame('100', $claims['sub']);
@@ -153,10 +152,36 @@ class TokenServiceTest extends TestCase
     }
 
     #[Test]
+    public function token_is_valid_until_exp_and_expired_at_exp_by_clock_utility(): void
+    {
+        ClockUtility::setNow('2026-10-15 12:00:00');
+        $service = new TokenService($this->tokenRepository, self::APP_KEY, accessTokenExpiration: 3600);
+        $token = $service->generateAccessToken($this->player, $this->device);
+
+        ClockUtility::setNow('2026-10-15 12:59:59');
+        $this->assertIsArray($service->validateAccessToken($token));
+
+        ClockUtility::setNow('2026-10-15 13:00:00');
+        $this->assertNull($service->validateAccessToken($token));
+    }
+
+    #[Test]
+    public function token_is_not_valid_before_nbf_by_clock_utility(): void
+    {
+        ClockUtility::setNow('2026-10-15 12:00:00');
+        $service = new TokenService($this->tokenRepository, self::APP_KEY);
+        $token = $service->generateAccessToken($this->player, $this->device);
+
+        ClockUtility::setNow('2026-10-15 11:59:59');
+
+        $this->assertNull($service->validateAccessToken($token));
+    }
+
+    #[Test]
     public function rejects_an_expired_token(): void
     {
         $service = new TokenService($this->tokenRepository, self::APP_KEY);
-        $token = JWT::encode(array_merge($this->claimsNow(), ['exp' => time() - 10]), self::APP_KEY, 'HS256');
+        $token = JWT::encode(array_merge($this->claimsNow(), ['exp' => ClockUtility::now()->getTimestamp() - 10]), self::APP_KEY, 'HS256');
 
         $this->assertNull($service->validateAccessToken($token));
     }
@@ -165,7 +190,7 @@ class TokenServiceTest extends TestCase
     public function rejects_a_token_that_is_not_valid_yet(): void
     {
         $service = new TokenService($this->tokenRepository, self::APP_KEY);
-        $token = JWT::encode(array_merge($this->claimsNow(), ['nbf' => time() + 600]), self::APP_KEY, 'HS256');
+        $token = JWT::encode(array_merge($this->claimsNow(), ['nbf' => ClockUtility::now()->getTimestamp() + 600]), self::APP_KEY, 'HS256');
 
         $this->assertNull($service->validateAccessToken($token));
     }
@@ -252,7 +277,7 @@ class TokenServiceTest extends TestCase
      */
     private function claimsNow(): array
     {
-        $now = time();
+        $now = ClockUtility::now()->getTimestamp();
 
         return [
             'iss' => 'https://game.example.test',
