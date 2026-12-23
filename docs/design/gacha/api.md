@@ -13,7 +13,7 @@
 | --- | --- |
 | 新しい API | なし |
 | `POST /api/gacha/draw` | 現行の契約を確定する（2 節）。**Post は変えない。日跨ぎの判定のために、業務エラー `DAY_CHANGED`（1700）を足す**（サーバーが `sys_player.last_login_at` と今日の区切りを比べる。C9。2.4・4 節）。応答には `trx_gacha`（`daily_last_reset_at` を含む）を `updated_resources` の外側で足す（2.3 節）。**`updated_resources` に `trx_gacha` は入らない**（2.5 節） |
-| `POST /api/auth/login` | 応答に **`trx_gacha_list`**（配列。開催中のガチャごとに 1 要素。3.2・7 節で確定）と **`daily_last_reset_at`**（文字列。最後に日次の回数をリセットした区切りの時刻）を足す（3 節）。既存の項目は変えない |
+| `POST /api/auth/login` | 応答に **`trx_gacha_list`**（配列。開催中のガチャごとに 1 要素。3.2・7 節で確定）と **`daily_last_reset_at`**（文字列。**現在のゲーム内日付の開始時刻**（`calcGameDayStart()` の値）。login は `daily_reset_at` を更新しないので、DB の最終リセット時刻とは一致しない（行未作成・前日から未リセットのときは、区切り時刻を返す）。S3 で DB の `daily_reset_at` をそのまま返さない）を足す（3 節）。既存の項目は変えない |
 | U1 | 3.2 節で確定（項目の形） |
 | U2（次の区切り） | **決定。** クライアントは `DAY_START_TIME` を持たず、区切りの時刻を計算しない。日跨ぎの判定はサーバーが行い（`sys_player.last_login_at` が今日の区切りより前なら 1700）、draw の Post に区切りの値は入れない。クライアントはそのエラーで、その画面から login を呼び直す（4 節） |
 | U7 | draw のルートは `auth.token`・`idempotency`・`player.lock` の中にある（5 節。読んだ）。残りは未確認 |
@@ -140,7 +140,7 @@
 | 項目 | 型 | null | 説明 |
 | --- | --- | --- | --- |
 | trx_gacha_list | array | 不可（無いときは `[]`） | プレイヤーごとのガチャの状態。要素は 3.2 節。**キーは常に出る**（`information_list` と同じ） |
-| daily_last_reset_at | string | 不可 | 最後に日次の回数をリセットした区切りの時刻（値は `calcGameDayStart()`）。表示・参考の値で、日跨ぎの判定の基準ではない（判定はサーバー。4 節） |
+| daily_last_reset_at | string | 不可 | **現在のゲーム内日付の開始時刻**（`calcGameDayStart()` の値）。login は `daily_reset_at` を更新しないので、DB の最終リセット時刻とは一致しない（行未作成・前日から未リセットのときは、区切り時刻を返す）。S3 で DB の `daily_reset_at` をそのまま返さない（値は `calcGameDayStart()`）。表示・参考の値で、日跨ぎの判定の基準ではない（判定はサーバー。4 節） |
 
 `HomeResponse::toArray()`（読んだ）の末尾に足す。`updated_resources` は使わない（login は現在値の全量を返す。title-to-home のとおり）。
 
@@ -184,7 +184,7 @@
 
 | 項目 | 型 | null | 書式 |
 | --- | --- | --- | --- |
-| daily_last_reset_at | string | 不可 | ISO 8601（`toIso8601String()` と同じ。例 `2026-12-24T00:00:00+00:00`）。最後に日次の回数をリセットした区切りの時刻。値は `ClockUtility::calcGameDayStart()` |
+| daily_last_reset_at | string | 不可 | ISO 8601（`toIso8601String()` と同じ。例 `2026-12-24T00:00:00+00:00`）。**現在のゲーム内日付の開始時刻**（`calcGameDayStart()` の値）。login は `daily_reset_at` を更新しないので、DB の最終リセット時刻とは一致しない（行未作成・前日から未リセットのときは、区切り時刻を返す）。S3 で DB の `daily_reset_at` をそのまま返さない。値は `ClockUtility::calcGameDayStart()` |
 
 - 出る場所: login の応答（3.1 節。トップレベル）と、draw の応答の `trx_gacha.daily_last_reset_at`（2.3 節。引いた後の値）。
 - 使い方: 日跨ぎの判定の基準ではない（draw の Post に入れない）。**クライアントは区切りの時刻を計算せず、端末の時刻とも比べない。**日跨ぎはサーバーが 1700 で知らせる。
@@ -255,7 +255,7 @@
 | C6 | `GachaDrawException` の変換 | `GachaDrawException` を `GameException`（19007・19008 ほか。2.4 節）に変換する。現行は変換が無く、19006〜19010 は投げる箇所が無い（読んだ） |
 | C9 | 日跨ぎの判定の追加 | (1) Post の項目は足さない（`DrawRequest` は変えない）。(2) `packages/nexus-login/src/Exceptions/LoginErrorCode.php` を新設し `DAY_CHANGED = 1700` を置く（nexus-login の範囲 1700〜1799）。`GameErrorCode` には `const DAY_CHANGED = LoginErrorCode::DAY_CHANGED;` の参照だけを足す。(3) コストの存在の後・BEGIN の前の検証で、`sys_player.last_login_at`（`SysPlayer` から読む）と `calcGameDayStart()` を比べ、`last_login_at` の方が小さければ 1700（4 節）。(4) draw の応答に `trx_gacha`（`daily_last_reset_at` を含む。`updated_resources` の外側）を足す。(5) login の `daily_last_reset_at` を返す（C1）。(6) テスト: `last_login_at` が区切り以上で通る・区切りより前だと 1700（書き込みなし）・1700 が冪等で保存される・応答の値が引いた後の値 |
 
-draw の API の契約は変えない（コードの変更は無い。確定のみ）。
+**draw の API の契約は変える**（C9 の変更）。(1) 業務エラー `DAY_CHANGED`（1700）を新たに返す（299）。(2) 応答に外側の `trx_gacha`（単数）を足す。Post（リクエスト）は変えない。現行の実装には両方とも無い（S3 で実装する）。
 
 ## 9. 未解決点・未確認
 
