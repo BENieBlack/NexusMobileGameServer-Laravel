@@ -23,6 +23,8 @@ use NexusTrade\ValueObjects\TradeProductStatus;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Throwable;
 
 /**
  * TradeServiceのユニットテスト
@@ -230,6 +232,68 @@ class TradeServiceTest extends TestCase
     }
 
     #[Test]
+    public function payment_failure_delivers_nothing_and_keeps_no_record(): void
+    {
+        $this->masterRepository->products = [$this->product('potion_set', costAmount: 50, tradeLimit: 5)];
+        $this->masterRepository->contents['potion_set'] = [
+            new TradeProductContent('potion_set', 'item', 'potion', 3, 1),
+        ];
+        $paymentError = new RuntimeException('not enough gold');
+        $this->costPayer->error = $paymentError;
+
+        $this->deliveryService->shouldNotReceive('addContents');
+        $this->deliveryService->shouldNotReceive('deliver');
+
+        try {
+            $this->service->trade(self::SYS_PLAYER_ID, 'potion_set', 1);
+            $this->fail('支払いの例外が伝わるべき');
+        } catch (RuntimeException $e) {
+            // 作り直された別の例外ではなく、支払いが投げたものがそのまま伝わる
+            $this->assertSame($paymentError, $e);
+        }
+
+        $this->assertArrayNotHasKey('potion_set', $this->tradeProductCountRepository->counts);
+        $this->assertSame([], $this->tradeLogRepository->logs);
+    }
+
+    #[Test]
+    public function trade_with_no_contents_charges_cost_but_delivers_nothing(): void
+    {
+        $this->masterRepository->products = [$this->product('empty_set', costAmount: 10)];
+
+        $this->deliveryService->shouldNotReceive('addContents');
+        $this->deliveryService->shouldNotReceive('deliver');
+
+        $status = $this->service->trade(self::SYS_PLAYER_ID, 'empty_set', 3);
+
+        $this->assertSame([[self::SYS_PLAYER_ID, 'item', 'gold', 30]], $this->costPayer->payments);
+        $this->assertSame(3, $status->getTradedCount());
+    }
+
+    #[Test]
+    public function trade_is_refused_when_the_trade_master_is_missing(): void
+    {
+        $this->masterRepository->trades = [];
+        $this->masterRepository->products = [$this->product('orphan')];
+
+        $this->assertTradeException(TradeException::CODE_PRODUCT_NOT_OPEN, fn () => $this->service->trade(self::SYS_PLAYER_ID, 'orphan', 1));
+    }
+
+    #[Test]
+    public function trade_up_to_exactly_the_limit_is_allowed(): void
+    {
+        $this->masterRepository->products = [$this->product('limited', tradeLimit: 2)];
+        $this->tradeProductCountRepository->counts['limited'] = new TradeProductCount(self::SYS_PLAYER_ID, 'limited', 1, '2026-10-15 05:00:00');
+
+        $status = $this->service->trade(self::SYS_PLAYER_ID, 'limited', 1);
+
+        $this->assertSame(2, $status->getTradedCount());
+        $this->assertSame(0, $status->getRemainingCount());
+        $this->assertSame(2, $this->tradeProductCountRepository->counts['limited']->getTradeCount());
+        $this->assertSame([[self::SYS_PLAYER_ID, 'item', 'gold', 10]], $this->costPayer->payments);
+    }
+
+    #[Test]
     public function 存在しない商品は交換できない(): void
     {
         $this->assertTradeException(TradeException::CODE_PRODUCT_NOT_FOUND, fn () => $this->service->trade(self::SYS_PLAYER_ID, 'missing', 1));
@@ -381,8 +445,15 @@ class FakeTradeCostPayer implements TradeCostPayerInterface
     /** @var list<array{int, string, ?string, int}> */
     public array $payments = [];
 
+    /** 設定すると、支払いの代わりにこの例外を投げる（支払えなかった場合の再現用） */
+    public ?Throwable $error = null;
+
     public function pay(int $sysPlayerId, string $costType, ?string $costMstId, int $amount): void
     {
+        if ($this->error !== null) {
+            throw $this->error;
+        }
+
         $this->payments[] = [$sysPlayerId, $costType, $costMstId, $amount];
     }
 }
