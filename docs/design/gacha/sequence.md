@@ -64,6 +64,7 @@ sequenceDiagram
 - 図の「書く（キュー）」は、Repository の `setModel()` で QueryManager に積まれ、コールバック終了後の `flush()` で初めて SQL になる（読んだ）。`flush()` の後に `execAllLogs()`、その後にコミット（読んだ）。
 - このトランザクションで **system DB に書く行は無い**（読んだ範囲。draw の書き込みはシャードの trx と log のみ）。それでも BEGIN と COMMIT は system を含む（絞った集合の先頭が system のため）。
 - 日次リセットは、ログインボーナスと同じ `DAY_START_TIME` の区切りで判定する（読んだ。`GachaProgressService::checkAndResetDaily`。Nexus の全体設計では、サーバー PR #228 で揃えたと記録されている）。
+- 応答の `total_draw_count`: **現行の値は、`updateProgress` の加算の後に、応答がさらに `+ drawCount` するので、DB より `drawCount` 多い**（読んだ。10 連では 10 多い）。契約は『DB の値と一致する』（api.md 8 節 C7。累計を含む design-change）。
 - 応答の `daily_draw_count`: **現行の値は、リセット済みの回数に 1 を足し、さらに `updateProgress` の +1 が効いて、DB より 1 多い**（読んだ。`GachaProgressService::updateProgress` の +1 と、`DrawUseCase` の応答の +1 の二重。c → 応答 c+2、DB c+1）。**契約は『DB の値と一致する』**（api.md 2 節・8 節 C7）。S3 で加算を 1 か所にする。この図の応答は契約どおりに書いている（S3 の前は現行と食い違う）。
 - 手順の順序は `DrawUseCase::handle` の 1〜10 に一致する: 検証 → 進行状況の取得とリセット → 日次上限 → 消費 → 抽選 → 付与 → 次のステップ → 進行の更新 → 履歴 → 応答。
 
