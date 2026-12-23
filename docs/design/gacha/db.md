@@ -19,7 +19,7 @@
 | overview の「確定枠」の表名 | overview の `mst_gacha_step_guaranteed`・`mst_gacha_step_guaranteed_candidate` は、**現行のマイグレーションにもモデルにも存在しない**（読んだ）。現行で同じ役割を持つのは `mst_gacha_step_bonus`（確定枠の設定）と `mst_gacha_step_bonus_content`（候補。`selection_type = choice` のときの選択肢）。この文書は現行の名前で書く（5 節の U11・6 節） |
 | U10 | **確定（読んだ）**: `trx_gacha` の行が無いプレイヤーの現行の既定値は `current_step=1`・`daily_draw_count=0`・`total_draw_count=0`。行は初めて引くときに作る（3.1）。ログインの応答では、開催中のガチャについて行が無ければ**サーバーが既定値で埋めて返す**（api.md 7 節。確定）。DB への書き込みは増えない（5 節） |
 | U11 | **読んだ範囲では対象（未確認）**: 候補のテーブルは配信の対象に入ると読める。配信の対象は `mst_%` に一致する全テーブル（5 節）。配信の実行では確かめていない。overview の表名は現行に無いので、名前の直しが要る（人の判断。5 節） |
-| マイグレーション | 既存ファイルを直接書き換えてよい期間（`.claude/database.md` 3 節）。現行の列で足りるので、**追加・変更は 4 節の「要否」のとおり、今は無し** |
+| マイグレーション | 既存ファイルを直接書き換えてよい期間（`.claude/database.md` 3 節）。`trx_gacha_list` のための追加は無い。**`mst_gacha_step` の消費の 3 列（`cost_type`・`cost_mst_id`・`cost_amount`）を外す変更は S3 の作業**（2.7 節。4.2 節） |
 
 ## 2. マスターデータのテーブル（接続 `master`）
 
@@ -108,11 +108,10 @@
 | `mst_gacha_id` | string(255) | 不可 | なし | `index`。一意 `uk_gacha_step`（`mst_gacha_id, step_number`） |
 | `step_number` | unsigned int | 不可 | なし | 1, 2, 3... |
 | `draw_count` | unsigned int | 不可 | 10 | |
-| `cost_type` | enum（diamond, paid_diamond, item） | 可 | NULL | 消費の上書き。**現行の draw では参照しない**（`DrawUseCase` は `mst_gacha_cost` を先に確定して `GachaCostService` に渡し、この列は読まない。読んだ）。ステップごとのコストを効かせるかは人の決定（PR 本文の決定 6）。効かせないなら列を外す |
-| `cost_mst_id` | string(255) | 可 | NULL | 上の `cost_type` と同じく、現行の draw では参照しない |
-| `cost_amount` | unsigned int | 可 | NULL | 上の `cost_type` と同じく、現行の draw では参照しない |
 | `is_loop_start` | boolean | 不可 | false | ループ開始ステップか |
 | `is_active` | boolean | 不可 | true | |
+
+**消費の列（`cost_type`・`cost_mst_id`・`cost_amount`）は外す（人の決定。Q3）**。理由: 現行の draw は `mst_gacha_step` の消費の列を読まない（`DrawUseCase` は `mst_gacha_cost` を先に確定して `GachaCostService` に渡す。読んだ）。外す決定をした。消費は `mst_gacha_cost`（2.4 節）だけで決める。マイグレーション（`2026_01_01_000001_create_gacha_tables.php`）の変更は **S3 の作業**（既存のマイグレーションファイルを書き換える。共有の検証環境が無い間は可。4.2 節）。運営ツールの取り込みの列も合わせて直す（S3・運営ツール側）。
 
 ### 2.8 `mst_gacha_step_bonus`（確定枠の設定）
 
@@ -222,6 +221,7 @@
 
 - 既存のマイグレーションは、**共有の検証環境を作るまでは直接書き換えてよい**（`.claude/database.md` 3 節。凍結後は新しいファイルで足す。凍結済みかどうかは本書の作成時点の `database.md` の記載に従う。凍結の記載は無い。読んだ）。
 - ファイルの置き場: master は `packages/nexus-gacha/database/migrations/master/2026_01_01_000001_create_gacha_tables.php`、shard の `trx_gacha` は `.../shard/2026_01_01_000001_create_gacha_tables.php`、ログは `.../shard/2026_01_01_000001_create_gacha_log_tables.php`（`log_change_trx_gacha`）と、`api/database/migrations/shard/2026_01_01_000001_create_game_log_tables.php`（`log_action_gacha_draw`）。
+- **`mst_gacha_step` の消費の 3 列を外す**（2.7 節。Q3。S3 の作業。既存ファイルの書き換え）。
 - **この機能（ログインの `trx_gacha_list` の追加）で、列・表の追加は不要**。`trx_gacha` の全列がすでにログインの応答に足りる（`current_step`・`daily_draw_count`・`daily_reset_at` など）。
 - 直すか決めるもの（5.1 に挙げた指摘。本書では直さず、S2・実装の時点で決める）: 1. `trx_gacha.index('sys_player_id')` の冗長な索引の削除、2. `log_change_trx_gacha` の要否、3. 整数列を BigInt にそろえる（ADR 0006。「既存列の移行は別作業」）。
 - 直すときは、既存ファイルの書き換え → `make migrate-fresh` → `make seed` で作り直す。**版ごとの master DB は `make migrate-fresh` で作り直されない**ので、mst のマイグレーションを書き換えたときは、基底 DB を作り直したうえで tool の `master:build` などで版の DB を作り直す（`.claude/database.md` 3 節）。
@@ -329,3 +329,4 @@ erDiagram
 | D4 | overview の「確定枠」の表名（`step_guaranteed`・`step_guaranteed_candidate`）は、現行の `step_bonus`・`step_bonus_content` の名前で扱う | 仮置き。overview の直しは人が決める |
 | D5 | 5.1 の 1〜4 の直しは、本機能では実施しない（S3 で再確認） | 仮置き |
 | D6 | `daily_draw_count` を操作の回数（10 連 = 1）として扱う現行を、そのまま使う | 仮置き（G-F4 との照合は未了。10 連を 1 回と数えるか 10 回と数えるかは人の決定。PR 本文に上げる） |
+| D7 | `mst_gacha_step` の `cost_type`・`cost_mst_id`・`cost_amount` を外す。消費は `mst_gacha_cost` だけで決める（2.7 節） | 決定（人の決定。Q3）。マイグレーションの変更は S3 |
