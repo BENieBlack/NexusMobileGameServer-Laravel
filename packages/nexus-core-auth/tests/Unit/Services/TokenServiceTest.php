@@ -19,8 +19,9 @@ use Tests\TestCase;
  * TokenService のユニットテスト
  *
  * アクセストークン（JWT）の発行と検証、リフレッシュトークンの保存・照合・更新・失効を固定する。
- * 発行時刻は ClockUtility で固定する。JWT の検証（期限・nbf）はライブラリが実時刻で行うため、
- * 期限切れ・未来のトークンは、実時刻を基準に作ったトークンで確かめる。
+ * アクセストークンの iat・nbf・exp は TokenService が time()（システムの実時刻）から作る。
+ * リフレッシュトークンの有効期限は ClockUtility の時刻を基準にする（テストで固定できる）。
+ * JWT の検証（期限・nbf）はライブラリが実時刻で行うため、期限切れ・未来のトークンは実時刻を基準に作って確かめる。
  */
 class TokenServiceTest extends TestCase
 {
