@@ -323,7 +323,7 @@ erDiagram
 
 | # | 内容 | 状態 |
 | --- | --- | --- |
-| D1 | 新しいテーブル・列は作らない。ログインの `trx_gacha_list` は `trx_gacha` の既存の列から作り、`daily_last_reset_at` は `daily_reset_at` の値をそのまま返す（行が無いときだけ `calcGameDayStart()`） | 決定案（本書。S2 で api.md と整合させる） |
+| D1 | 新しいテーブル・列は作らない。ログインの `trx_gacha_list` は `trx_gacha` の既存の列から作り、`daily_reset_at` は `daily_reset_at` の値をそのまま返す（行が無いときだけ `calcGameDayStart()`） | 決定案（本書。S2 で api.md と整合させる） |
 | D2 | `trx_gacha_history` 相当の表は作らず、履歴は `log_action_gacha_draw` | 決定案 |
 | D3 | ログインで `trx_gacha` の空行を INSERT しない。区切りを過ぎた既存の行は、その日の最初の login で `daily_reset_at`（今日の区切り）・`daily_draw_count`（0）を更新する（同じトランザクション。shard。前の決定『書き戻さない』は取り消し）。行が無い開催中のガチャは、サーバーが既定値で返す（api.md 3.2・7 節） | api.md で確定（読んだ範囲。実装・テストは S3） |
 | D4 | overview の「確定枠」の表名（`step_guaranteed`・`step_guaranteed_candidate`）は、現行の `step_bonus`・`step_bonus_content` の名前で扱う | 仮置き。overview の直しは人が決める |

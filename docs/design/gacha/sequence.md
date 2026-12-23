@@ -59,7 +59,7 @@ sequenceDiagram
     end
     S->>S: 変更した trx を updated_resources にして Response に付ける
     S->>R: 2xx の応答を gzip で保存（既定 24 時間）→ ロック解放
-    S-->>C: 200 prize_list, current_step, daily_draw_count, total_draw_count,<br/>has_next_step, next_step_info, trx_gacha（daily_last_reset_at を含む。updated_resources の外）, updated_resources
+    S-->>C: 200 prize_list, current_step, daily_draw_count, total_draw_count,<br/>has_next_step, next_step_info, trx_gacha（daily_reset_at を含む。updated_resources の外）, updated_resources
 ```
 
 注記:
@@ -130,10 +130,10 @@ sequenceDiagram
     Note over C: エラーを受けたら、その画面でログインのシーケンスを呼び直す<br/>（クライアントは DAY_START_TIME を持たず、区切りの時刻を計算しない）
     C->>S: POST /api/auth/login（新しい冪等キー）
     S->>SYS: sys_player.last_login_at を更新（既存の login）
-    S-->>C: 200 trx_gacha_list, daily_last_reset_at = 更新後の daily_reset_at（新しい区切りの時刻） ほか
+    S-->>C: 200 trx_gacha_list, daily_reset_at = 更新後の daily_reset_at（新しい区切りの時刻） ほか
     C->>S: POST /api/gacha/draw（新しい冪等キー）
     S->>S: last_login_at >= 区切り → 通す
-    S-->>C: 200 ... trx_gacha.daily_last_reset_at = 引いた後の値
+    S-->>C: 200 ... trx_gacha.daily_reset_at = 引いた後の値
 ```
 
 注記:
@@ -196,19 +196,19 @@ sequenceDiagram
     S->>MST: 【追加】読む: mst_gacha の全件（キャッシュ）、イベントの期間（EventPeriodResolver）
     Note over S: 【追加】開催中のガチャ（is_active ＋ 期間。イベントに入っていればイベントのプレイ期間）を決め、<br/>行が無いガチャは既定値（current_step=1、回数 0）の要素にする（行は作らない）
     Note over S: 【追加】更新の対象は daily_reset_at が calcGameDayStart（DAY_START_TIME）より前（または null）の既存の行だけ<br/>（draw の checkAndResetDaily と同じ判定式。同じ日の 2 回目の login では対象が無く、更新しない）。trx_gacha_list の日次回数は更新後の値
-    Note over S: 【追加】daily_last_reset_at = DB の daily_reset_at の値（更新後。行が無いガチャの既定値だけ calcGameDayStart()。ISO 8601。参考の値。日跨ぎの判定の基準ではなく、draw の Post には入れない）
+    Note over S: 【追加】daily_reset_at = DB の daily_reset_at の値（更新後。行が無いガチャの既定値だけ calcGameDayStart()。ISO 8601。参考の値。日跨ぎの判定の基準ではなく、draw の Post には入れない）
     S->>SYS: 既存: カレンダー用の読み取り
     Note over S,TRX: コミット（既存と同じ。ガチャの追加による書き込みは、区切りを過ぎた trx_gacha の更新だけ。shard）
     end
     S->>R: 冪等レスポンスを保存 → ロック解放
-    S-->>C: 200（既存の項目＋ trx_gacha_list ＋ daily_last_reset_at）
+    S-->>C: 200（既存の項目＋ trx_gacha_list ＋ daily_reset_at）
 ```
 
 注記:
 - 追加するのは `trx_gacha` の読み取りと、区切りを過ぎた既存の行の更新（その日の最初の login のみ。行は作らない。人の決定）。`HomeUseCase` は `DoesNotReturnUpdatedResources`（現在値を全て返すため `updated_resources` を使わない）なので、その方針に合わせる（読んだ）。
 - 日付の区切り: 日次の回数は、ログインボーナスの日跨ぎ判定と同じ `DAY_START_TIME`（`ClockUtility`。既定は UTC 0 時）の区切りで判定する。ログイン時点で区切りを過ぎている行は、その日の最初の login で `daily_reset_at`・`daily_draw_count` を更新する（前の決定『読み替えだけで書かない』は取り消し）。draw の `checkAndResetDaily` は残し、更新済みなら何もしない（api.md と矛盾したら api.md が正）。
 - 行が無いガチャ（まだ引いていない）は、**サーバーが既定値で返す**（U10 の結論。api.md 7 節）。対象は開催中のガチャ（api.md 3.2・7 節。`mst_gacha` の全件を読んで、`is_active` と期間で絞る。イベントに入っていればイベントの期間）。login で行は作らない（更新するのは区切りを過ぎた既存の行だけ）。
-- 区切りの時刻は、login の応答の **`daily_last_reset_at`** で返す（U2 の決定。api.md 4 節）。値は DB の `trx_gacha.daily_reset_at` をそのまま返す（更新後は今日の区切り。行が無いガチャの既定値だけ `calcGameDayStart()`）。クライアントは区切りの時刻を計算しない。この値は日跨ぎの判定の基準ではない（判定はサーバーが `last_login_at` で行う。draw の 1700）。
+- 区切りの時刻は、login の応答の **`daily_reset_at`** で返す（U2 の決定。api.md 4 節）。値は DB の `trx_gacha.daily_reset_at` をそのまま返す（更新後は今日の区切り。行が無いガチャの既定値だけ `calcGameDayStart()`）。クライアントは区切りの時刻を計算しない。この値は日跨ぎの判定の基準ではない（判定はサーバーが `last_login_at` で行う。draw の 1700）。
 
 ## 4. トランザクション境界・ロックの順序
 
@@ -243,7 +243,7 @@ login（設計）:
 - `GachaDrawException`（候補の未指定）が業務エラー（19007・19008）に変換される箇所は**見つからなかった**（読んだ。現行では出ない。S3 で変換する）。変換が無いときの実際の応答（HTTP ステータス）は未確認。ダイヤ・アイテムの不足のエラーコードの値も未確認。
 - 10 回で 10 件の景品に同じものが重なるときの付与の合算の挙動、`position=0` のボーナスが通常の景品を上書きする挙動（`GachaDrawService` は、ランダム位置に代入するため、既にある景品を置き換えうるように読めるが、意図かは未確認）。
 - 確定枠の候補のマスターが配信の対象に入っているか（Nexus の U11）。
-- login の応答の `trx_gacha_list`・`daily_last_reset_at` の実装。この文書の login の図は、読み取りと更新を足す位置と日付の扱いの設計であり、実装・テストはまだ無い。項目の形・既定値の扱いは api.md（確定）が正。
+- login の応答の `trx_gacha_list`・`daily_reset_at` の実装。この文書の login の図は、読み取りと更新を足す位置と日付の扱いの設計であり、実装・テストはまだ無い。項目の形・既定値の扱いは api.md（確定）が正。
 
 ## 6. 関連
 
