@@ -25,6 +25,8 @@ class GachaProgressServiceTest extends TestCase
     {
         parent::setUp();
 
+        // 区切りは DAY_START_TIME（既定 0 時）。設定を読まないように値を固定する
+        ClockUtility::setDayStartTime('00:00:00');
         ClockUtility::setNow('2026-03-15 09:00:00');
         $this->repository = new FakeGachaProgressRepository;
         $this->service = new GachaProgressService($this->repository);
@@ -162,5 +164,32 @@ class FakeGachaProgressRepository implements GachaProgressRepositoryInterface
         $this->inserted[] = $gachaProgress;
 
         return $gachaProgress;
+    }
+
+    #[Test]
+    public function 日付の区切りはDAY_START_TIMEに従う_0時をまたいでも区切り前は同じ日のまま(): void
+    {
+        // DAY_START_TIME=09:00。0 時を過ぎても 9 時までは前のゲーム内日付なので、リセットしない
+        ClockUtility::setDayStartTime('09:00:00');
+        ClockUtility::setNow('2026-03-15 00:30:00');
+        $progress = $this->makeProgress(dailyDrawCount: 7, dailyResetAt: '2026-03-14 10:00:00');
+
+        $reset = $this->service->checkAndResetDaily($progress);
+
+        $this->assertSame(7, $reset->getDailyDrawCount());
+    }
+
+    #[Test]
+    public function 日付の区切りはDAY_START_TIMEに従う_区切りを過ぎたらリセットする(): void
+    {
+        // 3/15 8:00 のゲーム内日付は 3/14 9:00 から。3/14 8:00 に引いた回数は前の日なので、リセットする
+        ClockUtility::setDayStartTime('09:00:00');
+        ClockUtility::setNow('2026-03-15 08:00:00');
+        $progress = $this->makeProgress(dailyDrawCount: 7, dailyResetAt: '2026-03-14 08:00:00');
+
+        $reset = $this->service->checkAndResetDaily($progress);
+
+        $this->assertSame(0, $reset->getDailyDrawCount());
+        $this->assertSame('2026-03-15 08:00:00', $reset->getDailyResetAt());
     }
 }

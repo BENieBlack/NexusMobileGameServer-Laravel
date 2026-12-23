@@ -53,13 +53,12 @@ class GachaProgressService
      */
     public function checkAndResetDaily(GachaProgress $gachaProgress): GachaProgress
     {
-        $now = ClockUtility::now();
         $dailyResetAt = $gachaProgress->getDailyResetAt();
-        $todayString = $now->startOfDay()->toDateString(); // Y-m-d形式
+        // ゲーム内日付の開始時刻（DAY_START_TIME。既定は UTC 0 時）。ログインボーナスと同じ区切りで判定する
+        $gameDayStart = ClockUtility::calcGameDayStart()->format('Y-m-d H:i:s');
 
-        // daily_reset_atが今日の0時より前ならリセット
-        $dailyResetDate = $dailyResetAt !== null ? substr($dailyResetAt, 0, 10) : null;
-        if ($dailyResetDate === null || $dailyResetDate < $todayString) {
+        // daily_reset_at がいまのゲーム内日付の開始より前ならリセット
+        if ($dailyResetAt === null || $dailyResetAt < $gameDayStart) {
             $gachaProgress->setDailyDrawCount(0);
             $gachaProgress->setDailyResetAt(ClockUtility::nowToString());
         }
