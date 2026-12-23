@@ -115,7 +115,7 @@
 
 ### 2.5 更新リソース（updated_resources）
 
-- 書く: コストの消費で `trx_diamond` または `trx_item`、景品の付与で `trx_unit`・`trx_item`・`trx_equipment`・`trx_wallet`・`trx_stamina` など（`ResourceDeliveryService` の配布先による。**景品の種類ごとの網羅は未確認**）、進行の更新で `trx_gacha`、履歴で `log_action_gacha_draw`。
+- 書く: コストの消費で `trx_diamond`（ダイヤ消費）または `trx_item`（アイテム消費）。景品の付与は、現行の景品の種類 `item`・`unit`・`equipment` に限る（`mst_gacha_prize` / `mst_gacha_step_bonus_content` の `content_type` と `GachaPrizeService` の配送先を読んだ）。付与で `trx_item`・`trx_unit`・`trx_equipment` が更新されうる。**景品から `trx_wallet`・`trx_stamina` が更新されることは、現行の経路では無い**（読んだ）。進行の更新で `trx_gacha`（ただし `updated_resources` には載らない。下記）、履歴で `log_action_gacha_draw`。
 - `updated_resources` に載るのは、`ReturnedAsUpdatedResource` を実装したモデルだけ（許可リスト方式。`UpdatedResources`。読んだ）。現行で実装しているのは `SysPlayer`・`TrxStamina`・`TrxUnit`・`TrxDiamond`・`TrxItem`・`TrxEquipment`・`TrxWallet`（`api/app` の検索。読んだ）。**`TrxGacha` と履歴は実装しておらず、`updated_resources` には載らない。**
 - このため、クライアントは **`trx_gacha` を `updated_resources` で更新できない**。応答の `current_step`・`daily_draw_count`・`total_draw_count`・`next_step_info` で更新する（overview の U4 の既定案と同じ）。`TrxGacha` を許可リストに足すか（`trx_gacha_list` を `updated_resources` に出すか）は、**足さない**を既定案にする。理由: 応答に同じ情報が既にあり、足すと 1 つの値が 2 か所に出て食い違いうる。足す場合は設計を直す（S3 の前に決める。9 節 A1）。
 - 失敗（299・409 など）のときはコミットされないので、`updated_resources` は付かない（読んだ範囲。`executeWithTransaction` がコミット後に付ける）。クライアントは失敗時に所持を取り直す（overview 4.3 の 5）。

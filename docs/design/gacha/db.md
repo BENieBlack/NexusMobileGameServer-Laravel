@@ -108,9 +108,9 @@
 | `mst_gacha_id` | string(255) | 不可 | なし | `index`。一意 `uk_gacha_step`（`mst_gacha_id, step_number`） |
 | `step_number` | unsigned int | 不可 | なし | 1, 2, 3... |
 | `draw_count` | unsigned int | 不可 | 10 | |
-| `cost_type` | enum（diamond, paid_diamond, item） | 可 | NULL | 消費の上書き（NULL = `mst_gacha_cost` を使う） |
-| `cost_mst_id` | string(255) | 可 | NULL | 同上 |
-| `cost_amount` | unsigned int | 可 | NULL | 同上 |
+| `cost_type` | enum（diamond, paid_diamond, item） | 可 | NULL | 消費の上書き。**現行の draw では参照しない**（`DrawUseCase` は `mst_gacha_cost` を先に確定して `GachaCostService` に渡し、この列は読まない。読んだ）。ステップごとのコストを効かせるかは人の決定（PR 本文の決定 6）。効かせないなら列を外す |
+| `cost_mst_id` | string(255) | 可 | NULL | 上の `cost_type` と同じく、現行の draw では参照しない |
+| `cost_amount` | unsigned int | 可 | NULL | 上の `cost_type` と同じく、現行の draw では参照しない |
 | `is_loop_start` | boolean | 不可 | false | ループ開始ステップか |
 | `is_active` | boolean | 不可 | true | |
 
