@@ -174,9 +174,9 @@
 
 - 主キー `pk_gacha`（`sys_player_id, mst_gacha_id`）。**`id` 列を持たない**（trx の複合主キーは `id` 不要。規約。TiDB の UUID 変換の対象は単一の `id` 主キーの表だけなので、この表は変換されない。読んだ）。
 - 参照: `mst_gacha_id` は `mst_gacha.id`（制約なし）。
-- **行の作り方（読んだ。`GachaProgressService::findOrInsertProgress`）**: 初めて引くときに、`current_step = 1`・`daily_draw_count = 0`・`total_draw_count = 0`・`daily_reset_at` と `total_reset_at` を引いた時刻にして INSERT する。ログインでは作らない（ログインの応答に `trx_gacha_list` はまだ無い）。
+- **行の作り方（読んだ。`GachaProgressService::findOrInsertProgress`）**: 初めて引くときに、`current_step = 1`・`daily_draw_count = 0`・`total_draw_count = 0`・`daily_reset_at` と `total_reset_at` を引いた時刻にして INSERT する。ログインでは作らない（ログインの応答の `trx_gacha_list` でも、行が無いガチャは既定値で返すだけで作らない）。
 - **日次のリセット（読んだ。`checkAndResetDaily`）**: `daily_reset_at` が NULL か、いまのゲーム内日付の開始（`ClockUtility::calcGameDayStart()`。`DAY_START_TIME`。既定 UTC 0 時）より前なら、`daily_draw_count` を 0 にして `daily_reset_at` を更新する（サーバー PR #228 でマージ済み。overview 1 節）。
-- **カウントの数え方（読んだ。`updateProgress`）**: `daily_draw_count` は引くたびに **+1**（10 連でも +1）、`total_draw_count` は `drawCount` 分を足す。`mst_gacha.daily_limit` の「実行回数」は、現行では**操作の回数**（10 連 1 回 = 1）と読める。要件 G-F4 の数え方と合っているかは、api.md（S2）で確かめる（本書では確定しない）。
+- **カウントの数え方（読んだ。`updateProgress`）**: 現行の `daily_draw_count` は引くたびに **+1**（10 連でも +1）、`total_draw_count` は `drawCount` 分を足す。**決定（Q2）: 日次も『引いた回数』で数える（10 連は +10）**ので、現行の日次 +1 は S3 で直す（api.md 8 節 C7）。`mst_gacha.daily_limit` の「実行回数」もこの数え方に合わせる。
 - 読み出し: `selectMapBySysPlayerId` でプレイヤーの全行を取り、`mst_gacha_id` で絞る（読んだ）。**ログインの `trx_gacha_list` は、この「プレイヤーの全行」をそのまま使える**ので、新しい索引・読み出しは要らない。
 
 ### 3.2 `log_action_gacha_draw`（引いた履歴）

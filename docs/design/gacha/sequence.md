@@ -50,14 +50,14 @@ sequenceDiagram
     Note over S: 抽選（ステップのボーナス位置は選択型・ランダム・通常。メモリ上）
     S->>TRX: 書く（キュー）: 景品の付与先 trx_item / trx_unit / trx_equipment（ResourceDeliveryService）
     S->>MST: 読む: 次のステップの有無・ループ開始のステップ
-    S->>TRX: 書く（キュー）: trx_gacha（日次回数+1、通算+draw_count、current_step、リセット時刻）
+    S->>TRX: 書く（キュー）: trx_gacha（日次回数+draw_count、通算+draw_count、current_step、リセット時刻）
     S->>TRX: 書く（キュー）: log_action_gacha_draw（unique_request_id, 消費, 景品）
     Note over S,TRX: コールバック終了 → flush（キューの書き込みを実行）→ execAllLogs（log_* を同じトランザクションで）
     Note over S,TRX: COMMIT（BEGIN した順: system → 自分のシャード）。COMMIT 前の失敗は全接続を ROLLBACK。COMMIT 途中の失敗は全接続の原子性の対象外（先に確定した接続は戻らない）
     end
     S->>S: 変更した trx を updated_resources にして Response に付ける
     S->>R: 2xx の応答を gzip で保存（既定 24 時間）→ ロック解放
-    S-->>C: 200 prize_list, current_step, daily_draw_count, total_draw_count,<br/>has_next_step, next_step_info, updated_resources
+    S-->>C: 200 prize_list, current_step, daily_draw_count, total_draw_count,<br/>has_next_step, next_step_info, updated_resources, trx_gacha（外側。単数）
 ```
 
 注記:
@@ -65,7 +65,7 @@ sequenceDiagram
 - このトランザクションで **system DB に書く行は無い**（読んだ範囲。draw の書き込みはシャードの trx と log のみ）。それでも BEGIN と COMMIT は system を含む（絞った集合の先頭が system のため）。
 - 日次リセットは、ログインボーナスと同じ `DAY_START_TIME` の区切りで判定する（読んだ。`GachaProgressService::checkAndResetDaily`。Nexus の全体設計では、サーバー PR #228 で揃えたと記録されている）。
 - 応答の `total_draw_count`: **現行の値は、`updateProgress` の加算の後に、応答がさらに `+ drawCount` するので、DB より `drawCount` 多い**（読んだ。10 連では 10 多い）。契約は『DB の値と一致する』（api.md 8 節 C7。累計を含む design-change）。
-- 応答の `daily_draw_count`: **現行の値は、リセット済みの回数に 1 を足し、さらに `updateProgress` の +1 が効いて、DB より 1 多い**（読んだ。`GachaProgressService::updateProgress` の +1 と、`DrawUseCase` の応答の +1 の二重。c → 応答 c+2、DB c+1）。**契約は『DB の値と一致する』**（api.md 2 節・8 節 C7）。S3 で加算を 1 か所にする。この図の応答は契約どおりに書いている（S3 の前は現行と食い違う）。
+- 応答の `daily_draw_count`: **現行の値は、リセット済みの回数に 1 を足し、さらに `updateProgress` の +1 が効いて、DB より 1 多い**（読んだ。`GachaProgressService::updateProgress` の +1 と、`DrawUseCase` の応答の +1 の二重。c → 応答 c+2、DB c+1）。**契約は『DB の値と一致する』**（api.md 2 節・8 節 C7）。S3 で加算を 1 か所にし、日次の数え方は『引いた回数』（10 連は +10。Q2 の決定。api.md 8 節 C7）にそろえる。この図の応答は契約どおりに書いている（S3 の前は現行と食い違う）。
 - 手順の順序は `DrawUseCase::handle` の 1〜10 に一致する: 検証 → 進行状況の取得とリセット → 日次上限 → 消費 → 抽選 → 付与 → 次のステップ → 進行の更新 → 履歴 → 応答。
 
 ## 2. 異常系
@@ -160,19 +160,19 @@ sequenceDiagram
     S->>MST: 【追加】読む: mst_gacha の全件（キャッシュ）、イベントの期間（EventPeriodResolver）
     Note over S: 【追加】開催中のガチャ（is_active ＋ 期間。イベントに入っていればイベントのプレイ期間）を決め、<br/>行が無いガチャは既定値（current_step=1、回数 0）の要素にする（行は作らない）
     Note over S: 【追加】各行の日次回数は、daily_reset_at が calcGameDayStart（DAY_START_TIME）より前なら 0 として返す<br/>（返す値の補正だけで、DB は更新しない。draw の checkAndResetDaily と同じ判定式）
-    Note over S: 【追加】next_daily_reset_at = calcGameDayStart に 1 日を足した時刻（ISO 8601）
+    Note over S: 【追加】daily_last_reset_at = calcGameDayStart（最後の区切りの時刻。ISO 8601）
     S->>SYS: 既存: カレンダー用の読み取り
     Note over S,TRX: コミット（既存と同じ。ガチャの追加による新しい書き込みは無い）
     end
     S->>R: 冪等レスポンスを保存 → ロック解放
-    S-->>C: 200（既存の項目＋ trx_gacha_list ＋ next_daily_reset_at）
+    S-->>C: 200（既存の項目＋ trx_gacha_list ＋ daily_last_reset_at）
 ```
 
 注記:
 - 追加するのは読み取りだけ。`HomeUseCase` は `DoesNotReturnUpdatedResources`（現在値を全て返すため `updated_resources` を使わない）なので、その方針に合わせる（読んだ）。
 - 日付の区切り: 日次の回数は、ログインボーナスの日跨ぎ判定と同じ `DAY_START_TIME`（`ClockUtility`。既定は UTC 0 時）の区切りで判定する。ログイン時点で区切りを過ぎている行は、返す値だけ 0 にし、書き込みは次に引くときの `checkAndResetDaily` に任せる（既定案。api.md と矛盾したら api.md が正）。
 - 行が無いガチャ（まだ引いていない）は、**サーバーが既定値で返す**（U10 の結論。api.md 7 節）。対象は開催中のガチャ（api.md 3.2・7 節。`mst_gacha` の全件を読んで、`is_active` と期間で絞る。イベントに入っていればイベントの期間）。login で行は作らない。
-- 区切りの時刻は、login の応答の **`next_daily_reset_at`** で返す（U2 の結論。api.md 4 節）。値は `calcGameDayStart` に 1 日を足した時刻で、読み取りだけで求まる（書き込みは増えない）。
+- 区切りの時刻は、login の応答の **`daily_last_reset_at`** で返す（U2 の答え。api.md 4 節）。値は `calcGameDayStart`（最後の区切りの時刻）で、読み取りだけで求まる（書き込みは増えない）。**次の区切りを求める方法は未決**（`DAY_START_TIME` をクライアントが持つか、サーバーが次の区切りを返すか。api.md 9 節 A2）。Q3（ステップごとの `cost_*` 列の扱い）は人の回答待ち。
 
 ## 4. トランザクション境界・ロックの順序
 
@@ -207,7 +207,7 @@ login（設計）:
 - `GachaDrawException`（候補の未指定）が業務エラー（19007・19008）に変換される箇所は**見つからなかった**（読んだ。現行では出ない。S3 で変換する）。変換が無いときの実際の応答（HTTP ステータス）は未確認。ダイヤ・アイテムの不足のエラーコードの値も未確認。
 - 10 回で 10 件の景品に同じものが重なるときの付与の合算の挙動、`position=0` のボーナスが通常の景品を上書きする挙動（`GachaDrawService` は、ランダム位置に代入するため、既にある景品を置き換えうるように読めるが、意図かは未確認）。
 - 確定枠の候補のマスターが配信の対象に入っているか（Nexus の U11）。
-- login の応答の `trx_gacha_list`・`next_daily_reset_at` の実装。この文書の login の図は、読み取りを足す位置と日付の扱いの設計であり、実装・テストはまだ無い。項目の形・既定値の扱いは api.md（確定）が正。
+- login の応答の `trx_gacha_list`・`daily_last_reset_at` の実装。この文書の login の図は、読み取りを足す位置と日付の扱いの設計であり、実装・テストはまだ無い。項目の形・既定値の扱いは api.md（確定）が正。
 
 ## 6. 関連
 

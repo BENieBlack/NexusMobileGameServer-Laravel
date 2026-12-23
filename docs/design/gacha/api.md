@@ -1,6 +1,6 @@
 # ガチャ API 設計（S2）
 
-機能 `gacha` のサーバー API 設計。**新しいエンドポイントは作らない**（`gacha/list` は作らない。人の決定）。既存の `POST /api/gacha/draw` を確定し、`POST /api/auth/login` の応答に `trx_gacha_list` と区切りの時刻を足す。
+機能 `gacha` のサーバー API 設計。**新しいエンドポイントは作らない**（`gacha/list` は作らない。人の決定）。既存の `POST /api/gacha/draw` を確定し、`POST /api/auth/login` の応答に `trx_gacha_list` と最後の区切りの時刻（`daily_last_reset_at`）を足す。
 
 - 全体設計: `Nexus/docs/design/gacha/overview.md`（Nexus リポジトリ。マージ済み）。要件: `Nexus/docs/requirements/gacha.md`（要件の ID は G-F1 などで指す。決定は複製しない）
 - DB: [db.md](db.md)（同時に書いている。この文書は db.md の内容に依存しない範囲で書く）
@@ -12,10 +12,10 @@
 | 項目 | 結論 |
 | --- | --- |
 | 新しい API | なし |
-| `POST /api/gacha/draw` | 現行の契約をそのまま確定する（2 節）。項目・エラーの変更は無い。**ただし `updated_resources` に `trx_gacha` は入らない**（2.5 節。クライアントは応答の `current_step`・`daily_draw_count` で更新する。overview の U4 の既定案と合う） |
-| `POST /api/auth/login` | 応答に **`trx_gacha_list`**（配列。開催中のガチャごとに 1 要素。3.2・7 節で確定）と **`next_daily_reset_at`**（文字列）を足す（3 節）。既存の項目は変えない |
+| `POST /api/gacha/draw` | 現行の契約をそのまま確定する（2 節）。項目・エラーの変更は無い。**ただし応答の外側に `trx_gacha`（単数。値は 1 つのオブジェクト）を足す**（2.3 節）。`updated_resources` に `trx_gacha` は入らない（2.5 節。Q5 の決定） |
+| `POST /api/auth/login` | 応答に **`trx_gacha_list`**（配列。開催中のガチャごとに 1 要素。3.2・7 節で確定）と **`daily_last_reset_at`**（文字列。最後に日次の回数をリセットした区切りの時刻）を足す（3 節）。既存の項目は変えない |
 | U1 | 3.2 節で確定（項目の形） |
-| U2（サーバー側） | **伝える。** `next_daily_reset_at` を login の応答で返す（4 節） |
+| U2（サーバー側） | **`daily_last_reset_at` を返す。次の区切りを求める方法は未決**（`DAY_START_TIME` をクライアントが持つか、サーバーが次の区切りを返すか。4 節・9 節 A2） |
 | U7 | draw のルートは `auth.token`・`idempotency`・`player.lock` の中にある（5 節。読んだ）。残りは未確認 |
 | U9 | サーバーの判定は `ClockUtility::now()`。クライアントは配られたマスターと応答で判断し、端末時刻は使わない方針（6 節） |
 | U10 | **サーバーが既定値で返す**（7 節） |
@@ -52,11 +52,24 @@
 | --- | --- | --- | --- |
 | prize_list | array | 不可 | 景品の配列（抽選の順。要素は下表。`draw_count` と同じ件数） |
 | current_step | int | 不可 | 引いた後の現在のステップ番号（ステップ式でないガチャでは、引く前の値のまま。初回は 1） |
-| daily_draw_count | int | 不可 | 本日（区切りで数える）の引いた**回数**。10 回引いても +1（回数の単位は「操作の回数」。景品の個数ではない）。**応答の値は、引いた後の DB の値と一致させる契約**（現行は二重に +1 されて DB より 1 多く返る。読んだ。S3 で直す。8 節 C7） |
+| daily_draw_count | int | 不可 | 本日（区切りで数える）の引いた**回数**。10 連は 10 回（Q2 の決定。`total_draw_count` と同じく `draw_count` 分を足す）。**応答の値は、引いた後の DB の値と一致させる契約**（現行は日次を操作 1 回につき +1 とし、さらに応答で二重に加算して DB より 1 多く返る。読んだ。S3 で 10 連の数え方とともに直す。8 節 C7） |
 | total_draw_count | int | 不可 | 累計の引いた回数。10 回引くと +10。**応答の値は、引いた後の DB の値と一致させる契約**（現行は二重に加算されて DB より 10 多く返る。読んだ。S3 で直す。8 節 C7） |
 | has_next_step | bool | 不可 | 次のステップがあるか（`next_step_info` が null でないときだけ true） |
 | next_step_info | object | **null 可** | ステップ式で次のステップがあるときだけ入る。`{ "step_number": int, "draw_count": int }`（下の注） |
 | updated_resources | object | 不可 | 2.5 節 |
+| trx_gacha | object | 不可 | 引いたガチャの進行（Q5 の決定。**単数・値は 1 つのオブジェクト**。`_list` は付けない。`updated_resources` の**外側**に置く）。項目は下の `trx_gacha` の表 |
+
+`trx_gacha` の要素（login の `trx_gacha_list` の要素と同じ形。3.2 節）:
+
+| 項目 | 型 | null | 説明 |
+| --- | --- | --- | --- |
+| mst_gacha_id | string | 不可 | 引いたガチャの `mst_gacha.id`（リクエストの値） |
+| current_step | int | 不可 | 引いた後の現在のステップ番号（上の `current_step` と同じ値） |
+| daily_draw_count | int | 不可 | 引いた後の本日の回数（上の `daily_draw_count` と同じ値） |
+| total_draw_count | int | 不可 | 引いた後の累計の回数（上の `total_draw_count` と同じ値） |
+| is_delete | bool | 不可 | 論理削除の印（通常 false） |
+
+- 上の 3 項目（`current_step`・`daily_draw_count`・`total_draw_count`）は、`trx_gacha` の中と同じ値を、既存の互換のため残す（項目は変えない）。2 か所の値は同じ引いた後の値から作り、食い違わせない（S3 のテストで確かめる）。
 
 `prize_list` の要素（`GachaPrize::toArray()`。読んだ）:
 
@@ -85,7 +98,8 @@
   "total_draw_count": 1,
   "has_next_step": false,
   "next_step_info": null,
-  "updated_resources": { "trx_item_list": [ { "mst_item_id": "potion", "free_amount": 4, "paid_amount": 0, "is_delete": false } ] }
+  "updated_resources": { "trx_item_list": [ { "mst_item_id": "potion", "free_amount": 4, "paid_amount": 0, "is_delete": false } ] },
+  "trx_gacha": { "mst_gacha_id": "gacha_001", "current_step": 1, "daily_draw_count": 1, "total_draw_count": 1, "is_delete": false }
 }
 ```
 
@@ -115,9 +129,9 @@
 
 ### 2.5 更新リソース（updated_resources）
 
-- 書く: コストの消費で `trx_diamond`（ダイヤ消費）または `trx_item`（アイテム消費）。景品の付与は、現行の景品の種類 `item`・`unit`・`equipment` に限る（`mst_gacha_prize` / `mst_gacha_step_bonus_content` の `content_type` と `GachaPrizeService` の配送先を読んだ）。付与で `trx_item`・`trx_unit`・`trx_equipment` が更新されうる。**景品から `trx_wallet`・`trx_stamina` が更新されることは、現行の経路では無い**（読んだ）。進行の更新で `trx_gacha`（ただし `updated_resources` には載らない。下記）、履歴で `log_action_gacha_draw`。
+- 書く: コストの消費で `trx_diamond`（ダイヤ消費）または `trx_item`（アイテム消費）。景品の付与は、現行の景品の種類 `item`・`unit`・`equipment` に限る（`mst_gacha_prize` / `mst_gacha_step_bonus_content` の `content_type` と `GachaPrizeService` の配送先を読んだ）。付与で `trx_item`・`trx_unit`・`trx_equipment` が更新されうる。**景品から `trx_wallet`・`trx_stamina` が更新されることは、現行の経路では無い**（読んだ）。進行の更新で `trx_gacha`（ただし `updated_resources` には載らず、応答の外側の `trx_gacha` で返す。下記）、履歴で `log_action_gacha_draw`。
 - `updated_resources` に載るのは、`ReturnedAsUpdatedResource` を実装したモデルだけ（許可リスト方式。`UpdatedResources`。読んだ）。現行で実装しているのは `SysPlayer`・`TrxStamina`・`TrxUnit`・`TrxDiamond`・`TrxItem`・`TrxEquipment`・`TrxWallet`（`api/app` の検索。読んだ）。**`TrxGacha` と履歴は実装しておらず、`updated_resources` には載らない。**
-- このため、クライアントは **`trx_gacha` を `updated_resources` で更新できない**。応答の `current_step`・`daily_draw_count`・`total_draw_count`・`next_step_info` で更新する（overview の U4 の既定案と同じ）。`TrxGacha` を許可リストに足すか（`trx_gacha_list` を `updated_resources` に出すか）は、**足さない**を既定案にする。理由: 応答に同じ情報が既にあり、足すと 1 つの値が 2 か所に出て食い違いうる。足す場合は設計を直す（S3 の前に決める。9 節 A1）。
+- このため、クライアントは **`trx_gacha` を `updated_resources` で更新できない**。**決定（Q5）: `updated_resources` には `trx_gacha` を出さず、応答の外側に `trx_gacha`（単数）を返す**。引いたガチャは必ず 1 つなので、キーも `trx_gacha`（`_list` は付けない）。`TrxGacha` は許可リストに足さない。クライアントは外側の `trx_gacha` と `next_step_info` で更新する。
 - 失敗（299・409 など）のときはコミットされないので、`updated_resources` は付かない（読んだ範囲。`executeWithTransaction` がコミット後に付ける）。クライアントは失敗時に所持を取り直す（overview 4.3 の 5）。
 - 冪等 HIT の再送は、保存済みの応答（`updated_resources` を含む）をそのまま返す。
 
@@ -136,8 +150,8 @@
 
 | 項目 | 型 | null | 説明 |
 | --- | --- | --- | --- |
-| trx_gacha_list | array | 不可（無いときは `[]`） | プレイヤーごとのガチャの状態。要素は 3.2 節。**キーは常に出る**（`information_list` と同じ） |
-| next_daily_reset_at | string | 不可 | 次の日次リセット（区切り）の時刻。4 節 |
+| trx_gacha_list | array | 不可（無いときは `[]`） | 開催中のガチャごとの状態（行が無いガチャは既定値）。要素は 3.2 節。**キーは常に出る**（`information_list` と同じ） |
+| daily_last_reset_at | string | 不可 | 最後に日次の回数をリセットした区切りの時刻（ISO 8601）。4 節 |
 
 `HomeResponse::toArray()`（読んだ）の末尾に足す。`updated_resources` は使わない（login は現在値の全量を返す。title-to-home のとおり）。
 
@@ -171,23 +185,23 @@
     { "mst_gacha_id": "gacha_001", "current_step": 2, "daily_draw_count": 1, "total_draw_count": 11, "is_delete": false },
     { "mst_gacha_id": "gacha_002", "current_step": 1, "daily_draw_count": 0, "total_draw_count": 0, "is_delete": false }
   ],
-  "next_daily_reset_at": "2026-12-24T00:00:00+00:00"
+  "daily_last_reset_at": "2026-12-24T00:00:00+00:00"
 }
 ```
 
 ## 4. 区切りの時刻をクライアントへ伝える（U2 のサーバー側）
 
-**決定: 伝える。** login の応答に `next_daily_reset_at` を足す。
+**決定（Q4）: 最後の区切りの時刻を返す。** login の応答に `daily_last_reset_at` を足す（次の区切りの時刻を返す案は採らない）。
 
 | 項目 | 型 | null | 書式 |
 | --- | --- | --- | --- |
-| next_daily_reset_at | string | 不可 | ISO 8601（`toIso8601String()` と同じ。例 `2026-12-24T00:00:00+00:00`）。次にゲーム内日付が変わる時刻 |
+| daily_last_reset_at | string | 不可 | ISO 8601（`toIso8601String()` と同じ。例 `2026-12-24T00:00:00+00:00`）。最後に日次の回数をリセットした区切りの時刻（値は、その区切りの時刻） |
 
-- 値: `ClockUtility::calcGameDayStart()` に 1 日を足した時刻（`calcGameDayStart` は「いまのゲーム内日付の開始」。読んだ）。`DAY_START_TIME`（`config('nexus-core.day_start_time')`。既定 `00:00:00`）が変わっても同じ式で追従する。
+- 値: `ClockUtility::calcGameDayStart()`（「いまのゲーム内日付の開始」。読んだ）。`DAY_START_TIME`（`config('nexus-core.day_start_time')`。既定 `00:00:00`）が変わっても同じ式で追従する。
+- **次の区切りを求める方法は未決**（U2 の答えの残り。9 節 A2）。案は 2 つ: (1) クライアントが `DAY_START_TIME` を持ち、`daily_last_reset_at` に 1 日を足す、(2) サーバーが次の区切りを別の項目で返す。(1) は定数が食い違いうる。S4 の前に決める。
 - 書式の根拠: 既存の応答の日時は `toResponseArray()` が ISO 8601 にそろえる方針（`_BaseModel`。読んだ）。同じ書式にする。タイムゾーンのオフセットの実際の値（サーバーの設定）は**未確認**（`+00:00` を例に書いたが実測していない）。クライアントはオフセット付きの文字列として解釈する。
-- 理由: (1) 区切りは `DAY_START_TIME` で変えられるので、クライアントが定数を持つと食い違う。(2) overview の 5 節・U2 の「区切りを過ぎたらログインし直す」は、クライアントが区切りの時刻を知らないと判定できない。(3) 1 項目で足り、ガチャ専用でなく、ログインボーナスの配布（同じ区切り）にも同じ値が使える。(4) draw ごとに返すより、login のたびに取り直す方が、区切りを過ぎたらログインし直すという流れに合う。
-- 時計: 値の基準は端末ではなくサーバー時刻（6 節）。クライアントが端末時刻と比べる場合の差（端末時刻のずれ）は S4 で扱う（サーバーの `Date` ヘッダーやサーバー時刻の応答は、この設計では足さない。必要なら 9 節 A2）。
-- クライアントがこの時刻を過ぎたと判断したら、login を呼び直す。**サーバーはその契機を強制しない**（クライアントが過ぎても draw を呼べば、サーバーは新しい日として判定する。draw 側の検証で日次の回数が 0 から数え直される）。
+- 時計: 値の基準は端末ではなくサーバー時刻（6 節）。端末時刻のずれは S4 で扱う（サーバーの `Date` ヘッダーやサーバー時刻の応答は、この設計では足さない。必要なら 9 節 A2）。
+- **サーバーはログインし直しの契機を強制しない**（クライアントが区切りを過ぎても draw を呼べば、サーバーは新しい日として判定する。draw 側の検証で日次の回数が 0 から数え直される）。
 
 ## 5. U7: 現行の draw に掛かっているミドルウェア（読んだ範囲）
 
@@ -234,12 +248,13 @@
 
 | # | 対象 | 内容 |
 | --- | --- | --- |
-| C1 | login の Response | `HomeResponse` に `trx_gacha_list`・`next_daily_reset_at` を足す。既存のキーは変えない |
+| C1 | login の Response | `HomeResponse` に `trx_gacha_list`・`daily_last_reset_at` を足す。既存のキーは変えない |
 | C2 | 日次判定の共通部品 | `checkAndResetDaily` の判定を login でも使える形にする（書き込まない版）。draw と login で式が一致すること |
 | C3 | 開催中のガチャの列挙 | 7 節（`queryOrMemory()` の全件に `is_active`・期間（イベント優先）の判定を掛ける。判定は draw の検証と部品を共通にする） |
 | C4 | `TrxGacha` の `toResponseArray` | `daily_reset_at`・`total_reset_at` を応答に出さない（3.2 節） |
-| C5 | テスト | login の `trx_gacha_list`（行あり・行なし・区切りの前後）、`next_daily_reset_at`（`DAY_START_TIME` の変更）、draw の 299（19001〜19004 など）・冪等 HIT・ロックの競合 |
-| C7 | 日次・累計の回数の二重加算 | 現行は `GachaProgressService::updateProgress` が日次の回数に +1、累計の回数に `+ drawCount` をし、`DrawUseCase` の応答が `getDailyDrawCount() + 1` と `getTotalDrawCount() + drawCount` をさらに足す（読んだ。日次は DB の c+1 に対し応答は c+2。累計は 10 連で DB より 10 多い）。加算を 1 か所（`updateProgress` の後の値）にし、応答は加算後の値をそのまま返す。テストで DB と応答の一致（日次・累計の両方、1 回と 10 回の引き）を確かめる。**累計を含める追記は design-change（2026-12-24）で、この行が正**
+| C5 | テスト | login の `trx_gacha_list`（行あり・行なし・区切りの前後）、`daily_last_reset_at`（`DAY_START_TIME` の変更）、draw の 299（19001〜19004 など）・冪等 HIT・ロックの競合 |
+| C7 | 日次・累計の回数の二重加算 | 現行は `GachaProgressService::updateProgress` が日次の回数に +1、累計の回数に `+ drawCount` をし、`DrawUseCase` の応答が `getDailyDrawCount() + 1` と `getTotalDrawCount() + drawCount` をさらに足す（読んだ。日次は DB の c+1 に対し応答は c+2。累計は 10 連で DB より 10 多い）。**日次の数え方は『引いた回数』（Q2 の決定）。10 連は 10 回**なので、`updateProgress` の日次も累計と同じく `+ drawCount`（10 連で +10）にする（現行の日次 +1 は直す）。加算を 1 か所（`updateProgress` の後の値）にし、応答（外側の `trx_gacha` と `daily_draw_count`・`total_draw_count`）は加算後の値をそのまま返す。日次の上限（19004）の判定も、この数え方（引いた回数）に合わせる。テストで DB と応答の一致（日次・累計の両方、1 回と 10 回の引き）を確かめる。**累計を含める追記は design-change（2026-12-24）で、この行が正**
+| C8 | draw の応答の `trx_gacha` | 応答の外側に単数の `trx_gacha`（`mst_gacha_id`・`current_step`・`daily_draw_count`・`total_draw_count`・`is_delete`）を足す。`updated_resources` には出さない（Q5） |
 | C6 | `GachaDrawException` の変換 | `GachaDrawException` を `GameException`（19007・19008 ほか。2.4 節）に変換する。現行は変換が無く、19006〜19010 は投げる箇所が無い（読んだ） |
 
 draw の API の契約は変えない（コードの変更は無い。確定のみ）。
@@ -248,8 +263,8 @@ draw の API の契約は変えない（コードの変更は無い。確定の�
 
 | # | 内容 | 扱い |
 | --- | --- | --- |
-| A1 | `trx_gacha` を `updated_resources` に出すか（2.5 節。既定案は出さない） | S3 の前に人が決める。出す場合は設計を直す |
-| A2 | 端末時刻のずれへの対処（サーバー時刻を返す手段） | S4 で決める。必要なら S2 を直す |
+| A1 | （解決）`trx_gacha` は `updated_resources` に出さず、応答の外側に `trx_gacha`（単数）を返す（2.5 節。Q5 の決定） | 決定済み |
+| A2 | U2: `daily_last_reset_at` を返す。**次の区切りを求める方法は未決**（クライアントが `DAY_START_TIME` を持つか、サーバーが次の区切りを返すか）。端末時刻のずれへの対処（サーバー時刻を返す手段）も含む | S4 で決める。必要なら S2 を直す |
 | A3 | draw の冪等・ロックの実挙動（5 節の未確認の項目）。**業務エラー（299）も保存される**（title-to-home の冪等の表の記述を根拠。読んだ。実測はしていない。未確認）。失敗後の再試行は新しい冪等キー、通信失敗の再送だけ同じキー | S3 のテストで確かめる |
 | A4 | `ClockUtility::now()` の初期化の有無（6 節） | S3 で確かめる |
 | A5 | 開催中のガチャの列挙（7 節。`queryOrMemory()` ＋ `EventPeriodResolver` で列挙できると**読んだ**。確定）。残りは性能と実挙動 | S3 で確かめる（縮小案は採らない） |
@@ -257,4 +272,5 @@ draw の API の契約は変えない（コードの変更は無い。確定の�
 | A7 | 19006〜19010 の出る箇所（パッケージ側）、`DIAMOND_NOT_ENOUGH`・`ITEM_NOT_ENOUGH` の数値 | S3 で確かめる。クライアントの文言（G-F9）は S4 |
 | A8 | 累計（`total_draw_count`・`total_reset_at`）のリセットの有無（3.3 節） | S3 で確かめる。有るなら応答の扱いを足す |
 | A9 | 確定枠の候補のマスター（現行名 `mst_gacha_step_bonus_content`。overview の旧名 `mst_gacha_step_guaranteed_candidate` は現行に無い）が配信の対象か（overview の U11）。db.md は「読んだ範囲では対象（未確認）」 | 配信の実行で確かめる（S3）。overview の表名の直しは人が決める |
-| A10 | `next_daily_reset_at` のタイムゾーンのオフセットの実際の値（4 節） | S3 のテストで確かめる |
+| A11 | Q3（ステップごとの `cost_*` 列の扱い）は**人の回答待ち**。この文書では触らない | 人の回答後に決める |
+| A10 | `daily_last_reset_at` のタイムゾーンのオフセットの実際の値（4 節） | S3 のテストで確かめる |
