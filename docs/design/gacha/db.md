@@ -317,7 +317,7 @@ erDiagram
     }
 ```
 
-`mst_gacha_cost`・`mst_gacha_rarity_rate`・`mst_gacha_prize`・`mst_gacha__l10n` の列は 2 節。`sys_player`（system 接続）は参照元の表として描いただけで、列は本機能で変えない。ただし `sys_player.last_login_at`（login のときに更新される既存の列）は、draw の日跨ぎの判定（`calcGameDayStart()` との比較。19011。api.md 4 節）に読む。列は既存で、新設しない。
+`mst_gacha_cost`・`mst_gacha_rarity_rate`・`mst_gacha_prize`・`mst_gacha__l10n` の列は 2 節。`sys_player`（system 接続）は参照元の表として描いただけで、列は本機能で変えない。ただし `sys_player.last_login_at`（login のときに更新される既存の列）は、draw の日跨ぎの判定（`calcGameDayStart()` との比較。1700。api.md 4 節）に読む。列は既存で、新設しない。
 
 ## 7. 決めたこと・仮置き
 

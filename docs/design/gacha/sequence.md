@@ -39,7 +39,7 @@ sequenceDiagram
     Note over S: 期間外なら GACHA_NOT_AVAILABLE（時刻は ClockUtility）
     S->>MST: 読む: mst_gacha_cost（mst_gacha_id と draw_count）→ 無ければ GACHA_COST_NOT_FOUND
     S->>SYS: 読む: sys_player.last_login_at
-    S->>S: 日跨ぎの判定: last_login_at が calcGameDayStart()（今日の区切り）より前なら GACHA_DAY_CHANGED（19011）
+    S->>S: 日跨ぎの判定: last_login_at が calcGameDayStart()（今日の区切り）より前なら DAY_CHANGED（1700）
 
     rect rgb(235, 245, 255)
     Note over S,TRX: executeWithTransaction 開始（BEGIN: system → 自分のシャード の順）
@@ -87,7 +87,7 @@ sequenceDiagram
     alt 期間外（BEGIN の前）
         S-->>C: 299 GACHA_NOT_AVAILABLE（19003）。トランザクションなし・書き込みなし
     else 日跨ぎ（BEGIN の前。下の 2.2）
-        S-->>C: 299 GACHA_DAY_CHANGED（19011）。トランザクションなし・書き込みなし
+        S-->>C: 299 DAY_CHANGED（1700）。トランザクションなし・書き込みなし
     else 日次の上限（BEGIN の後）
         S->>TRX: 読む: trx_gacha（無ければキューに INSERT）
         Note over S,TRX: 例外 → ROLLBACK（INSERT はキューのまま実行されず捨てられる）
@@ -110,7 +110,7 @@ sequenceDiagram
 - 消費の不足の判定は消費の直前に所持を読んで行う（読んだ）。ダイヤとアイテムの不足のエラーコードは `BusinessLogicException` 側にあり、ここでは確かめていない（api.md を正とする）。
 - 失敗の応答の冪等の保存: **業務エラー（299）も保存される**（title-to-home の冪等の表の記述を根拠。読んだ。実測はしていない。未確認）。`IdempotencyMiddleware` は 2xx（200 以上 300 未満）を保存し、299 はこの範囲に入る。それ以外（4xx・5xx）は保存せず処理中の印を消す（読んだ）。したがって**失敗後の再試行は新しい冪等キー**で行い、通信失敗（応答が届かなかった）の再送だけ同じキーを使う（api.md 2.1・9 節 A3 と同じ）。
 
-### 2.2 日跨ぎ（19011）と、クライアントのログインのやり直し
+### 2.2 日跨ぎ（1700）と、クライアントのログインのやり直し
 
 ```mermaid
 sequenceDiagram
@@ -124,9 +124,9 @@ sequenceDiagram
     C->>S: POST /api/gacha/draw（新しい冪等キー。区切りの値は送らない）
     S->>R: 冪等の印 → プレイヤーロック
     S->>SYS: 読む: sys_player.last_login_at
-    S->>S: 検証（BEGIN の前）: last_login_at < calcGameDayStart() → 19011
+    S->>S: 検証（BEGIN の前）: last_login_at < calcGameDayStart() → 1700
     S->>R: 299 の応答を保存（M1 の決定）→ ロック解放
-    S-->>C: 299 GACHA_DAY_CHANGED（19011）。書き込みなし
+    S-->>C: 299 DAY_CHANGED（1700）。書き込みなし
     Note over C: エラーを受けたら、その画面でログインのシーケンスを呼び直す<br/>（クライアントは DAY_START_TIME を持たず、区切りの時刻を計算しない）
     C->>S: POST /api/auth/login（新しい冪等キー）
     S->>SYS: sys_player.last_login_at を更新（既存の login）
@@ -137,8 +137,8 @@ sequenceDiagram
 ```
 
 注記:
-- 19011 は BEGIN の前に判定するので、消費・進行・履歴は残らない。
-- 299 は冪等キーで保存される（M1 の決定。2.1 の注記と同じ）。同じキーで再送すると保存済みの 19011 が返るので、**login の後の draw は新しい冪等キー**で送る。
+- 1700 は BEGIN の前に判定するので、消費・進行・履歴は残らない。
+- 299 は冪等キーで保存される（M1 の決定。2.1 の注記と同じ）。同じキーで再送すると保存済みの 1700 が返るので、**login の後の draw は新しい冪等キー**で送る。
 - 判定は、サーバーが `sys_player.last_login_at` と今日の区切りを比べる（人の決定。api.md 4 節・8 節 C9）。draw の Post に区切りの値は入れない。
 
 ### 2.3 冪等キーの再送（保存済みの結果）
@@ -207,7 +207,7 @@ sequenceDiagram
 - 追加するのは読み取りだけ。`HomeUseCase` は `DoesNotReturnUpdatedResources`（現在値を全て返すため `updated_resources` を使わない）なので、その方針に合わせる（読んだ）。
 - 日付の区切り: 日次の回数は、ログインボーナスの日跨ぎ判定と同じ `DAY_START_TIME`（`ClockUtility`。既定は UTC 0 時）の区切りで判定する。ログイン時点で区切りを過ぎている行は、返す値だけ 0 にし、書き込みは次に引くときの `checkAndResetDaily` に任せる（既定案。api.md と矛盾したら api.md が正）。
 - 行が無いガチャ（まだ引いていない）は、**サーバーが既定値で返す**（U10 の結論。api.md 7 節）。対象は開催中のガチャ（api.md 3.2・7 節。`mst_gacha` の全件を読んで、`is_active` と期間で絞る。イベントに入っていればイベントの期間）。login で行は作らない。
-- 区切りの時刻は、login の応答の **`daily_last_reset_at`** で返す（U2 の決定。api.md 4 節）。値は `calcGameDayStart()` で、読み取りだけで求まる（書き込みは増えない）。クライアントは区切りの時刻を計算しない。この値は日跨ぎの判定の基準ではない（判定はサーバーが `last_login_at` で行う。draw の 19011）。
+- 区切りの時刻は、login の応答の **`daily_last_reset_at`** で返す（U2 の決定。api.md 4 節）。値は `calcGameDayStart()` で、読み取りだけで求まる（書き込みは増えない）。クライアントは区切りの時刻を計算しない。この値は日跨ぎの判定の基準ではない（判定はサーバーが `last_login_at` で行う。draw の 1700）。
 
 ## 4. トランザクション境界・ロックの順序
 

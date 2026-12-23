@@ -1,6 +1,6 @@
 # ガチャ API 設計（S2）
 
-機能 `gacha` のサーバー API 設計。**新しいエンドポイントは作らない**（`gacha/list` は作らない。人の決定）。既存の `POST /api/gacha/draw` を確定し（Post は変えず、日跨ぎの判定のため業務エラー 19011 を足す）、`POST /api/auth/login` の応答に `trx_gacha_list` と `daily_last_reset_at` を足す。
+機能 `gacha` のサーバー API 設計。**新しいエンドポイントは作らない**（`gacha/list` は作らない。人の決定）。既存の `POST /api/gacha/draw` を確定し（Post は変えず、日跨ぎの判定のため業務エラー 1700 を足す）、`POST /api/auth/login` の応答に `trx_gacha_list` と `daily_last_reset_at` を足す。
 
 - 全体設計: `Nexus/docs/design/gacha/overview.md`（Nexus リポジトリ。マージ済み）。要件: `Nexus/docs/requirements/gacha.md`（要件の ID は G-F1 などで指す。決定は複製しない）
 - DB: [db.md](db.md)（同時に書いている。この文書は db.md の内容に依存しない範囲で書く）
@@ -12,10 +12,10 @@
 | 項目 | 結論 |
 | --- | --- |
 | 新しい API | なし |
-| `POST /api/gacha/draw` | 現行の契約を確定する（2 節）。**Post は変えない。日跨ぎの判定のために、業務エラー `GACHA_DAY_CHANGED`（19011）を足す**（サーバーが `sys_player.last_login_at` と今日の区切りを比べる。C9。2.4・4 節）。応答には `trx_gacha`（`daily_last_reset_at` を含む）を `updated_resources` の外側で足す（2.3 節）。**`updated_resources` に `trx_gacha` は入らない**（2.5 節） |
+| `POST /api/gacha/draw` | 現行の契約を確定する（2 節）。**Post は変えない。日跨ぎの判定のために、業務エラー `DAY_CHANGED`（1700）を足す**（サーバーが `sys_player.last_login_at` と今日の区切りを比べる。C9。2.4・4 節）。応答には `trx_gacha`（`daily_last_reset_at` を含む）を `updated_resources` の外側で足す（2.3 節）。**`updated_resources` に `trx_gacha` は入らない**（2.5 節） |
 | `POST /api/auth/login` | 応答に **`trx_gacha_list`**（配列。開催中のガチャごとに 1 要素。3.2・7 節で確定）と **`daily_last_reset_at`**（文字列。最後に日次の回数をリセットした区切りの時刻）を足す（3 節）。既存の項目は変えない |
 | U1 | 3.2 節で確定（項目の形） |
-| U2（次の区切り） | **決定。** クライアントは `DAY_START_TIME` を持たず、区切りの時刻を計算しない。日跨ぎの判定はサーバーが行い（`sys_player.last_login_at` が今日の区切りより前なら 19011）、draw の Post に区切りの値は入れない。クライアントはそのエラーで、その画面から login を呼び直す（4 節） |
+| U2（次の区切り） | **決定。** クライアントは `DAY_START_TIME` を持たず、区切りの時刻を計算しない。日跨ぎの判定はサーバーが行い（`sys_player.last_login_at` が今日の区切りより前なら 1700）、draw の Post に区切りの値は入れない。クライアントはそのエラーで、その画面から login を呼び直す（4 節） |
 | U7 | draw のルートは `auth.token`・`idempotency`・`player.lock` の中にある（5 節。読んだ）。残りは未確認 |
 | U9 | サーバーの判定は `ClockUtility::now()`。クライアントは配られたマスターと応答で判断し、端末時刻は使わない方針（6 節） |
 | U10 | **サーバーが既定値で返す**（7 節） |
@@ -93,7 +93,7 @@
 
 ### 2.4 エラー
 
-業務エラーは HTTP **299**、`{"error_code": int, "message": string}`（`_BaseController::execute()`。title-to-home の api.md 1 節「エラーの形」のとおり。本番では `message` が固定文言になる）。コード 19001〜19010 は `GameErrorCode`（読んだ）。**19011 は新設（S3。仮置き）**。「どこで出るか」は `GachaValidationService`・`GachaCostService`・`DrawUseCase`（読んだ）の範囲。
+業務エラーは HTTP **299**、`{"error_code": int, "message": string}`（`_BaseController::execute()`。title-to-home の api.md 1 節「エラーの形」のとおり。本番では `message` が固定文言になる）。コード 19001〜19010 は `GameErrorCode`（読んだ）。**1700 は新設（S3。仮置き）**。「どこで出るか」は `GachaValidationService`・`GachaCostService`・`DrawUseCase`（読んだ）の範囲。
 
 | error_code | 定数 | 意味・出る条件 |
 | --- | --- | --- |
@@ -107,9 +107,9 @@
 | 19008 | GACHA_CANDIDATE_REQUIRED | 候補の選択が必要なのに `selected_candidate_id` が無い。**現行では出ない**（`GachaDrawException`（`CODE_MISSING_CANDIDATE_ID`）のまま。変換が無い。読んだ）。**S3 で出すようにする**（8 節 C6） |
 | 19009 | GACHA_INVALID_DRAW_COUNT | 回数が不正。**現行では出ない**（投げる箇所が見つからない。`draw_count` は FormRequest で 1・10 に絞られるので、通常は入力検証のエラーが先。読んだ） |
 | 19010 | GACHA_NO_PRIZES_AVAILABLE | 抽選できる景品が無い（マスターの不整合）。**現行では出ない**（`GachaDrawException`（`CODE_NO_PRIZES` など）のまま。読んだ。S3 で変換を決める） |
-| 19011 | GACHA_DAY_CHANGED | **新設。** `sys_player.last_login_at` が今日の区切り（`calcGameDayStart()`）より前（日付の区切りをまたいだ）。BEGIN の前に判定し、書き込みはしない。クライアントはこのエラーを受けたら、その画面でログインのシーケンスを呼び直す（4 節）。8 節 C9 |
+| 1700 | DAY_CHANGED | **新設（番号は nexus-login の 1700〜1799 から採番。定義は `NexusLogin\Exceptions\LoginErrorCode::DAY_CHANGED`。`GameErrorCode` はそれを参照する）。** `sys_player.last_login_at` が今日の区切り（`calcGameDayStart()`）より前（日付の区切りをまたいだ）。BEGIN の前に判定し、書き込みはしない。クライアントはこのエラーを受けたら、その画面でログインのシーケンスを呼び直す（4 節）。8 節 C9 |
 
-- 19011 は新設（S3 で実装。現行では出ない）。「現行で出る」のは 19001〜19005 の 5 つ（`GachaValidationService`・`GachaCostService`。読んだ）。19006〜19010 は定義だけで、投げる箇所が見つからない（読んだ。実行はしていない）。
+- 1700 は新設（S3 で実装。現行では出ない）。「現行で出る」のは 19001〜19005 の 5 つ（`GachaValidationService`・`GachaCostService`。読んだ）。19006〜19010 は定義だけで、投げる箇所が見つからない（読んだ。実行はしていない）。
 - **`GachaDrawException` を `GameException` に変換する箇所が無い**ので、現行では抽選の失敗（候補の未指定など）が 299 の業務エラーにならず、別の経路（未処理の例外）で返ると読める（**実挙動は未確認**）。S3 で `GachaDrawException` を `GameException`（19007・19008 ほか）に変換する（8 節 C6）。変換するまで、クライアントは 19007・19008 を前提にしない。
 
 ガチャのコード以外に出うるもの（既存のコード。クライアントは `error_code` で分ける）:
@@ -126,7 +126,7 @@
 
 ### 2.6 トランザクション・順序（読んだ）
 
-1. 検証（トランザクションの外）: マスターの存在・有効 → 開催期間 → コストの存在 → **日跨ぎ（`sys_player.last_login_at` と `calcGameDayStart()` の比較。`last_login_at` の方が小さければ 19011）**。
+1. 検証（トランザクションの外）: マスターの存在・有効 → 開催期間 → コストの存在 → **日跨ぎ（`sys_player.last_login_at` と `calcGameDayStart()` の比較。`last_login_at` の方が小さければ 1700）**。
 2. `executeWithTransaction` の中（sys とシャードを 1 回でコミット）: 進行の取得または作成 → 日次リセットの判定 → 日次の上限 → コストの消費 → 抽選 → 付与 → 次のステップの計算 → 進行の更新 → 履歴の保存 → 応答の組み立て。
 
 コールバック・flush の中で失敗すると、全接続をロールバックする（消費だけ残らない。G-F8・整合）。ただし、**COMMIT の途中での失敗は、この保証の対象外**：`UseCaseTrait` は system → shard の順に接続を個別に COMMIT するため、先に確定した接続は戻らない（既知の制約。部分コミットの復旧手順の文書を参照）。ロールバックの実挙動は実行して確かめていない（未確認）。
@@ -180,26 +180,26 @@
 
 ## 4. 日付の区切り（U2。次の区切り）
 
-**決定**: クライアントは `DAY_START_TIME` を持たない（区切りの時刻を計算しない）。日付の区切りをまたいだ後の操作（draw）は、サーバーが日跨ぎのエラー（19011）を返す。クライアントはそのエラーを受けたら、その画面でログインのシーケンスを呼び直す。
+**決定**: クライアントは `DAY_START_TIME` を持たない（区切りの時刻を計算しない）。日付の区切りをまたいだ後の操作（draw）は、サーバーが日跨ぎのエラー（1700）を返す。クライアントはそのエラーを受けたら、その画面でログインのシーケンスを呼び直す。
 
 | 項目 | 型 | null | 書式 |
 | --- | --- | --- | --- |
 | daily_last_reset_at | string | 不可 | ISO 8601（`toIso8601String()` と同じ。例 `2026-12-24T00:00:00+00:00`）。最後に日次の回数をリセットした区切りの時刻。値は `ClockUtility::calcGameDayStart()` |
 
 - 出る場所: login の応答（3.1 節。トップレベル）と、draw の応答の `trx_gacha.daily_last_reset_at`（2.3 節。引いた後の値）。
-- 使い方: 日跨ぎの判定の基準ではない（draw の Post に入れない）。**クライアントは区切りの時刻を計算せず、端末の時刻とも比べない。**日跨ぎはサーバーが 19011 で知らせる。
+- 使い方: 日跨ぎの判定の基準ではない（draw の Post に入れない）。**クライアントは区切りの時刻を計算せず、端末の時刻とも比べない。**日跨ぎはサーバーが 1700 で知らせる。
 - 値の基準: `calcGameDayStart()` はサーバー時刻（`ClockUtility`）の「いまのゲーム内日付の開始」（読んだ）。`DAY_START_TIME`（`config('nexus-core.day_start_time')`。既定 `00:00:00`）が変わっても同じ式で追従する。書式の根拠: 既存の応答の日時は `toResponseArray()` が ISO 8601 にそろえる方針（`_BaseModel`。読んだ）。タイムゾーンのオフセットの実際の値は**未確認**（`+00:00` は例で、実測していない。9 節 A10）。
 - 理由: (1) 区切りは `DAY_START_TIME` で変えられるので、クライアントが定数を持つと食い違う。(2) 端末時刻のずれに依存せず、判定をサーバーに一本化できる（9 節 A2 の端末時刻のずれは、この方式では問題にならない）。(3) ガチャ専用でなく、ログインボーナスの配布（同じ区切り）にも同じ値が使える。
 
 ### 日跨ぎの判定の仕組み（人の決定）
 
-- サーバーが、`sys_player.last_login_at`（login のときに更新される値。title-to-home の決定）と、いまの区切りの開始（`ClockUtility::calcGameDayStart()`。今日の日跨ぎ日時）を比べる。**`last_login_at` の方が小さければ**業務エラー `GACHA_DAY_CHANGED`（19011。HTTP 299）を返す。`last_login_at` が区切り以上なら通す。draw の Post に値は要らない。
-- 19011 は BEGIN の前（検証。2.6 節）に判定するので、**書き込みは起きない**（消費・進行・履歴とも残らない）。
-- 冪等: 19011 は既存の業務エラーと同じ扱い。**299 の応答は冪等キーで保存される**（M1 の決定。2.1 節）。したがって、クライアントは login を呼び直した後、**新しい冪等キー**で draw を再送する（同じキーを使うと保存された 19011 が返る）。
+- サーバーが、`sys_player.last_login_at`（login のときに更新される値。title-to-home の決定）と、いまの区切りの開始（`ClockUtility::calcGameDayStart()`。今日の日跨ぎ日時）を比べる。**`last_login_at` の方が小さければ**業務エラー `DAY_CHANGED`（1700。HTTP 299）を返す。`last_login_at` が区切り以上なら通す。draw の Post に値は要らない。
+- 1700 は BEGIN の前（検証。2.6 節）に判定するので、**書き込みは起きない**（消費・進行・履歴とも残らない）。
+- 冪等: 1700 は既存の業務エラーと同じ扱い。**299 の応答は冪等キーで保存される**（M1 の決定。2.1 節）。したがって、クライアントは login を呼び直した後、**新しい冪等キー**で draw を再送する（同じキーを使うと保存された 1700 が返る）。
 - draw が成功した応答の `trx_gacha.daily_last_reset_at` は、引いた後の値（`calcGameDayStart()`）。参考の値で、次の draw には使わない。
-- **日次の回数の数え方は、この設計では変えない**。区切りをまたいだ draw では、サーバーの `checkAndResetDaily`（日次の回数を 0 から数え直す。2.6 節・3.3 節）は現行のままで、判定に使う日跨ぎの比較（19011）が先に働くだけである。
+- **日次の回数の数え方は、この設計では変えない**。区切りをまたいだ draw では、サーバーの `checkAndResetDaily`（日次の回数を 0 から数え直す。2.6 節・3.3 節）は現行のままで、判定に使う日跨ぎの比較（1700）が先に働くだけである。
 - login の応答の `daily_last_reset_at` は、login の時点の `calcGameDayStart()`。login は読むだけで書かない（3.3 節）。
-- 仮置きの項目: エラーの番号 19011・名前 `GACHA_DAY_CHANGED`、検証の順序（コストの存在の後・BEGIN の前）は既存の決定どおり。
+- 仮置きの項目: エラーの番号 1700・名前 `DAY_CHANGED`、検証の順序（コストの存在の後・BEGIN の前）は既存の決定どおり。
 
 ## 5. U7: 現行の draw に掛かっているミドルウェア（読んだ範囲）
 
@@ -253,7 +253,7 @@
 | C5 | テスト | login の `trx_gacha_list`（行あり・行なし・区切りの前後）、`daily_last_reset_at`（`DAY_START_TIME` の変更。区切りの前後）、draw の 299（19001〜19004 など）・冪等 HIT・ロックの競合 |
 | C7 | 日次・累計の回数の二重加算 | 現行は `GachaProgressService::updateProgress` が日次の回数に +1、累計の回数に `+ drawCount` をし、`DrawUseCase` の応答が `getDailyDrawCount() + 1` と `getTotalDrawCount() + drawCount` をさらに足す（読んだ。日次は DB の c+1 に対し応答は c+2。累計は 10 連で DB より 10 多い）。加算を 1 か所（`updateProgress` の後の値）にし、応答は加算後の値をそのまま返す。テストで DB と応答の一致（日次・累計の両方、1 回と 10 回の引き）を確かめる。**累計を含める追記は design-change（2026-12-24）で、この行が正**
 | C6 | `GachaDrawException` の変換 | `GachaDrawException` を `GameException`（19007・19008 ほか。2.4 節）に変換する。現行は変換が無く、19006〜19010 は投げる箇所が無い（読んだ） |
-| C9 | 日跨ぎの判定の追加 | (1) Post の項目は足さない（`DrawRequest` は変えない）。(2) `GameErrorCode` に `GACHA_DAY_CHANGED`（19011）を足す。(3) コストの存在の後・BEGIN の前の検証で、`sys_player.last_login_at`（`SysPlayer` から読む）と `calcGameDayStart()` を比べ、`last_login_at` の方が小さければ 19011（4 節）。(4) draw の応答に `trx_gacha`（`daily_last_reset_at` を含む。`updated_resources` の外側）を足す。(5) login の `daily_last_reset_at` を返す（C1）。(6) テスト: `last_login_at` が区切り以上で通る・区切りより前だと 19011（書き込みなし）・19011 が冪等で保存される・応答の値が引いた後の値 |
+| C9 | 日跨ぎの判定の追加 | (1) Post の項目は足さない（`DrawRequest` は変えない）。(2) `packages/nexus-login/src/Exceptions/LoginErrorCode.php` を新設し `DAY_CHANGED = 1700` を置く（nexus-login の範囲 1700〜1799）。`GameErrorCode` には `const DAY_CHANGED = LoginErrorCode::DAY_CHANGED;` の参照だけを足す。(3) コストの存在の後・BEGIN の前の検証で、`sys_player.last_login_at`（`SysPlayer` から読む）と `calcGameDayStart()` を比べ、`last_login_at` の方が小さければ 1700（4 節）。(4) draw の応答に `trx_gacha`（`daily_last_reset_at` を含む。`updated_resources` の外側）を足す。(5) login の `daily_last_reset_at` を返す（C1）。(6) テスト: `last_login_at` が区切り以上で通る・区切りより前だと 1700（書き込みなし）・1700 が冪等で保存される・応答の値が引いた後の値 |
 
 draw の API の契約は変えない（コードの変更は無い。確定のみ）。
 
@@ -262,7 +262,7 @@ draw の API の契約は変えない（コードの変更は無い。確定の�
 | # | 内容 | 扱い |
 | --- | --- | --- |
 | A1 | `trx_gacha` を `updated_resources` に出すか（2.5 節。既定案は出さない） | S3 の前に人が決める。出す場合は設計を直す |
-| A2 | 端末時刻のずれへの対処（U2） | **決定（閉じる）**: クライアントは区切りの時刻を計算せず、端末時刻とも比べない。日跨ぎはサーバーが 19011 で返し、クライアントは login を呼び直す（4 節）。判定はサーバーが `last_login_at` で行う（4 節）。 |
+| A2 | 端末時刻のずれへの対処（U2） | **決定（閉じる）**: クライアントは区切りの時刻を計算せず、端末時刻とも比べない。日跨ぎはサーバーが 1700 で返し、クライアントは login を呼び直す（4 節）。判定はサーバーが `last_login_at` で行う（4 節）。 |
 | A3 | draw の冪等・ロックの実挙動（5 節の未確認の項目）。**業務エラー（299）も保存される**（title-to-home の冪等の表の記述を根拠。読んだ。実測はしていない。未確認）。失敗後の再試行は新しい冪等キー、通信失敗の再送だけ同じキー | S3 のテストで確かめる |
 | A4 | `ClockUtility::now()` の初期化の有無（6 節） | S3 で確かめる |
 | A5 | 開催中のガチャの列挙（7 節。`queryOrMemory()` ＋ `EventPeriodResolver` で列挙できると**読んだ**。確定）。残りは性能と実挙動 | S3 で確かめる（縮小案は採らない） |
