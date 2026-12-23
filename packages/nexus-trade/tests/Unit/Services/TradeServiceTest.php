@@ -238,7 +238,8 @@ class TradeServiceTest extends TestCase
         $this->masterRepository->contents['potion_set'] = [
             new TradeProductContent('potion_set', 'item', 'potion', 3, 1),
         ];
-        $this->costPayer->error = new RuntimeException('not enough gold');
+        $paymentError = new RuntimeException('not enough gold');
+        $this->costPayer->error = $paymentError;
 
         $this->deliveryService->shouldNotReceive('addContents');
         $this->deliveryService->shouldNotReceive('deliver');
@@ -247,7 +248,8 @@ class TradeServiceTest extends TestCase
             $this->service->trade(self::SYS_PLAYER_ID, 'potion_set', 1);
             $this->fail('支払いの例外が伝わるべき');
         } catch (RuntimeException $e) {
-            $this->assertSame('not enough gold', $e->getMessage());
+            // 作り直された別の例外ではなく、支払いが投げたものがそのまま伝わる
+            $this->assertSame($paymentError, $e);
         }
 
         $this->assertArrayNotHasKey('potion_set', $this->tradeProductCountRepository->counts);
@@ -287,6 +289,8 @@ class TradeServiceTest extends TestCase
 
         $this->assertSame(2, $status->getTradedCount());
         $this->assertSame(0, $status->getRemainingCount());
+        $this->assertSame(2, $this->tradeProductCountRepository->counts['limited']->getTradeCount());
+        $this->assertSame([[self::SYS_PLAYER_ID, 'item', 'gold', 10]], $this->costPayer->payments);
     }
 
     #[Test]
