@@ -173,8 +173,8 @@
 
 - 主キー `pk_gacha`（`sys_player_id, mst_gacha_id`）。**`id` 列を持たない**（trx の複合主キーは `id` 不要。規約。TiDB の UUID 変換の対象は単一の `id` 主キーの表だけなので、この表は変換されない。読んだ）。
 - 参照: `mst_gacha_id` は `mst_gacha.id`（制約なし）。
-- **行の作り方（読んだ。`GachaProgressService::findOrInsertProgress`）**: 初めて引くときに、`current_step = 1`・`daily_draw_count = 0`・`total_draw_count = 0`・`daily_reset_at` と `total_reset_at` を引いた時刻にして INSERT する。ログインでは作らない（ログインの応答に `trx_gacha_list` はまだ無い）。
-- **日次のリセット（読んだ。`checkAndResetDaily`）**: `daily_reset_at` が NULL か、いまのゲーム内日付の開始（`ClockUtility::calcGameDayStart()`。`DAY_START_TIME`。既定 UTC 0 時）より前なら、`daily_draw_count` を 0 にして `daily_reset_at` を更新する（サーバー PR #228 でマージ済み。overview 1 節）。
+- **行の作り方（読んだ。`GachaProgressService::findOrInsertProgress`）**: 初めて引くときに、`current_step = 1`・`daily_draw_count = 0`・`total_draw_count = 0`・`daily_reset_at` と `total_reset_at` を引いた時刻にして INSERT する。ログインでは行を作らない（ログインが書くのは、区切りを過ぎた既存の行の更新だけ。次の項）。
+- **日次のリセット（読んだ。`checkAndResetDaily`）**: `daily_reset_at` が NULL か、いまのゲーム内日付の開始（`ClockUtility::calcGameDayStart()`。`DAY_START_TIME`。既定 UTC 0 時）より前なら、`daily_draw_count` を 0 にして `daily_reset_at` を更新する（サーバー PR #228 でマージ済み。overview 1 節）。**ログインも同じ判定で、その日の最初の login のとき、区切りを過ぎた既存の行の `daily_reset_at` を今日の区切りに、`daily_draw_count` を 0 に更新する**（人の決定。api.md 3.3・C10）。この表の書き手は draw と login（どちらも shard）。更新後は draw の `checkAndResetDaily` は何もしない。
 - **カウントの数え方（読んだ。`updateProgress`）**: `daily_draw_count` は引くたびに **+1**（10 連でも +1）、`total_draw_count` は `drawCount` 分を足す。`mst_gacha.daily_limit` の「実行回数」は、現行では**操作の回数**（10 連 1 回 = 1）と読める。要件 G-F4 の数え方と合っているかは、api.md（S2）で確かめる（本書では確定しない）。
 - 読み出し: `selectMapBySysPlayerId` でプレイヤーの全行を取り、`mst_gacha_id` で絞る（読んだ）。**ログインの `trx_gacha_list` は、この「プレイヤーの全行」をそのまま使える**ので、新しい索引・読み出しは要らない。
 
@@ -214,7 +214,7 @@
 - プレイヤー単位のデータ（`trx_gacha`・`log_action_gacha_draw`・`log_change_trx_gacha`）は shard に入れる。プレイヤー作成時に一度だけ割り当てたシャードが使われる（読んだ。`.claude/database.md` 2 節）。
 - **`trx_gacha_history` に相当する表は作らない**。履歴は `log_action_gacha_draw`（`log_*` は `shardN` と同じ DB）が受け持つ。log 専用の DB・接続は無い（読んだ）。
 - `log_action_gacha_draw` は他プレイヤーから参照されず、シャードをまたぐ検索もしない。system には置かない。
-- `trx_gacha` はプレイヤー本人だけが読み書きする。ログインの `trx_gacha_list` も、ログイン中プレイヤーのシャードの `trx_gacha` の全行を読むだけで、シャードをまたがない（同じシャードで完結する）。
+- `trx_gacha` はプレイヤー本人だけが読み書きする。書き手は draw と login（どちらも shard）。ログインの `trx_gacha_list` は、ログイン中プレイヤーのシャードの `trx_gacha` の全行を読み、区切りを過ぎた既存の行だけを同じトランザクションで更新する。シャードをまたがない（同じシャードで完結する）。
 - ガチャのマスターの 8 表は master 接続（読み取り専用）。シャードに置かない。
 
 ### 4.2 マイグレーション方針
@@ -231,9 +231,9 @@
 ### U10: `trx_gacha` が無いプレイヤーの既定値（確定）
 
 - 確かめ方: **読んだ**（`GachaProgressService::findOrInsertProgress`、マイグレーションの既定値）。
-- 現行の既定値は、`current_step = 1`・`daily_draw_count = 0`・`total_draw_count = 0`・`daily_reset_at`・`total_reset_at` は引いた時刻。**行は初めて引くときに作られる**（ログインでは作らない）。マイグレーションの列の既定も `current_step = 1`・各カウント 0。
+- 現行の既定値は、`current_step = 1`・`daily_draw_count = 0`・`total_draw_count = 0`・`daily_reset_at`・`total_reset_at` は引いた時刻。**行は初めて引くときに作られる**（ログインでは行を作らない。区切りを過ぎた既存の行だけ更新する）。マイグレーションの列の既定も `current_step = 1`・各カウント 0。
 - ログインの応答では、**行が無い開催中のガチャは、サーバーが既定値で埋めて返す**（api.md 7 節で確定。開催中の列挙は `MstGachaRepository` の全件と `EventPeriodResolver` で行える。読んだ）。DB の面では新しい列・行は要らない。**ログイン時に空行を INSERT しない**（書き込みを増やさず、既存の「引くときに作る」を変えない）。
-- 注意: 行があっても、`daily_reset_at` が区切りより前なら、保存された `daily_draw_count` は「古い日の値」である。ログインの応答は、**区切りを過ぎていれば 0 として返す**（overview 4.2）。この読み替えは、引くときのリセット（`checkAndResetDaily`）と同じ判定を読み出し側にも使う。DB に書き戻すかは S2 で決める（書き戻さないのが既定案。ログインを読み取りだけにできる）。
+- 注意: 行があっても、`daily_reset_at` が区切りより前なら、保存された `daily_draw_count` は「古い日の値」である。ログインは、**その日の最初の login のとき、この行の `daily_reset_at` を今日の区切りに、`daily_draw_count` を 0 に更新して**から返す（人の決定。api.md 3.3。前の決定『書き戻さない・読み替えだけ』は取り消し）。判定は引くときのリセット（`checkAndResetDaily`）と同じ。
 
 ### U11: 確定枠の候補テーブルが配信対象か（読んだ範囲では対象（未確認）。表名に食い違いあり）
 
@@ -323,9 +323,9 @@ erDiagram
 
 | # | 内容 | 状態 |
 | --- | --- | --- |
-| D1 | 新しいテーブル・列は作らない。ログインの `trx_gacha_list` は `trx_gacha` の既存の列から作る | 決定案（本書。S2 で api.md と整合させる） |
+| D1 | 新しいテーブル・列は作らない。ログインの `trx_gacha_list` は `trx_gacha` の既存の列から作り、`daily_last_reset_at` は `daily_reset_at` の値をそのまま返す（行が無いときだけ `calcGameDayStart()`） | 決定案（本書。S2 で api.md と整合させる） |
 | D2 | `trx_gacha_history` 相当の表は作らず、履歴は `log_action_gacha_draw` | 決定案 |
-| D3 | ログインで `trx_gacha` の空行を INSERT しない。区切りを過ぎた日次の回数は、読み出し側で 0 に読み替える（書き戻さない）。行が無い開催中のガチャは、サーバーが既定値で返す（api.md 3.2・7 節） | api.md で確定（読んだ範囲。実装・テストは S3） |
+| D3 | ログインで `trx_gacha` の空行を INSERT しない。区切りを過ぎた既存の行は、その日の最初の login で `daily_reset_at`（今日の区切り）・`daily_draw_count`（0）を更新する（同じトランザクション。shard。前の決定『書き戻さない』は取り消し）。行が無い開催中のガチャは、サーバーが既定値で返す（api.md 3.2・7 節） | api.md で確定（読んだ範囲。実装・テストは S3） |
 | D4 | overview の「確定枠」の表名（`step_guaranteed`・`step_guaranteed_candidate`）は、現行の `step_bonus`・`step_bonus_content` の名前で扱う | 仮置き。overview の直しは人が決める |
 | D5 | 5.1 の 1〜4 の直しは、本機能では実施しない（S3 で再確認） | 仮置き |
 | D6 | `daily_draw_count` を操作の回数（10 連 = 1）として扱う現行を、そのまま使う | 仮置き（G-F4 との照合は未了。10 連を 1 回と数えるか 10 回と数えるかは人の決定。PR 本文に上げる） |
