@@ -19,7 +19,7 @@
 | overview の「確定枠」の表名 | overview の `mst_gacha_step_guaranteed`・`mst_gacha_step_guaranteed_candidate` は、**現行のマイグレーションにもモデルにも存在しない**（読んだ）。現行で同じ役割を持つのは `mst_gacha_step_bonus`（確定枠の設定）と `mst_gacha_step_bonus_content`（候補。`selection_type = choice` のときの選択肢）。この文書は現行の名前で書く（5 節の U11・6 節） |
 | U10 | **確定（読んだ）**: `trx_gacha` の行が無いプレイヤーの現行の既定値は `current_step=1`・`daily_draw_count=0`・`total_draw_count=0`。行は初めて引くときに作る（3.1）。ログインの応答では、開催中のガチャについて行が無ければ**サーバーが既定値で埋めて返す**（api.md 7 節。確定）。DB への書き込みは増えない（5 節） |
 | U11 | **読んだ範囲では対象（未確認）**: 候補のテーブルは配信の対象に入ると読める。配信の対象は `mst_%` に一致する全テーブル（5 節）。配信の実行では確かめていない。overview の表名は現行に無いので、名前の直しが要る（人の判断。5 節） |
-| マイグレーション | 既存ファイルを直接書き換えてよい期間（`.claude/database.md` 3 節）。現行の列で足りるので、**追加・変更は 4 節の「要否」のとおり、今は無し** |
+| マイグレーション | 既存ファイルを直接書き換えてよい期間（`.claude/database.md` 3 節）。`trx_gacha_list` のための追加は無い。**`mst_gacha_step` の消費の 3 列（`cost_type`・`cost_mst_id`・`cost_amount`）を外す変更は S3 の作業**（2.7 節。4.2 節） |
 
 ## 2. マスターデータのテーブル（接続 `master`）
 
@@ -108,11 +108,10 @@
 | `mst_gacha_id` | string(255) | 不可 | なし | `index`。一意 `uk_gacha_step`（`mst_gacha_id, step_number`） |
 | `step_number` | unsigned int | 不可 | なし | 1, 2, 3... |
 | `draw_count` | unsigned int | 不可 | 10 | |
-| `cost_type` | enum（diamond, paid_diamond, item） | 可 | NULL | 消費の上書き。**現行の draw では参照しない**（`DrawUseCase` は `mst_gacha_cost` を先に確定して `GachaCostService` に渡し、この列は読まない。読んだ）。ステップごとのコストを効かせるかは人の決定（PR 本文の決定 6）。効かせないなら列を外す |
-| `cost_mst_id` | string(255) | 可 | NULL | 上の `cost_type` と同じく、現行の draw では参照しない |
-| `cost_amount` | unsigned int | 可 | NULL | 上の `cost_type` と同じく、現行の draw では参照しない |
 | `is_loop_start` | boolean | 不可 | false | ループ開始ステップか |
 | `is_active` | boolean | 不可 | true | |
+
+**消費の列（`cost_type`・`cost_mst_id`・`cost_amount`）は外す（人の決定。Q3）**。理由: 現行の draw は `mst_gacha_step` の消費の列を読まない（`DrawUseCase` は `mst_gacha_cost` を先に確定して `GachaCostService` に渡す。読んだ）。外す決定をした。消費は `mst_gacha_cost`（2.4 節）だけで決める。マイグレーション（`2026_01_01_000001_create_gacha_tables.php`）の変更は **S3 の作業**（既存のマイグレーションファイルを書き換える。共有の検証環境が無い間は可。4.2 節）。運営ツールの取り込みの列も合わせて直す（S3・運営ツール側）。
 
 ### 2.8 `mst_gacha_step_bonus`（確定枠の設定）
 
@@ -174,8 +173,8 @@
 
 - 主キー `pk_gacha`（`sys_player_id, mst_gacha_id`）。**`id` 列を持たない**（trx の複合主キーは `id` 不要。規約。TiDB の UUID 変換の対象は単一の `id` 主キーの表だけなので、この表は変換されない。読んだ）。
 - 参照: `mst_gacha_id` は `mst_gacha.id`（制約なし）。
-- **行の作り方（読んだ。`GachaProgressService::findOrInsertProgress`）**: 初めて引くときに、`current_step = 1`・`daily_draw_count = 0`・`total_draw_count = 0`・`daily_reset_at` と `total_reset_at` を引いた時刻にして INSERT する。ログインでは作らない（ログインの応答に `trx_gacha_list` はまだ無い）。
-- **日次のリセット（読んだ。`checkAndResetDaily`）**: `daily_reset_at` が NULL か、いまのゲーム内日付の開始（`ClockUtility::calcGameDayStart()`。`DAY_START_TIME`。既定 UTC 0 時）より前なら、`daily_draw_count` を 0 にして `daily_reset_at` を更新する（サーバー PR #228 でマージ済み。overview 1 節）。
+- **行の作り方（読んだ。`GachaProgressService::findOrInsertProgress`）**: 初めて引くときに、`current_step = 1`・`daily_draw_count = 0`・`total_draw_count = 0`・`daily_reset_at` と `total_reset_at` を引いた時刻にして INSERT する。ログインでは行を作らない（ログインが書くのは、区切りを過ぎた既存の行の更新だけ。次の項）。
+- **日次のリセット（読んだ。`checkAndResetDaily`）**: `daily_reset_at` が NULL か、いまのゲーム内日付の開始（`ClockUtility::calcGameDayStart()`。`DAY_START_TIME`。既定 UTC 0 時）より前なら、`daily_draw_count` を 0 にして `daily_reset_at` を更新する（サーバー PR #228 でマージ済み。overview 1 節）。**ログインも同じ判定で、その日の最初の login のとき、区切りを過ぎた既存の行の `daily_reset_at` を今日の区切りに、`daily_draw_count` を 0 に更新する**（人の決定。api.md 3.3・C10）。この表の書き手は draw と login（どちらも shard）。更新後は draw の `checkAndResetDaily` は何もしない。
 - **カウントの数え方（読んだ。`updateProgress`）**: `daily_draw_count` は引くたびに **+1**（10 連でも +1）、`total_draw_count` は `drawCount` 分を足す。`mst_gacha.daily_limit` の「実行回数」は、現行では**操作の回数**（10 連 1 回 = 1）と読める。要件 G-F4 の数え方と合っているかは、api.md（S2）で確かめる（本書では確定しない）。
 - 読み出し: `selectMapBySysPlayerId` でプレイヤーの全行を取り、`mst_gacha_id` で絞る（読んだ）。**ログインの `trx_gacha_list` は、この「プレイヤーの全行」をそのまま使える**ので、新しい索引・読み出しは要らない。
 
@@ -215,13 +214,14 @@
 - プレイヤー単位のデータ（`trx_gacha`・`log_action_gacha_draw`・`log_change_trx_gacha`）は shard に入れる。プレイヤー作成時に一度だけ割り当てたシャードが使われる（読んだ。`.claude/database.md` 2 節）。
 - **`trx_gacha_history` に相当する表は作らない**。履歴は `log_action_gacha_draw`（`log_*` は `shardN` と同じ DB）が受け持つ。log 専用の DB・接続は無い（読んだ）。
 - `log_action_gacha_draw` は他プレイヤーから参照されず、シャードをまたぐ検索もしない。system には置かない。
-- `trx_gacha` はプレイヤー本人だけが読み書きする。ログインの `trx_gacha_list` も、ログイン中プレイヤーのシャードの `trx_gacha` の全行を読むだけで、シャードをまたがない（同じシャードで完結する）。
+- `trx_gacha` はプレイヤー本人だけが読み書きする。書き手は draw と login（どちらも shard）。ログインの `trx_gacha_list` は、ログイン中プレイヤーのシャードの `trx_gacha` の全行を読み、区切りを過ぎた既存の行だけを同じトランザクションで更新する。シャードをまたがない（同じシャードで完結する）。
 - ガチャのマスターの 8 表は master 接続（読み取り専用）。シャードに置かない。
 
 ### 4.2 マイグレーション方針
 
 - 既存のマイグレーションは、**共有の検証環境を作るまでは直接書き換えてよい**（`.claude/database.md` 3 節。凍結後は新しいファイルで足す。凍結済みかどうかは本書の作成時点の `database.md` の記載に従う。凍結の記載は無い。読んだ）。
 - ファイルの置き場: master は `packages/nexus-gacha/database/migrations/master/2026_01_01_000001_create_gacha_tables.php`、shard の `trx_gacha` は `.../shard/2026_01_01_000001_create_gacha_tables.php`、ログは `.../shard/2026_01_01_000001_create_gacha_log_tables.php`（`log_change_trx_gacha`）と、`api/database/migrations/shard/2026_01_01_000001_create_game_log_tables.php`（`log_action_gacha_draw`）。
+- **`mst_gacha_step` の消費の 3 列を外す**（2.7 節。Q3。S3 の作業。既存ファイルの書き換え）。
 - **この機能（ログインの `trx_gacha_list` の追加）で、列・表の追加は不要**。`trx_gacha` の全列がすでにログインの応答に足りる（`current_step`・`daily_draw_count`・`daily_reset_at` など）。
 - 直すか決めるもの（5.1 に挙げた指摘。本書では直さず、S2・実装の時点で決める）: 1. `trx_gacha.index('sys_player_id')` の冗長な索引の削除、2. `log_change_trx_gacha` の要否、3. 整数列を BigInt にそろえる（ADR 0006。「既存列の移行は別作業」）。
 - 直すときは、既存ファイルの書き換え → `make migrate-fresh` → `make seed` で作り直す。**版ごとの master DB は `make migrate-fresh` で作り直されない**ので、mst のマイグレーションを書き換えたときは、基底 DB を作り直したうえで tool の `master:build` などで版の DB を作り直す（`.claude/database.md` 3 節）。
@@ -231,9 +231,9 @@
 ### U10: `trx_gacha` が無いプレイヤーの既定値（確定）
 
 - 確かめ方: **読んだ**（`GachaProgressService::findOrInsertProgress`、マイグレーションの既定値）。
-- 現行の既定値は、`current_step = 1`・`daily_draw_count = 0`・`total_draw_count = 0`・`daily_reset_at`・`total_reset_at` は引いた時刻。**行は初めて引くときに作られる**（ログインでは作らない）。マイグレーションの列の既定も `current_step = 1`・各カウント 0。
+- 現行の既定値は、`current_step = 1`・`daily_draw_count = 0`・`total_draw_count = 0`・`daily_reset_at`・`total_reset_at` は引いた時刻。**行は初めて引くときに作られる**（ログインでは行を作らない。区切りを過ぎた既存の行だけ更新する）。マイグレーションの列の既定も `current_step = 1`・各カウント 0。
 - ログインの応答では、**行が無い開催中のガチャは、サーバーが既定値で埋めて返す**（api.md 7 節で確定。開催中の列挙は `MstGachaRepository` の全件と `EventPeriodResolver` で行える。読んだ）。DB の面では新しい列・行は要らない。**ログイン時に空行を INSERT しない**（書き込みを増やさず、既存の「引くときに作る」を変えない）。
-- 注意: 行があっても、`daily_reset_at` が区切りより前なら、保存された `daily_draw_count` は「古い日の値」である。ログインの応答は、**区切りを過ぎていれば 0 として返す**（overview 4.2）。この読み替えは、引くときのリセット（`checkAndResetDaily`）と同じ判定を読み出し側にも使う。DB に書き戻すかは S2 で決める（書き戻さないのが既定案。ログインを読み取りだけにできる）。
+- 注意: 行があっても、`daily_reset_at` が区切りより前なら、保存された `daily_draw_count` は「古い日の値」である。ログインは、**その日の最初の login のとき、この行の `daily_reset_at` を今日の区切りに、`daily_draw_count` を 0 に更新して**から返す（人の決定。api.md 3.3。前の決定『書き戻さない・読み替えだけ』は取り消し）。判定は引くときのリセット（`checkAndResetDaily`）と同じ。
 
 ### U11: 確定枠の候補テーブルが配信対象か（読んだ範囲では対象（未確認）。表名に食い違いあり）
 
@@ -317,15 +317,16 @@ erDiagram
     }
 ```
 
-`mst_gacha_cost`・`mst_gacha_rarity_rate`・`mst_gacha_prize`・`mst_gacha__l10n` の列は 2 節。`sys_player`（system 接続）は参照元の表として描いただけで、列は本機能で変えない。
+`mst_gacha_cost`・`mst_gacha_rarity_rate`・`mst_gacha_prize`・`mst_gacha__l10n` の列は 2 節。`sys_player`（system 接続）は参照元の表として描いただけで、列は本機能で変えない。ただし `sys_player.last_login_at`（login のときに更新される既存の列）は、draw の日跨ぎの判定（`calcGameDayStart()` との比較。1700。api.md 4 節）に読む。列は既存で、新設しない。
 
 ## 7. 決めたこと・仮置き
 
 | # | 内容 | 状態 |
 | --- | --- | --- |
-| D1 | 新しいテーブル・列は作らない。ログインの `trx_gacha_list` は `trx_gacha` の既存の列から作る | 決定案（本書。S2 で api.md と整合させる） |
+| D1 | 新しいテーブル・列は作らない。ログインの `trx_gacha_list` は `trx_gacha` の既存の列から作り、`daily_reset_at` は `daily_reset_at` の値をそのまま返す（行が無いときだけ `calcGameDayStart()`） | 決定案（本書。S2 で api.md と整合させる） |
 | D2 | `trx_gacha_history` 相当の表は作らず、履歴は `log_action_gacha_draw` | 決定案 |
-| D3 | ログインで `trx_gacha` の空行を INSERT しない。区切りを過ぎた日次の回数は、読み出し側で 0 に読み替える（書き戻さない）。行が無い開催中のガチャは、サーバーが既定値で返す（api.md 3.2・7 節） | api.md で確定（読んだ範囲。実装・テストは S3） |
+| D3 | ログインで `trx_gacha` の空行を INSERT しない。区切りを過ぎた既存の行は、その日の最初の login で `daily_reset_at`（今日の区切り）・`daily_draw_count`（0）を更新する（同じトランザクション。shard。前の決定『書き戻さない』は取り消し）。行が無い開催中のガチャは、サーバーが既定値で返す（api.md 3.2・7 節） | api.md で確定（読んだ範囲。実装・テストは S3） |
 | D4 | overview の「確定枠」の表名（`step_guaranteed`・`step_guaranteed_candidate`）は、現行の `step_bonus`・`step_bonus_content` の名前で扱う | 仮置き。overview の直しは人が決める |
 | D5 | 5.1 の 1〜4 の直しは、本機能では実施しない（S3 で再確認） | 仮置き |
 | D6 | `daily_draw_count` を操作の回数（10 連 = 1）として扱う現行を、そのまま使う | 仮置き（G-F4 との照合は未了。10 連を 1 回と数えるか 10 回と数えるかは人の決定。PR 本文に上げる） |
+| D7 | `mst_gacha_step` の `cost_type`・`cost_mst_id`・`cost_amount` を外す。消費は `mst_gacha_cost` だけで決める（2.7 節） | 決定（人の決定。Q3）。マイグレーションの変更は S3 |
