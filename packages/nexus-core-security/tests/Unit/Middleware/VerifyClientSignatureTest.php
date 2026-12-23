@@ -31,7 +31,7 @@ class VerifyClientSignatureTest extends TestCase
     }
 
     #[Test]
-    public function 正しい署名なら次へ進み_ノンスを使用済みにする(): void
+    public function accepts_valid_signature_and_marks_nonce_used(): void
     {
         $timestamp = (string) time();
         $nonce = 'nonce-valid-0001';
@@ -45,7 +45,7 @@ class VerifyClientSignatureTest extends TestCase
     }
 
     #[Test]
-    public function 必須ヘッダが無ければ_401で止める(): void
+    public function rejects_missing_headers(): void
     {
         $timestamp = (string) time();
 
@@ -57,7 +57,7 @@ class VerifyClientSignatureTest extends TestCase
     }
 
     #[Test]
-    public function 古いタイムスタンプは_reques_t_expire_dで止める(): void
+    public function rejects_expired_timestamp(): void
     {
         $timestamp = (string) (time() - 301);
         $nonce = 'nonce-old-0001';
@@ -70,7 +70,7 @@ class VerifyClientSignatureTest extends TestCase
     }
 
     #[Test]
-    public function 未来すぎるタイムスタンプも_reques_t_expire_dで止める(): void
+    public function rejects_future_timestamp(): void
     {
         $timestamp = (string) (time() + 301);
         $nonce = 'nonce-future-0001';
@@ -83,7 +83,7 @@ class VerifyClientSignatureTest extends TestCase
     }
 
     #[Test]
-    public function 署名が違えば_invali_d_signatur_eで止める(): void
+    public function rejects_wrong_signature(): void
     {
         $timestamp = (string) time();
 
@@ -94,7 +94,7 @@ class VerifyClientSignatureTest extends TestCase
     }
 
     #[Test]
-    public function ボディを改ざんされたら_invali_d_signatur_eで止める(): void
+    public function rejects_tampered_body(): void
     {
         $timestamp = (string) time();
         $nonce = 'nonce-tamper-0001';
@@ -107,7 +107,7 @@ class VerifyClientSignatureTest extends TestCase
     }
 
     #[Test]
-    public function 同じノンスの再利用は_duplicat_e_reques_tで止める(): void
+    public function rejects_reused_nonce(): void
     {
         $timestamp = (string) time();
         $nonce = 'nonce-reuse-0001';
@@ -123,7 +123,7 @@ class VerifyClientSignatureTest extends TestCase
     }
 
     #[Test]
-    public function 秘密鍵が未設定なら例外になる(): void
+    public function throws_when_secret_is_missing(): void
     {
         config(['security.client_signature.secret' => '']);
 
@@ -136,7 +136,7 @@ class VerifyClientSignatureTest extends TestCase
     }
 
     #[Test]
-    public function 本番相当でサンプル値の鍵なら例外になる(): void
+    public function throws_when_secret_is_sample_value_outside_local(): void
     {
         config(['security.client_signature.secret' => 'your-secret-key-change-in-production-0000000000']);
 
@@ -149,7 +149,7 @@ class VerifyClientSignatureTest extends TestCase
     }
 
     #[Test]
-    public function 本番相当で32文字未満の鍵なら例外になる(): void
+    public function throws_when_secret_is_shorter_than_32_chars(): void
     {
         config(['security.client_signature.secret' => 'short-key-0123']);
 
@@ -162,7 +162,7 @@ class VerifyClientSignatureTest extends TestCase
     }
 
     #[Test]
-    public function ローカルではサンプル値の鍵でも動く(): void
+    public function accepts_sample_secret_in_local_env(): void
     {
         config([
             'app.env' => 'local',

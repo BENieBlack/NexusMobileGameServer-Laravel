@@ -10,7 +10,7 @@ use ValueError;
 class LoginBonusResourceConverterTest extends TestCase
 {
     #[Test]
-    public function 行の値をそのまま_login_bonus_content_に写す(): void
+    public function maps_row_values_to_content(): void
     {
         $content = LoginBonusResourceConverter::toContent([
             'content_type' => 'wallet',
@@ -31,7 +31,7 @@ class LoginBonusResourceConverterTest extends TestCase
     }
 
     #[Test]
-    public function 省略された項目は既定値になる(): void
+    public function uses_defaults_for_omitted_fields(): void
     {
         $content = LoginBonusResourceConverter::toContent([
             'content_type' => 'wallet',
@@ -45,7 +45,7 @@ class LoginBonusResourceConverterTest extends TestCase
     }
 
     #[Test]
-    public function walletは_content_mst_idを種類として_resourceにする(): void
+    public function wallet_uses_content_mst_id_as_resource_type(): void
     {
         $resource = LoginBonusResourceConverter::toResource(
             LoginBonusResourceConverter::toContent([
@@ -63,7 +63,7 @@ class LoginBonusResourceConverterTest extends TestCase
     }
 
     #[Test]
-    public function 有償なら_is_paid_をメタデータに入れる(): void
+    public function adds_is_paid_metadata_when_paid(): void
     {
         $resource = LoginBonusResourceConverter::toResource(
             LoginBonusResourceConverter::toContent([
@@ -79,7 +79,7 @@ class LoginBonusResourceConverterTest extends TestCase
     }
 
     #[Test]
-    public function content_optionは有償のメタデータと合わせて残す(): void
+    public function merges_content_option_with_paid_metadata(): void
     {
         $resource = LoginBonusResourceConverter::toResource(
             LoginBonusResourceConverter::toContent([
@@ -96,7 +96,7 @@ class LoginBonusResourceConverterTest extends TestCase
     }
 
     #[Test]
-    public function walletでなければ_content_typeをそのまま種類にする(): void
+    public function non_wallet_uses_content_type_as_resource_type(): void
     {
         $resource = LoginBonusResourceConverter::toResource(
             LoginBonusResourceConverter::toContent([
@@ -113,7 +113,7 @@ class LoginBonusResourceConverterTest extends TestCase
     }
 
     #[Test]
-    public function 未知の種類は_value_error_になる(): void
+    public function throws_on_unknown_resource_type(): void
     {
         $content = LoginBonusResourceConverter::toContent([
             'content_type' => 'wallet',
@@ -128,7 +128,7 @@ class LoginBonusResourceConverterTest extends TestCase
     }
 
     #[Test]
-    public function to_contentsは行の順番と件数をそのまま保つ(): void
+    public function to_contents_keeps_order_and_count(): void
     {
         $contents = LoginBonusResourceConverter::toContents([
             ['content_type' => 'wallet', 'content_mst_id' => 'gold', 'content_quantity' => 1, 'amount' => 10],
