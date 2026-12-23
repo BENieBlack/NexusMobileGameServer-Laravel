@@ -48,7 +48,7 @@
 | `is_active` | boolean | 不可 | true | `index`。有効フラグ |
 | `start_at` | dateTime | 可 | NULL | 開始日時（NULL = 常時）。`(start_at, end_at)` の複合 `index` |
 | `end_at` | dateTime | 可 | NULL | 終了日時（NULL = 無期限） |
-| `daily_limit` | unsigned int | 不可 | 0 | 1 日の実行回数制限（0 = 無制限） |
+| `daily_limit` | unsigned int | 不可 | 0 | 1 日に引ける回数の上限（引いた回数で数える。0 = 無制限） |
 | `has_step_up` | boolean | 不可 | false | ステップ式か |
 
 ### 2.3 `mst_gacha__l10n`
@@ -164,7 +164,7 @@
 | `sys_player_id` | unsigned bigint | 不可 | なし | 主キーの一部。`index`（単独。主キーの先頭列と重複しているので、冗長な索引。5.1 の指摘 1） |
 | `mst_gacha_id` | string(255) | 不可 | なし | 主キーの一部 |
 | `current_step` | unsigned int | 不可 | 1 | ステップ式の現在のステップ番号 |
-| `daily_draw_count` | unsigned int | 不可 | 0 | 本日の実行回数 |
+| `daily_draw_count` | unsigned int | 不可 | 0 | 本日の引いた回数（10 連は 10） |
 | `daily_reset_at` | dateTime | 可 | NULL | 日次カウントを最後にリセットした日時 |
 | `total_draw_count` | unsigned int | 不可 | 0 | 累計の実行回数 |
 | `total_reset_at` | dateTime | 可 | NULL | 累計カウントを最後にリセットした日時 |
@@ -175,7 +175,7 @@
 - 参照: `mst_gacha_id` は `mst_gacha.id`（制約なし）。
 - **行の作り方（読んだ。`GachaProgressService::findOrInsertProgress`）**: 初めて引くときに、`current_step = 1`・`daily_draw_count = 0`・`total_draw_count = 0`・`daily_reset_at` と `total_reset_at` を引いた時刻にして INSERT する。ログインでは行を作らない（ログインが書くのは、区切りを過ぎた既存の行の更新だけ。次の項）。
 - **日次のリセット（読んだ。`checkAndResetDaily`）**: `daily_reset_at` が NULL か、いまのゲーム内日付の開始（`ClockUtility::calcGameDayStart()`。`DAY_START_TIME`。既定 UTC 0 時）より前なら、`daily_draw_count` を 0 にして `daily_reset_at` を更新する（サーバー PR #228 でマージ済み。overview 1 節）。**ログインも同じ判定で、その日の最初の login のとき、区切りを過ぎた既存の行の `daily_reset_at` を今日の区切りに、`daily_draw_count` を 0 に更新する**（人の決定。api.md 3.3・C10）。この表の書き手は draw と login（どちらも shard）。更新後は draw の `checkAndResetDaily` は何もしない。
-- **カウントの数え方（読んだ。`updateProgress`）**: `daily_draw_count` は引くたびに **+1**（10 連でも +1）、`total_draw_count` は `drawCount` 分を足す。`mst_gacha.daily_limit` の「実行回数」は、現行では**操作の回数**（10 連 1 回 = 1）と読める。要件 G-F4 の数え方と合っているかは、api.md（S2）で確かめる（本書では確定しない）。
+- **カウントの数え方（Q2 の決定）**: `daily_draw_count` と `total_draw_count` は、どちらも**引いた回数**（10 連は 10）を `drawCount` 分足す。`mst_gacha.daily_limit` も引いた回数で数える。現行の `updateProgress` は日次を +1 で足すため、C7 のとおり実装を直す（実装の変更は別 PR）。
 - 読み出し: `selectMapBySysPlayerId` でプレイヤーの全行を取り、`mst_gacha_id` で絞る（読んだ）。**ログインの `trx_gacha_list` は、この「プレイヤーの全行」をそのまま使える**ので、新しい索引・読み出しは要らない。
 
 ### 3.2 `log_action_gacha_draw`（引いた履歴）
@@ -328,5 +328,5 @@ erDiagram
 | D3 | ログインで `trx_gacha` の空行を INSERT しない。区切りを過ぎた既存の行は、その日の最初の login で `daily_reset_at`（今日の区切り）・`daily_draw_count`（0）を更新する（同じトランザクション。shard。前の決定『書き戻さない』は取り消し）。行が無い開催中のガチャは、サーバーが既定値で返す（api.md 3.2・7 節） | api.md で確定（読んだ範囲。実装・テストは S3） |
 | D4 | overview の「確定枠」の表名（`step_guaranteed`・`step_guaranteed_candidate`）は、現行の `step_bonus`・`step_bonus_content` の名前で扱う | 仮置き。overview の直しは人が決める |
 | D5 | 5.1 の 1〜4 の直しは、本機能では実施しない（S3 で再確認） | 仮置き |
-| D6 | `daily_draw_count` を操作の回数（10 連 = 1）として扱う現行を、そのまま使う | 仮置き（G-F4 との照合は未了。10 連を 1 回と数えるか 10 回と数えるかは人の決定。PR 本文に上げる） |
+| D6 | `daily_draw_count` と `daily_limit` は、引いた回数（10 連 = 10）で数える | 決定済み（人の決定。Q2。PR #240）。現行の操作の回数の数え方は、C7 で直す |
 | D7 | `mst_gacha_step` の `cost_type`・`cost_mst_id`・`cost_amount` を外す。消費は `mst_gacha_cost` だけで決める（2.7 節） | 決定（人の決定。Q3）。マイグレーションの変更は S3 |
