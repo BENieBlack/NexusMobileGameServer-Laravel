@@ -23,10 +23,11 @@ class InformationListEndpointTest extends TestCase
     {
         parent::setUp();
 
+        // トークンは発行時刻（nbf）以降でしか通らない。ユーザー登録より前に時刻を決める
+        ClockUtility::setNow(self::NOW);
         ['token' => $this->token] = $this->signUpPlayer();
         $this->clearInformation();
         // 公開判定は ApiSession::getNow()（リクエスト開始時の ClockUtility::now()）。デバッグ時刻に従うことの確認も兼ねる
-        ClockUtility::setNow(self::NOW);
     }
 
     /**

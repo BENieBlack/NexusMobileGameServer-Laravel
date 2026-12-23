@@ -93,6 +93,15 @@ class LoginBonusCalendarApiTest extends TestCase
     // login の新キー
     // ------------------------------------------------------------------
 
+    /**
+     * 時刻を動かし、その時刻でアクセストークンを発行し直す（トークンは発行時刻の前には通らず、1時間で切れる）
+     */
+    private function moveClock(string $dateTime): void
+    {
+        ClockUtility::setNow($dateTime);
+        $this->accessToken = $this->reissueAccessToken($this->sysPlayerId);
+    }
+
     #[Test]
     public function 初回のloginで両段の新キーが返り_配った分のスタンプを再生する段になる(): void
     {
@@ -145,7 +154,7 @@ class LoginBonusCalendarApiTest extends TestCase
     {
         $this->login()->assertOk();
 
-        ClockUtility::setNow(self::DAY2);
+        $this->moveClock(self::DAY2);
 
         // login の前: 日数は 1 のまま、今日の分は未配布（クライアントは last_received_day を今日の日数として使わない）
         $before = $this->listCalendar();
@@ -166,13 +175,13 @@ class LoginBonusCalendarApiTest extends TestCase
     public function ゲーム日の境界をまたぐと日付が同じでも別の日になる(): void
     {
         // DAY_START_TIME = 04:00。3:59 は前のゲーム日、4:00 から次のゲーム日
-        ClockUtility::setNow('2026-10-16 03:59:00');
+        $this->moveClock('2026-10-16 03:59:00');
         $this->login()->assertOk();
 
-        ClockUtility::setNow('2026-10-16 03:59:30');
+        $this->moveClock('2026-10-16 03:59:30');
         $this->assertTrue($this->listCalendar()->json('login_bonus_calendar.is_granted_today'));
 
-        ClockUtility::setNow('2026-10-16 04:00:00');
+        $this->moveClock('2026-10-16 04:00:00');
         $this->assertFalse($this->listCalendar()->json('login_bonus_calendar.is_granted_today'));
     }
 
@@ -453,7 +462,7 @@ class LoginBonusCalendarApiTest extends TestCase
         $level = $this->currentVipLevel();
 
         // ゲーム日が変わると、前日の分の差額は受け取れない（login で次の日の分が配られる）
-        ClockUtility::setNow(self::DAY2);
+        $this->moveClock(self::DAY2);
 
         $this->assertBusinessError($this->receive(self::VIP_ID_PREFIX.$level), GameErrorCode::LOGIN_BONUS_RE_RECEIVE_NOT_AVAILABLE);
     }
@@ -563,7 +572,7 @@ class LoginBonusCalendarApiTest extends TestCase
         $normalLog = DB::connection($this->connection)->table('log_action_login_bonus_receive')
             ->where('sys_player_id', $this->sysPlayerId)->count();
 
-        ClockUtility::setNow(self::DAY2);
+        $this->moveClock(self::DAY2);
         $next = $this->login();
 
         // 次の日は通常の配布（2 日目）。再受け取りの分は重ならない

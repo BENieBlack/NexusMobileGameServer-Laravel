@@ -142,6 +142,24 @@ class HomeUseCaseTest extends TestCase
         $this->refreshMstCache();
     }
 
+    /**
+     * 指定の時刻へ移し、その時刻でアクセストークンを発行し直す
+     */
+    private function moveTo(\DateTimeInterface $date): void
+    {
+        $this->travelTo($date);
+        $this->accessToken = $this->reissueAccessToken($this->testPlayer->id);
+    }
+
+    /**
+     * 現在時刻へ戻し、トークンを発行し直す
+     */
+    private function moveBack(): void
+    {
+        $this->travelBack();
+        $this->accessToken = $this->reissueAccessToken($this->testPlayer->id);
+    }
+
     #[Test]
     public function test_初回ログインでログインボーナスが配布される(): void
     {
@@ -212,7 +230,7 @@ class HomeUseCaseTest extends TestCase
         $day1 = CarbonImmutable::parse('2026-04-20 10:00:00', 'UTC');
         $this->testPlayer->update(['last_login_at' => null]);
 
-        $this->travelTo($day1);
+        $this->moveTo($day1);
 
         $response1 = $this->withHeaders([
             'Authorization' => 'Bearer '.$this->accessToken,
@@ -225,7 +243,7 @@ class HomeUseCaseTest extends TestCase
 
         // 2日目のログイン
         $day2 = $day1->addDay();
-        $this->travelTo($day2);
+        $this->moveTo($day2);
 
         $response2 = $this->withHeaders([
             'Authorization' => 'Bearer '.$this->accessToken,
@@ -238,7 +256,7 @@ class HomeUseCaseTest extends TestCase
         $this->assertSame('item', $data2['login_bonus_list'][0]['type']);
         $this->assertSame(20, $data2['login_bonus_list'][0]['amount']); // 2日目: 20個
 
-        $this->travelBack();
+        $this->moveBack();
     }
 
     #[Test]
@@ -248,7 +266,7 @@ class HomeUseCaseTest extends TestCase
 
         // 1日目〜7日目まで連続ログイン
         for ($i = 1; $i <= 7; $i++) {
-            $this->travelTo($currentDay);
+            $this->moveTo($currentDay);
 
             $response = $this->withHeaders([
                 'Authorization' => 'Bearer '.$this->accessToken,
@@ -276,7 +294,7 @@ class HomeUseCaseTest extends TestCase
             $currentDay = $currentDay->addDay();
         }
 
-        $this->travelBack();
+        $this->moveBack();
     }
 
     #[Test]
@@ -286,7 +304,7 @@ class HomeUseCaseTest extends TestCase
 
         // 1日目〜8日目まで連続ログイン
         for ($i = 1; $i <= 8; $i++) {
-            $this->travelTo($currentDay);
+            $this->moveTo($currentDay);
 
             $response = $this->withHeaders([
                 'Authorization' => 'Bearer '.$this->accessToken,
@@ -305,7 +323,7 @@ class HomeUseCaseTest extends TestCase
             $currentDay = $currentDay->addDay();
         }
 
-        $this->travelBack();
+        $this->moveBack();
     }
 
     #[Test]
@@ -316,7 +334,7 @@ class HomeUseCaseTest extends TestCase
         // 1日目〜3日目まで連続ログイン
         $currentDay = $day1;
         for ($i = 1; $i <= 3; $i++) {
-            $this->travelTo($currentDay);
+            $this->moveTo($currentDay);
 
             $response = $this->withHeaders([
                 'Authorization' => 'Bearer '.$this->accessToken,
@@ -328,7 +346,7 @@ class HomeUseCaseTest extends TestCase
 
         // 2日間飛ばして5日目にログイン
         $day5 = $day1->addDays(4);
-        $this->travelTo($day5);
+        $this->moveTo($day5);
 
         $response = $this->withHeaders([
             'Authorization' => 'Bearer '.$this->accessToken,
@@ -342,7 +360,7 @@ class HomeUseCaseTest extends TestCase
         $this->assertCount(1, $data['login_bonus_list']);
         $this->assertSame(40, $data['login_bonus_list'][0]['amount']); // 4日目の報酬
 
-        $this->travelBack();
+        $this->moveBack();
     }
 
     #[Test]
@@ -437,7 +455,7 @@ class HomeUseCaseTest extends TestCase
         $this->refreshMstCache();
 
         $now = CarbonImmutable::parse('2026-04-20 10:00:00', 'UTC');
-        $this->travelTo($now);
+        $this->moveTo($now);
         $this->testPlayer->update(['last_login_at' => $now->subDays(8)->format('Y-m-d H:i:s')]);
 
         $response = $this->withHeaders([
@@ -459,7 +477,7 @@ class HomeUseCaseTest extends TestCase
         $this->assertNotNull($comebackHistory);
         $this->assertSame('comeback_7', $comebackHistory->mst_login_bonus_id);
 
-        $this->travelBack();
+        $this->moveBack();
     }
 
     #[Test]
@@ -491,7 +509,7 @@ class HomeUseCaseTest extends TestCase
 
         // 1日目・2日目・(3日目は休む)・4日目は受け取れる。期間の何日目かを記録する
         foreach ([1, 2, 4] as $day) {
-            $this->travelTo($day1->addDays($day - 1));
+            $this->moveTo($day1->addDays($day - 1));
 
             $response = $this->withHeaders([
                 'Authorization' => 'Bearer '.$this->accessToken,
@@ -518,7 +536,7 @@ class HomeUseCaseTest extends TestCase
         $this->assertNull(collect($response->json('login_bonus_list'))->firstWhere('id', 'free_diamond'));
 
         // 6日目は有効日数（5日）を過ぎているので受け取れない
-        $this->travelTo($day1->addDays(5));
+        $this->moveTo($day1->addDays(5));
         $response = $this->withHeaders([
             'Authorization' => 'Bearer '.$this->accessToken,
         ])->postJson('/api/auth/login');
@@ -526,7 +544,7 @@ class HomeUseCaseTest extends TestCase
         $response->assertOk();
         $this->assertNull(collect($response->json('login_bonus_list'))->firstWhere('id', 'free_diamond'));
 
-        $this->travelBack();
+        $this->moveBack();
     }
 
     #[Test]

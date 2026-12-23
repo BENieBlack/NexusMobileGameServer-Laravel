@@ -27,10 +27,11 @@ class InformationLoginTest extends TestCase
     {
         parent::setUp();
 
+        // トークンは発行時刻（nbf）以降でしか通らない。ユーザー登録より前に時刻を決める
+        ClockUtility::setNow(self::NOW);
         ['player' => $player, 'token' => $this->token] = $this->signUpPlayer();
         $this->sysPlayerId = $player->id;
         $this->clearInformation();
-        ClockUtility::setNow(self::NOW);
     }
 
     /**
