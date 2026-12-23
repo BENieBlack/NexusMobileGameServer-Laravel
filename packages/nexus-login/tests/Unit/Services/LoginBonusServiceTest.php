@@ -2,6 +2,7 @@
 
 namespace NexusLogin\Tests\Unit\Services;
 
+use ArrayObject;
 use Mockery;
 use Mockery\MockInterface;
 use Nexus\Core\Resource\DataTransferObjects\Resource;
@@ -137,15 +138,26 @@ class LoginBonusServiceTest extends TestCase
             new LoginBonusContent('wallet', 'gold', null, 2, 5, false),
         ];
 
+        // 呼ばれた順番を 1 本の記録に残す（配布 → 履歴 → 配布後のフックの順を固定する）
+        $calls = new ArrayObject;
+        $this->service->calls = $calls;
+
         $this->delivery->shouldReceive('addResources')
             ->once()
             ->with(Mockery::on(fn (array $resources) => count($resources) === 1
                 && $resources[0]->getTypeValue() === 'gold'
-                && $resources[0]->getAmount() === 10));
+                && $resources[0]->getAmount() === 10))
+            ->andReturnUsing(function () use ($calls) {
+                $calls->append('addResources');
+            });
         $this->delivery->shouldReceive('deliver')
             ->once()
             ->with(100)
-            ->andReturn(Mockery::mock(ResourceDeliverySummary::class));
+            ->andReturnUsing(function () use ($calls) {
+                $calls->append('deliver');
+
+                return Mockery::mock(ResourceDeliverySummary::class);
+            });
 
         $rewards = $this->service->process(100, null);
 
@@ -155,6 +167,7 @@ class LoginBonusServiceTest extends TestCase
         $this->assertSame(100, $this->service->recorded[0][0]);
         $this->assertSame(1, $this->service->recorded[0][2]);
         $this->assertCount(1, $this->service->afterGrants[0]);
+        $this->assertSame(['addResources', 'deliver', 'recordHistory', 'afterGrant'], $calls->getArrayCopy());
     }
 }
 
@@ -187,6 +200,9 @@ class FakeLoginBonusService extends _BaseLoginBonusService
 
     /** @var list<array<int, resource>> */
     public array $afterGrants = [];
+
+    /** 呼ばれた順番の記録（テストが設定したときだけ残す） */
+    public ?ArrayObject $calls = null;
 
     public function isEligible(int $sysPlayerId, ?string $lastLoginAt): bool
     {
@@ -228,10 +244,12 @@ class FakeLoginBonusService extends _BaseLoginBonusService
     protected function recordHistory(int $sysPlayerId, array $bonusData, int $currentDay, CustomCollection $contents): void
     {
         $this->recorded[] = [$sysPlayerId, $bonusData, $currentDay, $contents];
+        $this->calls?->append('recordHistory');
     }
 
     protected function afterGrant(int $sysPlayerId, array $bonusData, int $currentDay, array $rewards): void
     {
         $this->afterGrants[] = $rewards;
+        $this->calls?->append('afterGrant');
     }
 }
