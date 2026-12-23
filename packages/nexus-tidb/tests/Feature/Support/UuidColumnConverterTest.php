@@ -51,10 +51,10 @@ class UuidColumnConverterTest extends TestCase
             )'
         );
 
-        // 複合主キー（id と sub）の表（単独の id 主キーには入らない）
+        // 複合主キー（id と sub）の表。id は自動採番だが、主キーが id 単独ではないので候補にしない
         DB::connection(self::CONNECTION)->statement(
             'CREATE TABLE tidb_probe_d (
-                id BIGINT UNSIGNED NOT NULL,
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
                 sub INT NOT NULL,
                 PRIMARY KEY (id, sub)
             )'

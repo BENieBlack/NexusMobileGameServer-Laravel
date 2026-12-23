@@ -37,13 +37,21 @@ final class UuidColumnConverter
     public static function findAutoIncrementIdTables(string $connection): array
     {
         $rows = DB::connection($connection)->select(
+            // 主キーが id 単独の表に限る（複合主キーの先頭列が自動採番でも、UUID に変えない）
             'SELECT c.TABLE_NAME AS table_name
              FROM INFORMATION_SCHEMA.COLUMNS c
              WHERE c.TABLE_SCHEMA = DATABASE()
                AND c.COLUMN_NAME = ?
                AND c.EXTRA = ?
+               AND c.TABLE_NAME IN (
+                   SELECT TABLE_NAME
+                   FROM INFORMATION_SCHEMA.STATISTICS
+                   WHERE TABLE_SCHEMA = DATABASE() AND INDEX_NAME = ?
+                   GROUP BY TABLE_NAME
+                   HAVING COUNT(*) = 1 AND MAX(COLUMN_NAME) = ?
+               )
              ORDER BY c.TABLE_NAME',
-            ['id', 'auto_increment']
+            ['id', 'auto_increment', 'PRIMARY', 'id']
         );
 
         $tables = [];
