@@ -212,6 +212,35 @@ class PlayerLevelServiceTest extends TestCase
         $this->assertSame(0, $service->calcExpToNextLevel(null, 4, 600));
     }
 
+    #[Test]
+    public function adding_zero_exp_changes_nothing_and_calls_no_handler(): void
+    {
+        $players = $this->makePlayerRepository(level: 2, levelExp: 150);
+        $handler = new RecordingLevelUpHandler;
+        $service = $this->makeService($players, $handler);
+
+        $result = $service->addExp(self::PLAYER_ID, 0);
+
+        $this->assertFalse($result['is_leveled_up']);
+        $this->assertSame(2, $result['after_level']);
+        $this->assertSame(150, $result['total_exp']);
+        $this->assertSame(150, $result['exp_to_next']);
+        $this->assertSame([], $handler->calls);
+    }
+
+    #[Test]
+    public function exp_to_next_after_leveling_up_is_for_the_new_level(): void
+    {
+        $players = $this->makePlayerRepository(level: 1, levelExp: 0);
+        $service = $this->makeService($players);
+
+        $result = $service->addExp(self::PLAYER_ID, 100);
+
+        // 2 に上がった後は、3 へ上がるまでの 300 - 100 = 200 が必要
+        $this->assertSame(2, $result['after_level']);
+        $this->assertSame(200, $result['exp_to_next']);
+    }
+
     private function makeService(
         FakePlayerRepository $players,
         ?PlayerLevelUpHandlerInterface $handler = null
