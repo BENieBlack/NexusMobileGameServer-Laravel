@@ -114,6 +114,26 @@ class HomeTrxGachaTest extends TestCase
     }
 
     #[Test]
+    public function トップレベルのdaily_reset_atは行の最大値を返す(): void
+    {
+        // 設計 api.md 3.1 節: draw が書いた行（now）と login が書いた行（区切り）が混ざっても、最大値を返す
+        $this->insertGacha('g_a');
+        $this->insertGacha('g_b');
+        ['player' => $player, 'token' => $token] = $this->signUpPlayer();
+        $start = ClockUtility::calcGameDayStart();
+        // どちらも今日の区切り以降なので、login は更新しない
+        $this->insertTrxGacha($player->getId(), 'g_a', 1, 0, 0, $start->copy()->addHours(3)->format('Y-m-d H:i:s'));
+        $this->insertTrxGacha($player->getId(), 'g_b', 1, 0, 0, $start->copy()->addHours(10)->format('Y-m-d H:i:s'));
+
+        $response = $this->login($token);
+
+        $this->assertSame(
+            ClockUtility::parse($start->copy()->addHours(10)->format('Y-m-d H:i:s'))->toIso8601String(),
+            $response->json('daily_reset_at')
+        );
+    }
+
+    #[Test]
     public function 区切りを過ぎた行はloginで今日の区切りと0に更新される(): void
     {
         $this->insertGacha('g_a');
