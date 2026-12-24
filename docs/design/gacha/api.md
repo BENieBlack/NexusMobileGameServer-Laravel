@@ -13,7 +13,7 @@
 | --- | --- |
 | 新しい API | なし |
 | `POST /api/gacha/draw` | 現行の契約を確定する（2 節）。**Post は変えない。日跨ぎの判定のために、業務エラー `DAY_CHANGED`（1700）を足す**（サーバーが `sys_player.last_login_at` と今日の区切りを比べる。C9。2.4・4 節）。応答には `trx_gacha`（`daily_reset_at` を含む）を `updated_resources` の外側で足す（2.3 節）。**`updated_resources` に `trx_gacha` は入らない**（2.5 節） |
-| `POST /api/auth/login` | 応答に **`trx_gacha_list`**（配列。開催中のガチャごとに 1 要素。3.2・7 節で確定）と **`daily_reset_at`**（文字列。**DB の `trx_gacha.daily_reset_at` の値をそのまま返す**（login が区切りを過ぎた行の `daily_reset_at` を今日の区切りに更新するので、返す時点では今日の区切りになる。3.3 節）。**行が無いガチャ（既定値で返す要素）の場合だけ**、既定値として `calcGameDayStart()` を返す（この場合だけ計算値））を足す。login は、その日の最初の login のとき、区切りを過ぎた `trx_gacha` の行を更新する（3.3 節。C10）。既存の項目は変えない |
+| `POST /api/auth/login` | 応答に **`trx_gacha_list`**（配列。開催中のガチャごとに 1 要素。3.2・7 節で確定）と **`daily_reset_at`**（文字列。**プレイヤーの `trx_gacha` の行の `daily_reset_at` の最大値を返す**（規則は 3.1 節）（login が区切りを過ぎた行の `daily_reset_at` を今日の区切りに更新するので、返す時点では今日の区切りになる。3.3 節）。**行が無いガチャ（既定値で返す要素）の場合だけ**、既定値として `calcGameDayStart()` を返す（この場合だけ計算値））を足す。login は、その日の最初の login のとき、区切りを過ぎた `trx_gacha` の行を更新する（3.3 節。C10）。既存の項目は変えない |
 | U1 | 3.2 節で確定（項目の形） |
 | U2（次の区切り） | **決定。** クライアントは `DAY_START_TIME` を持たず、区切りの時刻を計算しない。日跨ぎの判定はサーバーが行い（`sys_player.last_login_at` が今日の区切りより前なら 1700）、draw の Post に区切りの値は入れない。クライアントはそのエラーで、その画面から login を呼び直す（4 節） |
 | U7 | draw のルートは `auth.token`・`idempotency`・`player.lock` の中にある（5 節。読んだ）。残りは未確認 |
@@ -140,7 +140,7 @@
 | 項目 | 型 | null | 説明 |
 | --- | --- | --- | --- |
 | trx_gacha_list | array | 不可（無いときは `[]`） | プレイヤーごとのガチャの状態。要素は 3.2 節。**キーは常に出る**（`information_list` と同じ） |
-| daily_reset_at | string | 不可 | **DB の `trx_gacha.daily_reset_at` の値をそのまま返す**（login が区切りを過ぎた行の `daily_reset_at` を今日の区切りに更新するので、返す時点では今日の区切りになる。3.3 節）。**行が無いガチャ（既定値で返す要素）の場合だけ**、既定値として `calcGameDayStart()` を返す（この場合だけ計算値）。表示・参考の値で、日跨ぎの判定の基準ではない（判定はサーバー。4 節） |
+| daily_reset_at | string | 不可 | **プレイヤーの `trx_gacha` の行の `daily_reset_at` の最大値を返す**（規則は 3.1 節）（login が区切りを過ぎた行の `daily_reset_at` を今日の区切りに更新するので、返す時点では今日の区切りになる。3.3 節）。**行が無いガチャ（既定値で返す要素）の場合だけ**、既定値として `calcGameDayStart()` を返す（この場合だけ計算値）。表示・参考の値で、日跨ぎの判定の基準ではない（判定はサーバー。4 節） |
 
 `HomeResponse::toArray()`（読んだ）の末尾に足す。`updated_resources` は使わない（login は現在値の全量を返す。title-to-home のとおり）。
 
@@ -164,7 +164,9 @@
 
 - login は、**その日の最初の login のとき、区切りを過ぎた `trx_gacha` の行を更新する**（人の決定）: `daily_reset_at` を今日の区切り（`calcGameDayStart()`）に、`daily_draw_count` を 0 に戻す。これは login の**書き込み**で、同じ login のトランザクション内（`HomeUseCase` の既存の書き込みと同じ `executeWithTransaction`。shard の書き込み）で行う。対象は**区切りを過ぎた既存の行だけ**で、**login は行を作らない**（行が無いガチャは、7 節のとおり既定値で返す）。同じ日の 2 回目以降の login は、`daily_reset_at` がすでに今日の区切り以上なので更新しない。
 - 前の決定（login は読むだけで書かない・区切りを過ぎた行はメモリ上で 0 にして返すだけ）は取り消した。`trx_gacha_list` の `daily_draw_count` は更新後の値を返す（読み替えはしない）。
-- トップレベルの `daily_reset_at` は、login の更新後は既存の全行の `daily_reset_at` が今日の区切りにそろうので、その値になる（行が 1 つも無いときは `calcGameDayStart()`）。
+- トップレベルの `daily_reset_at` は、プレイヤーの `trx_gacha` の全行（論理削除済みを除く）の `daily_reset_at` の**最大値**（最も新しい値）。行が 1 つも無いときは `calcGameDayStart()`。
+  - 理由: login は区切りを過ぎた行を今日の区切りに更新するが、draw の `checkAndResetDaily` は `daily_reset_at` に now を書く。そのため、draw した行は区切りと違う値になりうる。全行が区切りにそろうとは限らないので、最大値を取る（人の決定。案 1）。
+  - 未決: 全行を区切りにそろえる案（draw の書き込みを区切りにする）は、この決定の後に `design-change` で取り上げる。
 - 判定は draw と同じ: 行の `daily_reset_at` が、いまのゲーム内日付の開始（`ClockUtility::calcGameDayStart()`）より前（または null）なら更新する（`GachaProgressService::checkAndResetDaily`。読んだ）。判定の部品を login と draw で**共通にする**（判定が食い違わないように。実装は S3）。draw の `checkAndResetDaily` は残す（login で更新済みなら何もしない）。日跨ぎの判定（1700。`sys_player.last_login_at` と区切りの比較。4 節）は変えない。
 - `total_draw_count` は区切りでリセットしない（読んだ範囲では日次のリセットだけ。`total_reset_at` のリセットは現行コードで見つけていない。**累計のリセットがあるかは未確認**）。
 
@@ -186,7 +188,7 @@
 
 | 項目 | 型 | null | 書式 |
 | --- | --- | --- | --- |
-| daily_reset_at | string | 不可 | ISO 8601（`toIso8601String()` と同じ。例 `2026-12-24T00:00:00+00:00`）。**DB の `trx_gacha.daily_reset_at` の値をそのまま返す**（login が区切りを過ぎた行の `daily_reset_at` を今日の区切りに更新するので、返す時点では今日の区切りになる。3.3 節）。**行が無いガチャ（既定値で返す要素）の場合だけ**、既定値として `calcGameDayStart()` を返す（この場合だけ計算値）（行が無いガチャだけ計算値） |
+| daily_reset_at | string | 不可 | ISO 8601（`toIso8601String()` と同じ。例 `2026-12-24T00:00:00+00:00`）。**プレイヤーの `trx_gacha` の行の `daily_reset_at` の最大値を返す**（規則は 3.1 節）（login が区切りを過ぎた行の `daily_reset_at` を今日の区切りに更新するので、返す時点では今日の区切りになる。3.3 節）。**行が無いガチャ（既定値で返す要素）の場合だけ**、既定値として `calcGameDayStart()` を返す（この場合だけ計算値）（行が無いガチャだけ計算値） |
 
 - 出る場所: login の応答（3.1 節。トップレベル）と、draw の応答の `trx_gacha.daily_reset_at`（2.3 節。引いた後の値）。
 - 使い方: 日跨ぎの判定の基準ではない（draw の Post に入れない）。**クライアントは区切りの時刻を計算せず、端末の時刻とも比べない。**日跨ぎはサーバーが 1700 で知らせる。
@@ -200,7 +202,7 @@
 - 冪等: 1700 は既存の業務エラーと同じ扱い。**299 の応答は冪等キーで保存される**（M1 の決定。2.1 節）。したがって、クライアントは login を呼び直した後、**新しい冪等キー**で draw を再送する（同じキーを使うと保存された 1700 が返る）。
 - draw が成功した応答の `trx_gacha.daily_reset_at` は、引いた後の値（`calcGameDayStart()`）。参考の値で、次の draw には使わない。
 - **日次の回数の数え方は、この設計では変えない**。区切りをまたいだ draw では、サーバーの `checkAndResetDaily`（日次の回数を 0 から数え直す。2.6 節・3.3 節）は現行のままで、判定に使う日跨ぎの比較（1700）が先に働くだけである。
-- login の応答の `daily_reset_at` は、DB の `trx_gacha.daily_reset_at` の値をそのまま返す（計算で作らない）。行が無いガチャ（既定値）だけ `calcGameDayStart()` を返す。login は、その日の最初の login で区切りを過ぎた行を更新する（3.3 節）。
+- login の応答の `daily_reset_at` は、行の `daily_reset_at` の最大値（3.1 節。計算で作らない）。行が無いガチャ（既定値）だけ `calcGameDayStart()` を返す。login は、その日の最初の login で区切りを過ぎた行を更新する（3.3 節）。
 - 仮置きの項目: エラーの番号 1700・名前 `DAY_CHANGED`、検証の順序（コストの存在の後・BEGIN の前）は既存の決定どおり。
 
 ## 5. U7: 現行の draw に掛かっているミドルウェア（読んだ範囲）

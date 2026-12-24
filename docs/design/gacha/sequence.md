@@ -130,7 +130,7 @@ sequenceDiagram
     Note over C: エラーを受けたら、その画面でログインのシーケンスを呼び直す<br/>（クライアントは DAY_START_TIME を持たず、区切りの時刻を計算しない）
     C->>S: POST /api/auth/login（新しい冪等キー）
     S->>SYS: sys_player.last_login_at を更新（既存の login）
-    S-->>C: 200 trx_gacha_list, daily_reset_at = 更新後の daily_reset_at（新しい区切りの時刻） ほか
+    S-->>C: 200 trx_gacha_list, daily_reset_at = 行の最大値（api.md 3.1 節） ほか
     C->>S: POST /api/gacha/draw（新しい冪等キー）
     S->>S: last_login_at >= 区切り → 通す
     S-->>C: 200 ... trx_gacha.daily_reset_at = 引いた後の値
@@ -196,7 +196,7 @@ sequenceDiagram
     S->>MST: 【追加】読む: mst_gacha の全件（キャッシュ）、イベントの期間（EventPeriodResolver）
     Note over S: 【追加】開催中のガチャ（is_active ＋ 期間。イベントに入っていればイベントのプレイ期間）を決め、<br/>行が無いガチャは既定値（current_step=1、回数 0）の要素にする（行は作らない）
     Note over S: 【追加】更新の対象は daily_reset_at が calcGameDayStart（DAY_START_TIME）より前（または null）の既存の行だけ<br/>（draw の checkAndResetDaily と同じ判定式。同じ日の 2 回目の login では対象が無く、更新しない）。trx_gacha_list の日次回数は更新後の値
-    Note over S: 【追加】daily_reset_at = DB の daily_reset_at の値（更新後。行が無いガチャの既定値だけ calcGameDayStart()。ISO 8601。参考の値。日跨ぎの判定の基準ではなく、draw の Post には入れない）
+    Note over S: 【追加】daily_reset_at = 行の daily_reset_at の最大値（更新後。api.md 3.1 節。行が無いガチャの既定値だけ calcGameDayStart()。ISO 8601。参考の値。日跨ぎの判定の基準ではなく、draw の Post には入れない）
     S->>SYS: 既存: カレンダー用の読み取り
     Note over S,TRX: コミット（既存と同じ。ガチャの追加による書き込みは、区切りを過ぎた trx_gacha の更新だけ。shard）
     end
@@ -208,7 +208,7 @@ sequenceDiagram
 - 追加するのは `trx_gacha` の読み取りと、区切りを過ぎた既存の行の更新（その日の最初の login のみ。行は作らない。人の決定）。`HomeUseCase` は `DoesNotReturnUpdatedResources`（現在値を全て返すため `updated_resources` を使わない）なので、その方針に合わせる（読んだ）。
 - 日付の区切り: 日次の回数は、ログインボーナスの日跨ぎ判定と同じ `DAY_START_TIME`（`ClockUtility`。既定は UTC 0 時）の区切りで判定する。ログイン時点で区切りを過ぎている行は、その日の最初の login で `daily_reset_at`・`daily_draw_count` を更新する（前の決定『読み替えだけで書かない』は取り消し）。draw の `checkAndResetDaily` は残し、更新済みなら何もしない（api.md と矛盾したら api.md が正）。
 - 行が無いガチャ（まだ引いていない）は、**サーバーが既定値で返す**（U10 の結論。api.md 7 節）。対象は開催中のガチャ（api.md 3.2・7 節。`mst_gacha` の全件を読んで、`is_active` と期間で絞る。イベントに入っていればイベントの期間）。login で行は作らない（更新するのは区切りを過ぎた既存の行だけ）。
-- 区切りの時刻は、login の応答の **`daily_reset_at`** で返す（U2 の決定。api.md 4 節）。値は DB の `trx_gacha.daily_reset_at` をそのまま返す（更新後は今日の区切り。行が無いガチャの既定値だけ `calcGameDayStart()`）。クライアントは区切りの時刻を計算しない。この値は日跨ぎの判定の基準ではない（判定はサーバーが `last_login_at` で行う。draw の 1700）。
+- 区切りの時刻は、login の応答の **`daily_reset_at`** で返す（U2 の決定。api.md 4 節）。値は行の `daily_reset_at` の最大値（api.md 3.1 節。行が無いときだけ `calcGameDayStart()`）。クライアントは区切りの時刻を計算しない。この値は日跨ぎの判定の基準ではない（判定はサーバーが `last_login_at` で行う。draw の 1700）。
 
 ## 4. トランザクション境界・ロックの順序
 
