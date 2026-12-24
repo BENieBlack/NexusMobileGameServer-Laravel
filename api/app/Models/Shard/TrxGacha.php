@@ -3,6 +3,7 @@
 namespace App\Models\Shard;
 
 use App\Traits\CompositePrimaryKeyTrait;
+use Nexus\Core\Utilities\ClockUtility;
 
 /**
  * TrxGacha Model
@@ -59,6 +60,28 @@ class TrxGacha extends _BaseTrx
 
     public $timestamps = true;
 
+    /**
+     * 応答用の配列
+     *
+     * mst_gacha_id・current_step・daily_draw_count・total_draw_count・is_delete・daily_reset_at を返す。
+     * daily_reset_at は DB の値を ISO 8601 にそろえる。total_reset_at は内部の値なので出さない。
+     *
+     * @return array<string, mixed>
+     */
+    public function toResponseArray(): array
+    {
+        $array = parent::toResponseArray();
+
+        unset($array['total_reset_at']);
+
+        $dailyResetAt = $this->getDailyResetAt();
+        if ($dailyResetAt !== null) {
+            $array['daily_reset_at'] = ClockUtility::parse($dailyResetAt)->toIso8601String();
+        }
+
+        return $array;
+    }
+
     public function getSysPlayerId(): int
     {
         return $this->getAttribute('sys_player_id');
@@ -77,6 +100,11 @@ class TrxGacha extends _BaseTrx
     public function getDailyDrawCount(): int
     {
         return $this->getAttribute('daily_draw_count');
+    }
+
+    public function getIsDelete(): bool
+    {
+        return (bool) $this->getAttribute('is_delete');
     }
 
     public function getTotalDrawCount(): int

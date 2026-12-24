@@ -3,6 +3,7 @@
 namespace App\Exceptions;
 
 use Nexus\Core\Resource\Exceptions\ResourceErrorCode;
+use NexusLogin\Exceptions\LoginErrorCode;
 use NexusStamina\Exceptions\StaminaErrorCode;
 use NexusWallet\Exceptions\WalletErrorCode;
 
@@ -433,4 +434,10 @@ class GameErrorCode
      * 無効なリソース種別（nexus-resourceで定義）
      */
     const INVALID_RESOURCE_TYPE = ResourceErrorCode::INVALID_RESOURCE_TYPE;
+
+    /**
+     * 日付の区切りをまたいだ（nexus-loginで定義）
+     * last_login_at が今日の区切りより前。クライアントはログインし直す
+     */
+    const DAY_CHANGED = LoginErrorCode::DAY_CHANGED;
 }

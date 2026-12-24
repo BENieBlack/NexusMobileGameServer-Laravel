@@ -22,6 +22,7 @@ class DrawResponse extends _BaseResponse implements ReturnsUpdatedResources
      * @param  int  $totalDrawCount  累計実行回数
      * @param  bool  $hasNextStep  次のステップがあるか
      * @param  array{step_number: int, draw_count: mixed}|null  $nextStepInfo  次のステップ情報（あれば）
+     * @param  array<string, mixed>  $trxGacha  引いたガチャの進行（単数。updated_resources の外側。TrxGacha::toResponseArray）
      */
     public function __construct(
         public readonly array $prizes,
@@ -30,6 +31,7 @@ class DrawResponse extends _BaseResponse implements ReturnsUpdatedResources
         public readonly int $totalDrawCount,
         public readonly bool $hasNextStep,
         public readonly ?array $nextStepInfo = null,
+        public readonly array $trxGacha = [],
     ) {}
 
     /**
@@ -44,6 +46,7 @@ class DrawResponse extends _BaseResponse implements ReturnsUpdatedResources
             'total_draw_count' => $this->totalDrawCount,
             'has_next_step' => $this->hasNextStep,
             'next_step_info' => $this->nextStepInfo,
+            'trx_gacha' => $this->trxGacha,
             // この処理で更新された trx（コストで減ったダイヤ・アイテム、景品で増えたユニット・アイテムなど）
             'updated_resources' => $this->getUpdatedResources()->toResponseArray(),
         ];

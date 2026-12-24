@@ -4,6 +4,7 @@ namespace App\Domain\Login\UseCases;
 
 use App\Domain\_BaseUseCase;
 use App\Domain\DoesNotReturnUpdatedResources;
+use App\Domain\Gacha\Contracts\GachaLoginInterface;
 use App\Domain\Information\Contracts\InformationListInterface;
 use App\Domain\Login\Responses\HomeResponse;
 use App\Domain\LoginBonus\Contracts\LoginBonusCalendarInterface;
@@ -47,6 +48,7 @@ class HomeUseCase extends _BaseUseCase
         private readonly StaminaService $staminaService,
         private readonly LoginBonusCalendarInterface $loginBonusCalendar,
         private readonly InformationListInterface $informationList,
+        private readonly GachaLoginInterface $gachaLogin,
     ) {}
 
     /**
@@ -108,6 +110,10 @@ class HomeUseCase extends _BaseUseCase
             $now = ApiSession::getNow();
             $this->sysPlayerRepository->updateLastLoginAt($sysPlayer, $now);
 
+            // ガチャの日次リセットを永続化（区切りを過ぎた既存の trx_gacha の行だけ。行は作らない）。
+            // 応答の trx_gacha_list は更新後の値を返す
+            $this->gachaLogin->resetDailyDrawCounts();
+
             // ユーザー情報を取得
             // queryOrMemory()はApiSessionからsysPlayerIdを取得するため、引数不要
             $trxUnits = $this->trxUnitRepository->queryOrMemory();
@@ -150,6 +156,8 @@ class HomeUseCase extends _BaseUseCase
                 isVipGrantedNow: $isFirstLoginOfGameDay && $isVipGrantedToday,
                 canVipReReceive: $this->loginBonusCalendar->canVipReReceive($sysPlayerId),
                 informationList: $informationList,
+                trxGachaList: $this->gachaLogin->findTrxGachaList(),
+                dailyResetAt: $this->gachaLogin->findDailyResetAt(),
             );
         });
     }

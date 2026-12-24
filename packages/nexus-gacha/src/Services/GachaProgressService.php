@@ -46,6 +46,21 @@ class GachaProgressService
     }
 
     /**
+     * 日次リセットが必要か（draw と login で共通の判定）
+     *
+     * daily_reset_at が null、またはいまのゲーム内日付の開始（DAY_START_TIME。既定は UTC 0 時。
+     * ログインボーナスと同じ区切り）より前なら真。
+     *
+     * @param  string|null  $dailyResetAt  Y-m-d H:i:s 形式
+     */
+    public function needsDailyReset(?string $dailyResetAt): bool
+    {
+        $gameDayStart = ClockUtility::calcGameDayStart()->format('Y-m-d H:i:s');
+
+        return $dailyResetAt === null || $dailyResetAt < $gameDayStart;
+    }
+
+    /**
      * 日次リセットが必要かチェックし、必要ならリセット
      *
      * @param  GachaProgress  $gachaProgress
@@ -53,12 +68,7 @@ class GachaProgressService
      */
     public function checkAndResetDaily(GachaProgress $gachaProgress): GachaProgress
     {
-        $dailyResetAt = $gachaProgress->getDailyResetAt();
-        // ゲーム内日付の開始時刻（DAY_START_TIME。既定は UTC 0 時）。ログインボーナスと同じ区切りで判定する
-        $gameDayStart = ClockUtility::calcGameDayStart()->format('Y-m-d H:i:s');
-
-        // daily_reset_at がいまのゲーム内日付の開始より前ならリセット
-        if ($dailyResetAt === null || $dailyResetAt < $gameDayStart) {
+        if ($this->needsDailyReset($gachaProgress->getDailyResetAt())) {
             $gachaProgress->setDailyDrawCount(0);
             $gachaProgress->setDailyResetAt(ClockUtility::nowToString());
         }
@@ -68,6 +78,9 @@ class GachaProgressService
 
     /**
      * ガチャ実行後に進行状況を更新
+     *
+     * 日次・累計の回数は、どちらも引いた回数（$drawCount。10連は 10）だけ加算する。
+     * 加算はここだけで行い、呼び出し側は更新後の値をそのまま使う（二重に足さない）。
      *
      * @param  GachaProgress  $gachaProgress
      * @param  int  $drawCount

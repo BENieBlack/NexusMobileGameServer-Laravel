@@ -33,6 +33,8 @@ class HomeResponse extends _BaseResponse
      * @param  string|null  $normalBonusId  通常ログインボーナスの ID（マスターが無ければ null。段ごと null になる）
      * @param  string|null  $vipBonusId  今のレベルの VIP ログインボーナスの ID（無ければ null）
      * @param  array<int, SysInformation>  $informationList  公開中のお知らせ（表示順。読み取りに失敗したときは空）
+     * @param  array<int, array<string, mixed>>  $trxGachaList  開催中のガチャごとの進行状況（mst_gacha_id の昇順。行が無いガチャは既定値）
+     * @param  string  $dailyResetAt  ガチャの日次リセットの基準（ISO 8601。DB の値、行が無ければ今日の区切り）
      */
     public function __construct(
         public readonly SysPlayer $sysPlayer,
@@ -54,6 +56,8 @@ class HomeResponse extends _BaseResponse
         public readonly bool $isVipGrantedNow,
         public readonly bool $canVipReReceive,
         public readonly array $informationList,
+        public readonly array $trxGachaList,
+        public readonly string $dailyResetAt,
     ) {}
 
     /**
@@ -94,6 +98,9 @@ class HomeResponse extends _BaseResponse
             // カレンダー用の 2 キー。常に出し、マスターが無い段は null。整形は 3 つの API で共通の部品が行う
             'login_bonus_calendar' => $this->normalStage(),
             'vip_login_bonus_calendar' => $this->vipStage(),
+            // ガチャの進行状況（開催中のガチャごとに 1 要素）と、日次リセットの基準。docs/design/gacha/api.md
+            'trx_gacha_list' => $this->trxGachaList,
+            'daily_reset_at' => $this->dailyResetAt,
             // 運営のお知らせ（7 テーブルの updated_resources の対象ではない）。0 件は []。形は POST /information/list と同じ
             'information_list' => array_values(array_map(
                 fn (SysInformation $information) => $information->toResponseArray(),
