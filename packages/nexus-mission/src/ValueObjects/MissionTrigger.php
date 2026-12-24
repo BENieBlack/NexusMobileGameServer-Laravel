@@ -49,6 +49,12 @@ final class MissionTrigger
      */
     public function findSubTargetIds(): array
     {
-        return array_values(array_unique([...$this->mstTagIds, Progress::SUB_TARGET_ALL]));
+        // 入力に all が混ざっていても、all は必ず最後に 1 つだけ置く
+        $tagIds = array_values(array_filter(
+            array_unique($this->mstTagIds),
+            fn (string $tagId) => $tagId !== Progress::SUB_TARGET_ALL,
+        ));
+
+        return [...$tagIds, Progress::SUB_TARGET_ALL];
     }
 }
