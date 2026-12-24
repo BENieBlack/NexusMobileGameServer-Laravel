@@ -89,6 +89,7 @@ class GachaProgressService
      */
     public function updateProgress(GachaProgress $gachaProgress, int $drawCount, ?int $nextStep = null): void
     {
+        // 日次も累計も、引いた回数（10 連は 10）で足す（設計 C7・Q2）
         $gachaProgress->setDailyDrawCount($gachaProgress->getDailyDrawCount() + $drawCount);
         $gachaProgress->setTotalDrawCount($gachaProgress->getTotalDrawCount() + $drawCount);
 

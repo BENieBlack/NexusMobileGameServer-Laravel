@@ -245,6 +245,7 @@ api/app/Providers/{Repository,Domain}ServiceProvider                            
 | `trx_item` | 本人の API と、Wallet 移行バッチ（`api/app/Console/Commands/Wallet/MigrateItemsCommand` → `WalletItemMigrator::moveRow`。`trx_item` を `lockForUpdate` で読んで DELETE し、`trx_wallet` にも書く） | 本人の API は、`ItemService` から `WalletItemMigrator::migrate()` を `player.lock` の内側で呼び、lazy 移行（`wallet.lazy_migration`、既定 true）で移行行を `moveRow` でロック済み。競合しうるのは、コマンドを `player.lock` の外で通常運用中に流した場合だけ。コマンドはメンテナンス中に実行する前提（docblock）。`wallet.lazy_migration` を切ってコマンドだけで移す運用なら、バッチ稼働中は API を止める | 確認済み |
 | `trx_player` | 本人の API | なし | API 経路のみ確認。`sign_up`・データ引き継ぎ・`AssignPlayersCommand` など、認証なし・管理系の経路は未確認 |
 | `trx_vip_login_bonus` | 本人の API | なし | grep で API 以外の経路が無いことまで確認 |
+| `trx_gacha`（日次・累計の回数、ステップ） | 本人の API（draw と login。どちらも `player.lock` の内側） | なし | grep で API 以外の書き込みが無いことを確認（運営ツールは `log_change_trx_gacha` を読むだけ）。draw の日次の上限は、同じプレイヤーの直列化（`player.lock`）で守る |
 | `sys_player.vip_point` | 課金（`in_app_purchase/buy`）。本人の API が `player.lock` の内側で書く | なし。`login_bonus/receive`・`login_bonus/list`・login は読むだけで書かない。課金と receive は同じ `player.lock` で直列になり、課金が先ならレベルが上がった状態で判定する | API 経路のみ確認（課金以外の書き込みは `SysPlayerRepository` に見つからない）。ツール・バッチの経路は未確認 |
 | `trx_mailbox` | 本人の API（receive など）と、`mailbox:delete-expired` バッチ（`is_delete` を `setModel()` で更新） | `OperationCollector` が `getDirty()` だけを書くので、バッチが書くのは `is_delete` と `updated_at` で、`is_received` は書き戻さない。本人の API は、`lock` に加えて `open`・`receive`・`receive_all`（ID 指定）も `FOR UPDATE` で読む（メールボックスの設計 `docs/design/mailbox/`。ID 指定の複数行は ID 昇順）。残る穴: バッチは毎日 03:00 に通常運用中に走り、行ロックなしで読むので、受け取りと同時なら `is_delete` が付く（実害は小さい。受け取り側は削除済みを検査して NOT_FOUND にする）。メールを他人が送る経路は API 内に見つからない（送信側は未実装）。実装するなら、sys に置くか設計変更として扱う（下の「他人が書く行は原則 sys」） | 確認済み（バッチと API） |
 | `sys_guild`・`sys_guild_member`・`sys_guild_apply`（承認・脱退・メンバー数の上限） | 複数のプレイヤー（承認者・申請者・脱退者） | 承認のロック順は **申請行 → ギルド行 → 承認者のメンバー行 → ギルドのメンバー行（人数。昇順） → 申請者の `sys_player` 行 → 申請者の所属**。`sys_guild` の行が count → insert の mutex（`SysGuild` に人数列は無く、上限は `max_members`）。権限（役職）も人数・所属も FOR UPDATE の current read で、ロック後に再判定する。脱退も同じ向きで **本人の全申請行（昇順） → ギルド行 → 本人の `sys_player` 行 → 本人のメンバー行** を取る（ギルドIDだけは非ロックの読みで知る。本人の API は `player.lock` で直列なので所属はその間に変わらず、変わっていてもロック後の再判定で止める）。「プレイヤー行を最初に」取ると承認（ギルド行 → プレイヤー行）と逆順でデッドロックするので、脱退でも最初には取らない。最後の防波堤として `sys_guild_member.sys_player_id` は unique（一人一ギルド） | 確認済み（承認・脱退・作成）。未対応: 却下者の権限確認（`rejectApply`）は非ロックの読みのまま（メンバー数・所属に影響しない。降格済みの者が却下できる軽微な窓が残る） |
@@ -252,6 +253,22 @@ api/app/Providers/{Repository,Domain}ServiceProvider                            
 | `sys_player_transfer_code`（引き継ぎコード） | 発行する本人の API（`account/transfer_code/issue`。`player.lock` の内側）と、新端末の引き継ぎ（`account/transfer_code/transfer`。認証前なので `player.lock` の外。成功で行を削除し、パスワードの間違いで失敗回数・ロックを更新する） | 書く 2 経路とも、トランザクション内で FOR UPDATE して読み直してから更新する。照合は `selectByTransferCodeForUpdate`（コードで読む）、発行は `selectByPlayerIdForUpdate`（プレイヤーIDで読む）。どちらも同じ 1 行を押さえるので直列になり、行を取る順序の逆転（デッドロック）は無い（発行は `player.lock` → この行だけ。引き継ぎはこの行 → 以降の書き込み）。ハッシュの計算は、ロックを持たないようにトランザクションの外で済ませる（発行は前、照合は前に読んで照合し、中で読み直したハッシュと同じときだけ結果を使う）。行が無いときはギャップロックで、「無い」の判定は直列にならないが、行が無いうちは引き継ぎ側が書く行も無いので害は無い | 確認済み（発行・引き継ぎ・削除。`IssueTransferCodeUseCase` / `TransferByCodeUseCase`） |
 | フレンドの相手側の行 | 相手の API | 全経路でロック | 例 |
 | `mst_*` の読み取り | 読み取り専用 | 不要 | 確認済み |
+
+**行ロックの例外（一覧）**
+
+判断表で行ロックを使う行は、次のどれかに当たるものだけ。ここに無い行で `FOR UPDATE` を使うときは、先にこの一覧へ足す（設計変更として扱う）。
+
+| 分類 | 行 | 外から書く相手（根拠） |
+|---|---|---|
+| E1 バッチ・外部が書く | `trx_mailbox` | `mailbox:delete-expired` バッチが `is_delete` を書く（`api/app/Console/Commands/Mailbox/DeleteExpiredCommand.php`）。本人の `open`・`receive`・`receive_all`・`lock` が読み直す |
+| E1 バッチ・外部が書く | `trx_item` | Wallet 移行バッチ（`WalletItemMigrator`。`lockForUpdate` で読んで移す）。本人の API からも lazy 移行で呼ぶ |
+| E2 他のプレイヤーが書く | `sys_guild`・`sys_guild_member`・`sys_guild_apply` | 承認者・申請者・脱退者（ギルドの節を参照） |
+| E2 他のプレイヤーが書く | `sys_player`（ギルド加入の相手の行） | 承認者が申請者の所属を確かめるとき（`GuildMemberRepositoryAdapter`。他人がこの人を操作するときの mutex） |
+| E2 他のプレイヤーが書く | `sys_chat_room`・チャットのメンバー | 招待・キック・退室・ロール変更（チャットの節を参照） |
+| E2 他のプレイヤーが書く | フレンドの相手側の行 | 相手の API（判断表の「フレンドの相手側の行」） |
+| E3 認証前の経路が書く | `sys_player_transfer_code` | 新端末の引き継ぎ（`account/transfer_code/transfer`。認証前なので `player.lock` の外） |
+
+上のどれにも当たらない行（例: `trx_gacha`・`trx_vip_login_bonus`・`trx_player`・`sys_player.vip_point`）は、本人の API だけが書くので、行ロックを使わず `player.lock` に任せる。判断表の「確認」欄で、書く経路を確かめたことを書く。
 
 **`player.lock` の前提と限界**（これを根拠に「本人しか書かない」と言えるのは、次を満たすときだけ）
 

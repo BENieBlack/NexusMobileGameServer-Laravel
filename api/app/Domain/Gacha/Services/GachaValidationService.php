@@ -117,14 +117,16 @@ class GachaValidationService
     }
 
     /**
-     * 日次実行制限を確認
+     * 日次実行制限を確認（引いた回数で数える。10 連は 10。設計 2.4 節・Q2）
+     *
+     * 今日の回数に今回引く回数を足して、上限を超えるなら拒否する（残り 1 回で 10 連は拒否）。
      *
      * 回数は引いた回数で数える（10連は 10 回）。残り枠より多く引こうとすると弾く
      * （残り 1 回で 10 連は拒否、残り 10 回で 10 連は通る）。
      *
      * @throws GameException
      */
-    public function validateDailyLimit(MstGacha $mstGacha, int $currentDailyCount, int $drawCount = 1): void
+    public function validateDailyLimit(MstGacha $mstGacha, int $currentDailyCount, int $drawCount): void
     {
         $dailyLimit = $mstGacha->getDailyLimit();
 

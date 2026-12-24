@@ -103,7 +103,7 @@ class GachaProgressServiceTest extends TestCase
 
         $this->service->updateProgress($progress, drawCount: 10);
 
-        $this->assertSame(12, $progress->getDailyDrawCount(), '日次も引いた回数だけ増える（10連は +10）');
+        $this->assertSame(12, $progress->getDailyDrawCount(), '日次も累計も、引いた回数（10 連は 10）分だけ増える');
         $this->assertSame(30, $progress->getTotalDrawCount(), '累計は引いた回数分だけ増える');
         $this->assertSame(1, $progress->getCurrentStep(), 'ステップ指定が無ければ据え置き');
         $this->assertSame([$progress], $this->repository->persisted);
