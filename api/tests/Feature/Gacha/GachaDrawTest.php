@@ -8,6 +8,8 @@ use App\Models\Master\MstGachaCost;
 use App\Models\Master\MstGachaPrize;
 use App\Models\Master\MstGachaRarityRate;
 use App\Models\Master\MstGachaStep;
+use App\Models\Master\MstGachaStepBonus;
+use App\Models\Master\MstGachaStepBonusContent;
 use App\Models\Master\MstItem;
 use App\Models\Shard\TrxEquipment;
 use App\Models\Shard\TrxItem;
@@ -681,6 +683,149 @@ class GachaDrawTest extends TestCase
         $response = $this->drawOnce();
 
         $this->assertSame(GameErrorCode::GACHA_DAILY_LIMIT_EXCEEDED, $response->json('error_code'));
+    }
+
+    /**
+     * Test: 選択式のボーナスで候補 ID が無いと 19008。コスト・進行・履歴は残らない（ロールバック）
+     */
+    public function test_choice_draw_without_candidate_returns_19008_and_rolls_back(): void
+    {
+        $this->createChoiceGachaMasterData();
+        $this->seedFreeDiamond($this->testPlayerId, 1000);
+
+        $response = $this->postDraw(self::CHOICE_GACHA_ID, 1);
+
+        $response->assertStatus(299);
+        $this->assertSame(GameErrorCode::GACHA_CANDIDATE_REQUIRED, $response->json('error_code'));
+        $this->assertChoiceDrawRolledBack();
+    }
+
+    /**
+     * Test: 選択式のボーナスで候補 ID が存在しない・ボーナスと不一致なら 19007。ロールバックされる
+     */
+    public function test_choice_draw_with_invalid_candidate_returns_19007_and_rolls_back(): void
+    {
+        $this->createChoiceGachaMasterData();
+        $this->seedFreeDiamond($this->testPlayerId, 1000);
+
+        $response = $this->postDraw(self::CHOICE_GACHA_ID, 1, 'no_such_candidate');
+
+        $response->assertStatus(299);
+        $this->assertSame(GameErrorCode::GACHA_CANDIDATE_NOT_FOUND, $response->json('error_code'));
+        $this->assertChoiceDrawRolledBack();
+    }
+
+    /**
+     * Test: 有効な候補 ID なら 200。候補の景品が付与され、コストと進行が 1 回分だけ反映される
+     */
+    public function test_choice_draw_with_valid_candidate_succeeds(): void
+    {
+        $this->createChoiceGachaMasterData();
+        $this->seedFreeDiamond($this->testPlayerId, 1000);
+
+        $response = $this->postDraw(self::CHOICE_GACHA_ID, 1, self::CHOICE_CANDIDATE_ID);
+
+        $response->assertStatus(200);
+        $this->assertCount(1, $response->json('prize_list'));
+        $this->assertSame(900, $this->freeDiamondAmount());
+        $this->assertSame(1, (int) $this->choiceTrxGachaRow()->daily_draw_count);
+    }
+
+    private const CHOICE_GACHA_ID = 'test_gacha_choice';
+
+    private const CHOICE_CANDIDATE_ID = 'test_choice_candidate_gold';
+
+    /**
+     * 選択式（choice）のボーナスを 1 回目に持つガチャを作る
+     */
+    private function createChoiceGachaMasterData(): void
+    {
+        MstGacha::create([
+            'id' => self::CHOICE_GACHA_ID,
+            'deploy_key' => 2026010101,
+            'sort_desc' => 100,
+            'is_active' => true,
+            'start_at' => ClockUtility::now()->subDay(),
+            'end_at' => ClockUtility::now()->addDay(),
+            'daily_limit' => 0,
+            'has_step_up' => true,
+        ]);
+
+        MstGachaCost::create([
+            'id' => self::CHOICE_GACHA_ID.'_cost_1',
+            'deploy_key' => 2026010101,
+            'mst_gacha_id' => self::CHOICE_GACHA_ID,
+            'draw_count' => 1,
+            'cost_type' => 'diamond',
+            'cost_mst_id' => 'diamond',
+            'cost_amount' => 100,
+        ]);
+
+        MstGachaStep::create([
+            'deploy_key' => 2026010101,
+            'id' => self::CHOICE_GACHA_ID.'_step_1',
+            'mst_gacha_id' => self::CHOICE_GACHA_ID,
+            'step_number' => 1,
+            'draw_count' => 1,
+            'is_loop_start' => true,
+            'is_active' => true,
+        ]);
+
+        MstGachaStepBonus::create([
+            'deploy_key' => 2026010101,
+            'id' => self::CHOICE_GACHA_ID.'_bonus_1',
+            'mst_gacha_step_id' => self::CHOICE_GACHA_ID.'_step_1',
+            'position' => 1,
+            'bonus_count' => 1,
+            'selection_type' => 'choice',
+            'bonus_rarity' => 3,
+            'bonus_content_type' => null,
+            'is_pickup_only' => false,
+            'is_active' => true,
+        ]);
+
+        MstGachaStepBonusContent::create([
+            'deploy_key' => 2026010101,
+            'id' => self::CHOICE_CANDIDATE_ID,
+            'mst_gacha_step_bonus_id' => self::CHOICE_GACHA_ID.'_bonus_1',
+            'content_type' => 'item',
+            'content_mst_id' => 'test_item_gold',
+            'content_quantity' => 1,
+            'amount' => 1,
+            'weight' => 1,
+            'sort_order' => 0,
+            'is_active' => true,
+        ]);
+
+        $this->refreshMstCache();
+    }
+
+    private function postDraw(string $gachaId, int $drawCount, ?string $candidateId = null): TestResponse
+    {
+        $body = ['mst_gacha_id' => $gachaId, 'draw_count' => $drawCount];
+        if ($candidateId !== null) {
+            $body['selected_candidate_id'] = $candidateId;
+        }
+
+        return $this->withHeaders(['Authorization' => 'Bearer '.$this->testAccessToken])
+            ->postJson('/api/gacha/draw', $body);
+    }
+
+    private function choiceTrxGachaRow(): ?object
+    {
+        return DB::connection($this->playerConnection($this->testPlayerId))->table('trx_gacha')
+            ->where('sys_player_id', $this->testPlayerId)->where('mst_gacha_id', self::CHOICE_GACHA_ID)->first();
+    }
+
+    /**
+     * 失敗した選択式の引きで、コストは残り、進行と履歴は作られない
+     */
+    private function assertChoiceDrawRolledBack(): void
+    {
+        $this->assertSame(1000, $this->freeDiamondAmount());
+        $this->assertNull($this->choiceTrxGachaRow());
+        $this->assertSame(0, DB::connection($this->playerLogConnection($this->testPlayerId))
+            ->table('log_action_gacha_draw')->where('sys_player_id', $this->testPlayerId)->count());
     }
 
     private function setPlayerDiamond(int $amount): void
