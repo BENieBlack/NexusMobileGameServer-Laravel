@@ -128,9 +128,6 @@ return new class extends Migration
             $table->string('mst_gacha_id')->comment('ガチャID');
             $table->unsignedInteger('step_number')->comment('ステップ番号（1, 2, 3...）');
             $table->unsignedInteger('draw_count')->default(10)->comment('実行回数（通常10連）');
-            $table->enum('cost_type', ['diamond', 'paid_diamond', 'item'])->nullable()->comment('コストタイプ上書き（NULL=通常設定を使用）');
-            $table->string('cost_mst_id')->nullable()->comment('コストID上書き（itemの場合）');
-            $table->unsignedInteger('cost_amount')->nullable()->comment('コスト量上書き（NULL=通常設定を使用）');
             $table->boolean('is_loop_start')->default(false)->comment('ループ開始ステップか（このステップ以降繰り返す）');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');

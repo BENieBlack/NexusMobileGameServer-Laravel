@@ -462,6 +462,186 @@ class GachaDrawTest extends TestCase
         $this->assertSame(1000, $this->freeDiamondAmount());
     }
 
+    /**
+     * Test: 1 回引くと、応答の日次・累計は DB の値と一致する（二重に足されない）
+     */
+    public function test_single_draw_response_matches_db_counts(): void
+    {
+        $response = $this->drawOnce();
+
+        $response->assertStatus(200);
+        $this->assertSame(1, $response->json('daily_draw_count'));
+        $this->assertSame(1, $response->json('total_draw_count'));
+        $this->assertSame($this->trxGachaRow()->daily_draw_count, $response->json('daily_draw_count'));
+        $this->assertSame($this->trxGachaRow()->total_draw_count, $response->json('total_draw_count'));
+    }
+
+    /**
+     * Test: 10 連は日次・累計とも +10。応答は DB と一致する
+     */
+    public function test_ten_draw_adds_ten_to_daily_and_total_and_matches_response(): void
+    {
+        $response = $this->drawTimes(10);
+
+        $response->assertStatus(200);
+        $this->assertCount(10, $response->json('prize_list'));
+        $row = $this->trxGachaRow();
+        $this->assertSame(10, $row->daily_draw_count);
+        $this->assertSame(10, $row->total_draw_count);
+        $this->assertSame(10, $response->json('daily_draw_count'));
+        $this->assertSame(10, $response->json('total_draw_count'));
+        $this->assertSame(10, $response->json('trx_gacha.daily_draw_count'));
+        $this->assertSame(10, $response->json('trx_gacha.total_draw_count'));
+    }
+
+    /**
+     * Test: 1 回の後の 10 連で、応答は加算後の値（11）で DB と一致する
+     */
+    public function test_draw_after_draw_accumulates_once(): void
+    {
+        $this->seedFreeDiamond($this->testPlayerId, 2000);
+        $this->drawOnce()->assertStatus(200);
+
+        $response = $this->drawTimes(10);
+
+        $response->assertStatus(200);
+        $row = $this->trxGachaRow();
+        $this->assertSame(11, $row->daily_draw_count);
+        $this->assertSame(11, $row->total_draw_count);
+        $this->assertSame(11, $response->json('daily_draw_count'));
+        $this->assertSame(11, $response->json('total_draw_count'));
+    }
+
+    /**
+     * Test: 日次の上限。残り 1 回で 10 連は 19004、何も変わらない
+     */
+    public function test_ten_draw_with_one_remaining_is_rejected_by_daily_limit(): void
+    {
+        $this->setDailyLimit(10);
+        $this->seedFreeDiamond($this->testPlayerId, 2000);
+        $this->drawTimes(1)->assertStatus(200);
+        $this->drawTimes(1)->assertStatus(200);
+        $this->drawTimes(1)->assertStatus(200);
+        $this->drawTimes(1)->assertStatus(200);
+        $this->drawTimes(1)->assertStatus(200);
+        $this->drawTimes(1)->assertStatus(200);
+        $this->drawTimes(1)->assertStatus(200);
+        $this->drawTimes(1)->assertStatus(200);
+        $this->drawTimes(1)->assertStatus(200);
+        // 9 回引いたので残り 1 回
+        $diamondBefore = $this->freeDiamondAmount();
+
+        $response = $this->drawTimes(10);
+
+        $response->assertStatus(299);
+        $this->assertSame(GameErrorCode::GACHA_DAILY_LIMIT_EXCEEDED, $response->json('error_code'));
+        $this->assertSame($diamondBefore, $this->freeDiamondAmount());
+        $this->assertSame(9, $this->trxGachaRow()->daily_draw_count);
+
+        // 残り 1 回の 1 回引きは通り、上限ちょうど（10）になる。その次は 19004
+        $this->drawTimes(1)->assertStatus(200);
+        $this->assertSame(10, $this->trxGachaRow()->daily_draw_count);
+        $this->drawTimes(1)->assertStatus(299);
+    }
+
+    /**
+     * Test: 日次の上限。残り 10 回なら 10 連は通る（ちょうど上限になる）
+     */
+    public function test_ten_draw_with_ten_remaining_passes_daily_limit(): void
+    {
+        $this->setDailyLimit(10);
+
+        $response = $this->drawTimes(10);
+
+        $response->assertStatus(200);
+        $this->assertSame(10, $this->trxGachaRow()->daily_draw_count);
+        $this->assertSame(10, $response->json('daily_draw_count'));
+
+        // 次は上限超過
+        $this->drawTimes(1)->assertStatus(299);
+    }
+
+    /**
+     * Test: 応答の trx_gacha は単数のオブジェクトで、updated_resources には載らない
+     */
+    public function test_response_has_trx_gacha_object_outside_updated_resources(): void
+    {
+        $response = $this->drawOnce();
+
+        $response->assertStatus(200);
+        $trxGacha = $response->json('trx_gacha');
+        $this->assertSame(
+            ['current_step', 'daily_draw_count', 'daily_reset_at', 'is_delete', 'mst_gacha_id', 'total_draw_count'],
+            collect(array_keys($trxGacha))->sort()->values()->all()
+        );
+        $this->assertSame($this->testGachaId, $trxGacha['mst_gacha_id']);
+        $this->assertSame(1, $trxGacha['current_step']);
+        $this->assertFalse($trxGacha['is_delete']);
+        $this->assertArrayNotHasKey('total_reset_at', $trxGacha);
+        $this->assertArrayNotHasKey('sys_player_id', $trxGacha);
+
+        // daily_reset_at は DB の値（ISO 8601 にそろえたもの）
+        $dbValue = $this->trxGachaRow()->daily_reset_at;
+        $this->assertSame(ClockUtility::parse($dbValue)->toIso8601String(), $trxGacha['daily_reset_at']);
+
+        $this->assertArrayNotHasKey('trx_gacha', $response->json('updated_resources'));
+        $this->assertArrayNotHasKey('trx_gacha_list', $response->json('updated_resources'));
+    }
+
+    /**
+     * Test: last_login_at が区切りより前なら DAY_CHANGED（1700）。書き込みは起きない
+     */
+    public function test_draw_returns_day_changed_when_last_login_is_before_day_start(): void
+    {
+        $this->setLastLoginAt(ClockUtility::calcGameDayStart()->subSecond()->format('Y-m-d H:i:s'));
+
+        $response = $this->drawOnce();
+
+        $response->assertStatus(299);
+        $this->assertSame(GameErrorCode::DAY_CHANGED, $response->json('error_code'));
+        $this->assertSame(1700, $response->json('error_code'));
+        $this->assertSame(1000, $this->freeDiamondAmount());
+        $this->assertNull($this->trxGachaRow());
+        $this->assertSame(0, DB::connection($this->playerLogConnection($this->testPlayerId))
+            ->table('log_action_gacha_draw')->where('sys_player_id', $this->testPlayerId)->count());
+    }
+
+    /**
+     * Test: last_login_at が区切りちょうど以上なら通る
+     */
+    public function test_draw_passes_when_last_login_is_at_or_after_day_start(): void
+    {
+        $this->setLastLoginAt(ClockUtility::calcGameDayStart()->format('Y-m-d H:i:s'));
+
+        $this->drawOnce()->assertStatus(200);
+    }
+
+    private function trxGachaRow(): ?object
+    {
+        return DB::connection($this->playerConnection($this->testPlayerId))->table('trx_gacha')
+            ->where('sys_player_id', $this->testPlayerId)->where('mst_gacha_id', $this->testGachaId)->first();
+    }
+
+    private function drawTimes(int $drawCount): TestResponse
+    {
+        return $this->withHeaders(['Authorization' => 'Bearer '.$this->testAccessToken])
+            ->postJson('/api/gacha/draw', [
+                'mst_gacha_id' => $this->testGachaId,
+                'draw_count' => $drawCount,
+            ]);
+    }
+
+    private function setDailyLimit(int $dailyLimit): void
+    {
+        DB::connection('master')->table('mst_gacha')->where('id', $this->testGachaId)->update(['daily_limit' => $dailyLimit]);
+        $this->refreshMstCache();
+    }
+
+    private function setLastLoginAt(string $lastLoginAt): void
+    {
+        DB::connection('system')->table('sys_player')->where('id', $this->testPlayerId)->update(['last_login_at' => $lastLoginAt]);
+    }
+
     private function drawOnce(): TestResponse
     {
         return $this->withHeaders(['Authorization' => 'Bearer '.$this->testAccessToken])
