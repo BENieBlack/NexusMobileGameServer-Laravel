@@ -878,6 +878,8 @@ class GachaDrawTest extends TestCase
         $first = $this->postDrawWithKey('req-gacha-day-changed-1');
         $first->assertStatus(299);
         $this->assertSame(GameErrorCode::DAY_CHANGED, $first->json('error_code'));
+        $this->assertSame(0, DB::connection($this->playerLogConnection($this->testPlayerId))
+            ->table('log_action_gacha_draw')->where('sys_player_id', $this->testPlayerId)->count());
 
         // 同じキーの再送は、キャッシュから同じ 1700 が返る（コスト・履歴は書かれない）
         $replay = $this->postDrawWithKey('req-gacha-day-changed-1');
@@ -886,6 +888,8 @@ class GachaDrawTest extends TestCase
         $this->assertSame('HIT', $replay->headers->get('X-Idempotency-Cache'));
         $this->assertSame(1000, $this->freeDiamondAmount());
         $this->assertNull($this->trxGachaRow());
+        $this->assertSame(0, DB::connection($this->playerLogConnection($this->testPlayerId))
+            ->table('log_action_gacha_draw')->where('sys_player_id', $this->testPlayerId)->count());
     }
 
     private function postDrawWithKey(string $uniqueRequestId): TestResponse
