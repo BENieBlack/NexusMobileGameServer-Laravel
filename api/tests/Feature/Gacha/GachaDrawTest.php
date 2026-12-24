@@ -17,8 +17,10 @@ use App\Models\Shard\TrxUnit;
 use App\Models\System\SysPlayer;
 use App\Models\System\SysPlayerDevice;
 use App\Models\System\SysPlayerToken;
+use App\Persistence\ApiSession;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Nexus\Core\UnitOfWork\Contracts\QueryManagerInterface;
 use Nexus\Core\Utilities\ClockUtility;
 use NexusAuth\Services\TokenService;
 use Tests\RefreshMultipleDatabases;
@@ -826,6 +828,79 @@ class GachaDrawTest extends TestCase
         $this->assertNull($this->choiceTrxGachaRow());
         $this->assertSame(0, DB::connection($this->playerLogConnection($this->testPlayerId))
             ->table('log_action_gacha_draw')->where('sys_player_id', $this->testPlayerId)->count());
+    }
+
+    /**
+     * Test: login で日次をリセットした直後の draw は、区切りを書き直さず、回数は 0 から数える（設計 C10(5)）
+     */
+    public function test_draw_after_login_reset_keeps_the_boundary_and_counts_from_zero(): void
+    {
+        $start = ClockUtility::calcGameDayStart();
+        // 前の日の行（区切りより前）。login で日次の回数は 0 に戻る
+        DB::connection($this->playerConnection($this->testPlayerId))->table('trx_gacha')->insert([
+            'sys_player_id' => $this->testPlayerId,
+            'mst_gacha_id' => $this->testGachaId,
+            'current_step' => 1,
+            'daily_draw_count' => 5,
+            'daily_reset_at' => $start->copy()->subSecond()->format('Y-m-d H:i:s'),
+            'total_draw_count' => 5,
+            'total_reset_at' => $start->copy()->subSecond()->format('Y-m-d H:i:s'),
+            'is_delete' => false,
+        ]);
+        $this->seedFreeDiamond($this->testPlayerId, 1000);
+
+        ApiSession::clearForTest();
+        app(QueryManagerInterface::class)->clear();
+        $this->withHeaders(['Authorization' => 'Bearer '.$this->testAccessToken])->postJson('/api/auth/login')->assertOk();
+        $this->assertSame($start->format('Y-m-d H:i:s'), (string) $this->storedProgress()->daily_reset_at);
+        $this->assertSame(0, (int) $this->storedProgress()->daily_draw_count);
+
+        ApiSession::clearForTest();
+        app(QueryManagerInterface::class)->clear();
+        $response = $this->drawTimes(1);
+
+        $response->assertStatus(200);
+        $row = $this->storedProgress();
+        $this->assertSame(1, (int) $row->daily_draw_count);
+        $this->assertSame(6, (int) $row->total_draw_count);
+        // draw の checkAndResetDaily は区切りを書き直さない（now にしない）
+        $this->assertSame($start->format('Y-m-d H:i:s'), (string) $row->daily_reset_at);
+    }
+
+    /**
+     * Test: 1700 は冪等に保存される。同じキーの再送は HIT で 1700 を返し、コスト・履歴は書かれない
+     */
+    public function test_day_changed_error_is_replayed_from_idempotency_cache(): void
+    {
+        $this->setLastLoginAt(ClockUtility::calcGameDayStart()->subSecond()->format('Y-m-d H:i:s'));
+        $this->seedFreeDiamond($this->testPlayerId, 1000);
+
+        $first = $this->postDrawWithKey('req-gacha-day-changed-1');
+        $first->assertStatus(299);
+        $this->assertSame(GameErrorCode::DAY_CHANGED, $first->json('error_code'));
+        $this->assertSame(0, DB::connection($this->playerLogConnection($this->testPlayerId))
+            ->table('log_action_gacha_draw')->where('sys_player_id', $this->testPlayerId)->count());
+
+        // 同じキーの再送は、キャッシュから同じ 1700 が返る（コスト・履歴は書かれない）
+        $replay = $this->postDrawWithKey('req-gacha-day-changed-1');
+        $replay->assertStatus(299);
+        $this->assertSame(GameErrorCode::DAY_CHANGED, $replay->json('error_code'));
+        $this->assertSame('HIT', $replay->headers->get('X-Idempotency-Cache'));
+        $this->assertSame(1000, $this->freeDiamondAmount());
+        $this->assertNull($this->trxGachaRow());
+        $this->assertSame(0, DB::connection($this->playerLogConnection($this->testPlayerId))
+            ->table('log_action_gacha_draw')->where('sys_player_id', $this->testPlayerId)->count());
+    }
+
+    private function postDrawWithKey(string $uniqueRequestId): TestResponse
+    {
+        ApiSession::clearForTest();
+        app(QueryManagerInterface::class)->clear();
+
+        return $this->withHeaders([
+            'Authorization' => 'Bearer '.$this->testAccessToken,
+            'X-Unique-Request-Identifier' => $uniqueRequestId,
+        ])->postJson('/api/gacha/draw', ['mst_gacha_id' => $this->testGachaId, 'draw_count' => 1]);
     }
 
     private function setPlayerDiamond(int $amount): void
