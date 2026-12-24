@@ -52,7 +52,7 @@
 | --- | --- | --- | --- |
 | prize_list | array | 不可 | 景品の配列（抽選の順。要素は下表。`draw_count` と同じ件数） |
 | current_step | int | 不可 | 引いた後の現在のステップ番号（ステップ式でないガチャでは、引く前の値のまま。初回は 1） |
-| daily_draw_count | int | 不可 | 本日（区切りで数える）の引いた**回数**。10 回引いても +1（回数の単位は「操作の回数」。景品の個数ではない）。**応答の値は、引いた後の DB の値と一致させる契約**（現行は二重に +1 されて DB より 1 多く返る。読んだ。S3 で直す。8 節 C7） |
+| daily_draw_count | int | 不可 | 本日（区切りで数える）の引いた**回数**。10 連は 10 回として数える（Q2 の決定。景品の個数ではなく、引いた回数）。**応答の値は、引いた後の DB の値と一致させる契約**（現行は日次が +1 で数えられ、応答は二重に足されて DB と合わない。読んだ。S3 で直す。8 節 C7） |
 | total_draw_count | int | 不可 | 累計の引いた回数。10 回引くと +10。**応答の値は、引いた後の DB の値と一致させる契約**（現行は二重に加算されて DB より 10 多く返る。読んだ。S3 で直す。8 節 C7） |
 | has_next_step | bool | 不可 | 次のステップがあるか（`next_step_info` が null でないときだけ true） |
 | next_step_info | object | **null 可** | ステップ式で次のステップがあるときだけ入る。`{ "step_number": int, "draw_count": int }`（下の注） |
@@ -100,7 +100,7 @@
 | 19001 | GACHA_NOT_FOUND | `mst_gacha_id` のマスターが無い |
 | 19002 | GACHA_INACTIVE | マスターはあるが `is_active` が偽 |
 | 19003 | GACHA_NOT_AVAILABLE | 開催期間の外（開始前・終了後）。イベントに入っているガチャはイベントのプレイ期間で判定する |
-| 19004 | GACHA_DAILY_LIMIT_EXCEEDED | 日次の上限（`daily_limit` が 0 より大きい）に達している。回数は「操作の回数」で数える |
+| 19004 | GACHA_DAILY_LIMIT_EXCEEDED | 日次の上限（`daily_limit` が 0 より大きい）を超える。回数は「引いた回数」で数える（10 連は 10 回）。判定は `daily_draw_count + drawCount > daily_limit`（残り 1 回で 10 連は拒否。残り 10 回なら 10 連は通る） |
 | 19005 | GACHA_COST_NOT_FOUND | 指定した `draw_count` のコストのマスターが無い。コストの種類が不明（`diamond` `paid_diamond` `item` 以外）・`item` なのに `cost_mst_id` が無いときも同じコード |
 | 19006 | GACHA_STEP_NOT_FOUND | ステップのマスターが見つからない。**現行では出ない**（定義のみ。`api/app`・`packages` で投げる箇所が見つからない。読んだ）。出すかは S3 で決める |
 | 19007 | GACHA_CANDIDATE_NOT_FOUND | 選んだ候補が存在しない。**現行では出ない**（パッケージは `GachaDrawException`（`CODE_INVALID_CANDIDATE`）を投げるが、`GameException` への変換が無い。読んだ）。**S3 で出すようにする**（8 節 C6） |
@@ -253,7 +253,7 @@
 | C3 | 開催中のガチャの列挙 | 7 節（`queryOrMemory()` の全件に `is_active`・期間（イベント優先）の判定を掛ける。判定は draw の検証と部品を共通にする） |
 | C4 | `TrxGacha` の `toResponseArray` | `daily_reset_at`・`total_reset_at` を応答に出さない（3.2 節） |
 | C5 | テスト | login の `trx_gacha_list`（行あり・行なし・区切りの前後）、`daily_reset_at`（行がある場合は DB の値、行が無い場合は `calcGameDayStart()`。`DAY_START_TIME` の変更。区切りの前後）、draw の 299（19001〜19004 など）・冪等 HIT・ロックの競合 |
-| C7 | 日次・累計の回数の二重加算 | 現行は `GachaProgressService::updateProgress` が日次の回数に +1、累計の回数に `+ drawCount` をし、`DrawUseCase` の応答が `getDailyDrawCount() + 1` と `getTotalDrawCount() + drawCount` をさらに足す（読んだ。日次は DB の c+1 に対し応答は c+2。累計は 10 連で DB より 10 多い）。加算を 1 か所（`updateProgress` の後の値）にし、応答は加算後の値をそのまま返す。テストで DB と応答の一致（日次・累計の両方、1 回と 10 回の引き）を確かめる。**累計を含める追記は design-change（2026-12-24）で、この行が正**
+| C7 | 日次・累計の回数の二重加算 | 現行は `GachaProgressService::updateProgress` が日次の回数に +1、累計の回数に `+ drawCount` をし、`DrawUseCase` の応答が `getDailyDrawCount() + 1` と `getTotalDrawCount() + drawCount` をさらに足す（読んだ。日次は DB の c+1 に対し応答は c+2。累計は 10 連で DB より 10 多い）。加算を 1 か所（`updateProgress` の後の値）にし、応答は加算後の値をそのまま返す。テストで DB と応答の一致（日次・累計の両方、1 回と 10 回の引き）を確かめる。日次の上限は境界を確かめる（残り 1 回で 10 連は 19004、残り 10 回で 10 連は通る）。**累計を含める追記は design-change（2026-12-24）で、この行が正**
 | C6 | `GachaDrawException` の変換 | `GachaDrawException` を `GameException`（19007・19008 ほか。2.4 節）に変換する。現行は変換が無く、19006〜19010 は投げる箇所が無い（読んだ） |
 | C9 | 日跨ぎの判定の追加 | (1) Post の項目は足さない（`DrawRequest` は変えない）。(2) `packages/nexus-login/src/Exceptions/LoginErrorCode.php` を新設し `DAY_CHANGED = 1700` を置く（nexus-login の範囲 1700〜1799）。`GameErrorCode` には `const DAY_CHANGED = LoginErrorCode::DAY_CHANGED;` の参照だけを足す。(3) コストの存在の後・BEGIN の前の検証で、`sys_player.last_login_at`（`SysPlayer` から読む）と `calcGameDayStart()` を比べ、`last_login_at` の方が小さければ 1700（4 節）。(4) draw の応答に `trx_gacha`（`daily_reset_at` を含む。`updated_resources` の外側）を足す。(5) login の `daily_reset_at` を返す（C1。C10 で DB の値を更新する）。(6) テスト: `last_login_at` が区切り以上で通る・区切りより前だと 1700（書き込みなし）・1700 が冪等で保存される・応答の値が引いた後の値 |
 | C10 | login で日次のリセットを永続化する | login で、区切りを過ぎた `trx_gacha` の行の `daily_reset_at`（今日の区切りへ）と `daily_draw_count`（0 へ）を更新する（3.3 節。同じ login の `executeWithTransaction` の中。shard の書き込み。行は作らない）。テスト: (1) 区切りを過ぎた行が login で更新され、`trx_gacha_list` の `daily_draw_count` が 0・`daily_reset_at` が今日の区切りになる、(2) 行が無いときに行を作らない（既定値で返し、`daily_reset_at` は `calcGameDayStart()`）、(3) 同じ日の 2 回目の login で更新しない（`updated_at` なども変わらない）、(4) 区切りの前（更新しない）・後（更新する）の境界、(5) 更新後に draw の `checkAndResetDaily` が何もしない |
