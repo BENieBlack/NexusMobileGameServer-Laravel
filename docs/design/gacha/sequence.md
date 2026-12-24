@@ -196,7 +196,7 @@ sequenceDiagram
     S->>MST: 【追加】読む: mst_gacha の全件（キャッシュ）、イベントの期間（EventPeriodResolver）
     Note over S: 【追加】開催中のガチャ（is_active ＋ 期間。イベントに入っていればイベントのプレイ期間）を決め、<br/>行が無いガチャは既定値（current_step=1、回数 0）の要素にする（行は作らない）
     Note over S: 【追加】更新の対象は daily_reset_at が calcGameDayStart（DAY_START_TIME）より前（または null）の既存の行だけ<br/>（draw の checkAndResetDaily と同じ判定式。同じ日の 2 回目の login では対象が無く、更新しない）。trx_gacha_list の日次回数は更新後の値
-    Note over S: 【追加】daily_reset_at = 行の daily_reset_at の最大値（更新後。api.md 3.1 節。行が無いガチャの既定値だけ calcGameDayStart()。ISO 8601。参考の値。日跨ぎの判定の基準ではなく、draw の Post には入れない）
+    Note over S: 【追加】daily_reset_at = 行の daily_reset_at の最大値（更新後。api.md 3.1 節。行が 1 つも無いときだけ calcGameDayStart()。ISO 8601。参考の値。日跨ぎの判定の基準ではなく、draw の Post には入れない）
     S->>SYS: 既存: カレンダー用の読み取り
     Note over S,TRX: コミット（既存と同じ。ガチャの追加による書き込みは、区切りを過ぎた trx_gacha の更新だけ。shard）
     end
