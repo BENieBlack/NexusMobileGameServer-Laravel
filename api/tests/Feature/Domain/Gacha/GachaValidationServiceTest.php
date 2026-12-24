@@ -128,7 +128,7 @@ class GachaValidationServiceTest extends TestCase
     {
         $mstGacha = $this->makeGacha(['daily_limit' => 0]);
 
-        $this->service->validateDailyLimit($mstGacha, 9999);
+        $this->service->validateDailyLimit($mstGacha, 9999, 10);
 
         $this->addToAssertionCount(1);
     }
@@ -138,7 +138,30 @@ class GachaValidationServiceTest extends TestCase
     {
         $mstGacha = $this->makeGacha(['daily_limit' => 3]);
 
-        $this->service->validateDailyLimit($mstGacha, 2);
+        // 2 回引いた後の 1 連は、上限の 3 回ちょうどまで通る
+        $this->service->validateDailyLimit($mstGacha, 2, 1);
+
+        $this->addToAssertionCount(1);
+    }
+
+    #[Test]
+    public function 残りを超える連は弾く(): void
+    {
+        $mstGacha = $this->makeGacha(['daily_limit' => 10]);
+
+        // 残り 1 回のところへ 10 連は、上限を超えるので拒否
+        $this->expectGameException(GameErrorCode::GACHA_DAILY_LIMIT_EXCEEDED);
+
+        $this->service->validateDailyLimit($mstGacha, 9, 10);
+    }
+
+    #[Test]
+    public function 上限ちょうどの連は通す(): void
+    {
+        $mstGacha = $this->makeGacha(['daily_limit' => 10]);
+
+        // 今日 0 回のところへ 10 連は、上限の 10 回ちょうどなので通す
+        $this->service->validateDailyLimit($mstGacha, 0, 10);
 
         $this->addToAssertionCount(1);
     }
@@ -150,8 +173,8 @@ class GachaValidationServiceTest extends TestCase
 
         $this->expectGameException(GameErrorCode::GACHA_DAILY_LIMIT_EXCEEDED);
 
-        // 上限と同数でもう引けない
-        $this->service->validateDailyLimit($mstGacha, 3);
+        // 上限と同数でもう引けない（1 連でも超える）
+        $this->service->validateDailyLimit($mstGacha, 3, 1);
     }
 
     #[Test]

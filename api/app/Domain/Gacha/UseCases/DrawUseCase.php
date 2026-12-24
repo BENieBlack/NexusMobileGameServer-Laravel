@@ -70,7 +70,7 @@ class DrawUseCase extends _BaseUseCase
             $progress = $this->progressService->checkAndResetDaily($progress);
 
             // 3. 日次制限チェック
-            $this->validationService->validateDailyLimit($mstGacha, $progress->getDailyDrawCount());
+            $this->validationService->validateDailyLimit($mstGacha, $progress->getDailyDrawCount(), $drawCount);
 
             // 4. コスト消費
             $this->costService->consumeCost($sysPlayerId, $cost);
@@ -115,8 +115,9 @@ class DrawUseCase extends _BaseUseCase
             return new DrawResponse(
                 prizes: $prizes,
                 currentStep: $nextStep ?? $currentStep,
-                dailyDrawCount: $progress->getDailyDrawCount() + 1,
-                totalDrawCount: $progress->getTotalDrawCount() + $drawCount,
+                // 加算は updateProgress の 1 か所だけ。応答は加算後の値をそのまま返す（設計 C7）
+                dailyDrawCount: $progress->getDailyDrawCount(),
+                totalDrawCount: $progress->getTotalDrawCount(),
                 hasNextStep: $nextStepInfo !== null,
                 nextStepInfo: $nextStepInfo,
             );

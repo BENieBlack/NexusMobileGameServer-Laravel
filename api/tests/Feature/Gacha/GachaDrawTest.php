@@ -462,6 +462,59 @@ class GachaDrawTest extends TestCase
         $this->assertSame(1000, $this->freeDiamondAmount());
     }
 
+    /**
+     * 1 連と 10 連の後、応答の日次・累計は、DB に保存された値と一致する（加算は 1 回だけ）
+     */
+    public function test_draw_response_counts_match_the_stored_progress_for_one_and_ten_draws(): void
+    {
+        $this->setPlayerDiamond(10000);
+
+        $this->drawOnce()->assertOk();
+        $afterOne = $this->storedProgress();
+        $this->assertSame(1, $afterOne->daily_draw_count);
+        $this->assertSame(1, $afterOne->total_draw_count);
+
+        $response = $this->withHeaders(['Authorization' => 'Bearer '.$this->testAccessToken])
+            ->postJson('/api/gacha/draw', ['mst_gacha_id' => $this->testGachaId, 'draw_count' => 10]);
+        $response->assertOk();
+
+        $afterTen = $this->storedProgress();
+        $this->assertSame(11, $afterTen->daily_draw_count);
+        $this->assertSame(11, $afterTen->total_draw_count);
+        $this->assertSame($afterTen->daily_draw_count, $response->json('daily_draw_count'));
+        $this->assertSame($afterTen->total_draw_count, $response->json('total_draw_count'));
+    }
+
+    /**
+     * 日次の上限は引いた回数で数える。上限 10 のとき、10 連の後の 1 連は拒否される
+     */
+    public function test_daily_limit_counts_drawn_times_so_a_single_draw_after_a_ten_draw_is_refused(): void
+    {
+        $this->setPlayerDiamond(10000);
+        DB::connection('master')->table('mst_gacha')->where('id', $this->testGachaId)->update(['daily_limit' => 10]);
+        $this->refreshMstCache();
+
+        $this->withHeaders(['Authorization' => 'Bearer '.$this->testAccessToken])
+            ->postJson('/api/gacha/draw', ['mst_gacha_id' => $this->testGachaId, 'draw_count' => 10])
+            ->assertOk();
+
+        $response = $this->drawOnce();
+
+        $this->assertSame(GameErrorCode::GACHA_DAILY_LIMIT_EXCEEDED, $response->json('error_code'));
+    }
+
+    private function setPlayerDiamond(int $amount): void
+    {
+        DB::connection($this->playerConnection($this->testPlayerId))->table('trx_diamond_balance')
+            ->where('sys_player_id', $this->testPlayerId)->update(['current_amount' => $amount]);
+    }
+
+    private function storedProgress(): object
+    {
+        return DB::connection($this->playerConnection($this->testPlayerId))->table('trx_gacha')
+            ->where('sys_player_id', $this->testPlayerId)->where('mst_gacha_id', $this->testGachaId)->firstOrFail();
+    }
+
     private function drawOnce(): TestResponse
     {
         return $this->withHeaders(['Authorization' => 'Bearer '.$this->testAccessToken])

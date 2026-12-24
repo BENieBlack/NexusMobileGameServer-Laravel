@@ -81,15 +81,17 @@ class GachaValidationService
     }
 
     /**
-     * 日次実行制限を確認
+     * 日次実行制限を確認（引いた回数で数える。10 連は 10。設計 2.4 節・Q2）
+     *
+     * 今日の回数に今回引く回数を足して、上限を超えるなら拒否する（残り 1 回で 10 連は拒否）。
      *
      * @throws GameException
      */
-    public function validateDailyLimit(MstGacha $mstGacha, int $currentDailyCount): void
+    public function validateDailyLimit(MstGacha $mstGacha, int $currentDailyCount, int $drawCount): void
     {
         $dailyLimit = $mstGacha->getDailyLimit();
 
-        if ($dailyLimit > 0 && $currentDailyCount >= $dailyLimit) {
+        if ($dailyLimit > 0 && $currentDailyCount + $drawCount > $dailyLimit) {
             throw new GameException(
                 GameErrorCode::GACHA_DAILY_LIMIT_EXCEEDED,
                 "Daily gacha limit exceeded. Limit: {$dailyLimit}"
