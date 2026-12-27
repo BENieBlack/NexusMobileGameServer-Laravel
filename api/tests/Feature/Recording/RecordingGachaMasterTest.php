@@ -140,7 +140,7 @@ class RecordingGachaMasterTest extends RecordingTestCase
     }
 
     #[Test]
-    public function 本番では例外で止まり_既定の一覧のデプロイより後に入る(): void
+    public function 本番では例外で止まる(): void
     {
         $this->app['env'] = 'production';
         try {

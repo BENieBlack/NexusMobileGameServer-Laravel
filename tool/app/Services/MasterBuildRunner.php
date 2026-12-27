@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Exceptions\MasterDeployKeyException;
 use App\Exceptions\MasterDeployRunException;
 use Closure;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use JsonException;
 use Throwable;

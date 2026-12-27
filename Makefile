@@ -150,10 +150,10 @@ seed-recording: up ## 動画撮影用の既定シード（規約・ログイン�
 # RECORDING_PLAYER_MY_ID は RecordingLoginBonusProgressSeeder・RecordingMailboxSeeder・RecordingNotificationSeeder・RecordingNotificationManySeeder、RECORDING_LOGIN_BONUS_SCENARIO は RecordingLoginBonusProgressSeeder 用（README 参照。他のシナリオは読まない）
 # 録画用の版（7777777777）の配信ファイルを、ガチャの mst 8 表（内容の正本は RecordingGachaMasterSeeder）を含めて出し直す。
 # 現在の録画用の版の DB を基に、新しい版（版の DB・配信ファイル・sys の登録。start_at = 現在）を作る。古い版は残り、書き換えない。
-# 前提: 録画用の版が build 済み（シートを使えない環境は SOURCE=base で、基底の master DB〔make seed の内容〕から作る）。DRY_RUN=1 で検査だけ。local 専用（本番・staging は tool が拒否する）
+# 前提: 基底の master DB〔make seed の内容〕が揃っていること（R60。SOURCE 省略時は base。SOURCE=recording は既存の録画用の版から出し直す）。DRY_RUN=1 で検査だけ。local 専用（本番・staging は tool が拒否する）
 recording-gacha-delivery: up ## 録画用の版を、ガチャの mst 8 表を含めて新しい版として出し直す（配信ファイルも更新。SOURCE=base で基底の master DB から作る。DRY_RUN=1 で検査だけ）
 	@set -e; rows=$$($(DOCKER_COMPOSE) exec -T api-php php artisan recording:export-gacha-master); \
-	printf '%s' "$$rows" | $(DOCKER_COMPOSE) exec -T -e MASTER_DEPLOY_FIXED_KEY=7777777777 tool-php php -d memory_limit=512M artisan master:rebuild-recording --rows-file=- $(if $(SOURCE),--source=$(SOURCE)) $(if $(DRY_RUN),--dry-run)
+	printf '%s' "$$rows" | $(DOCKER_COMPOSE) exec -T -e MASTER_DEPLOY_FIXED_KEY=7777777777 tool-php php -d memory_limit=512M artisan master:rebuild-recording --rows-file=- --source=$(or $(SOURCE),base) $(if $(DRY_RUN),--dry-run)
 
 seed-recording-one: up ## 動画撮影用のシナリオを1つ流す（SEEDER=クラス名）。前提: make seed 済み
 	@test -n "$(SEEDER)" || { echo "SEEDER=<クラス名> を指定してください（一覧: api/database/seeders/Recording/README.md）"; exit 1; }
