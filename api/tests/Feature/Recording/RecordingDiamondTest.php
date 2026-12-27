@@ -115,6 +115,29 @@ class RecordingDiamondTest extends RecordingTestCase
     }
 
     #[Test]
+    public function 他の残高が5000を超える行があると何も書かずに例外で止まる(): void
+    {
+        $now = now()->toDateTimeString();
+        DB::connection(self::SHARD)->table('trx_diamond_balance')->insert([
+            'sys_player_id' => self::PLAYER, 'platform' => 'Google', 'billing_platform' => 'PlayStore',
+            'current_amount' => 6000, 'purchase_amount' => 6000, 'unit_price' => 1,
+            'is_delete' => false, 'created_at' => $now, 'updated_at' => $now,
+        ]);
+
+        try {
+            $this->app->make(RecordingDiamondSeeder::class)->run();
+            $this->fail('例外にならなかった');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('1 件', $e->getMessage());
+        }
+
+        $this->assertSame(['Apple' => 150, 'Google' => 0], $this->paid());
+        $this->assertSame(['Google' => 6000], $this->balance());
+        $this->assertSame(0, DB::connection(self::SHARD)->table('trx_diamond_balance')
+            ->where('sys_player_id', self::PLAYER)->where('billing_platform', RecordingDiamondSeeder::BILLING_PLATFORM)->count());
+    }
+
+    #[Test]
     public function 本番では例外で止まり値は変わらない(): void
     {
         $this->app->instance('env', 'production');
