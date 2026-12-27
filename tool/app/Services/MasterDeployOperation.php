@@ -251,4 +251,43 @@ abstract class MasterDeployOperation
     {
         $this->run->beginCreate($name);
     }
+
+    // ---- 版の DB の確定（build・録画用の再出力が共有。db.md 6.6） ----
+
+    /**
+     * 登録してよい版の DB がある状態にする
+     *
+     * 1. 既存の master があり、その DB が使える（dropped でない・実在・スキーマ版が基底と一致・往復検査が合う）→ 新しく作らず使う（R1）
+     * 2. 同じ名前の DB が既にある → sys に行があれば mst_database_collision（hash が違う・使えない旧 DB は手動で確認）。行が無い孤児は
+     *    中身（スキーマ版・往復検査）が成果物と一致すれば採用（この run が作ったものではないので created に入れない）、違えば collision
+     * 3. 上以外 → 新しく作る（作る直前に実行記録へ名前を書く）。作業用 DB から INSERT SELECT し、往復検査をかける
+     *
+     * @param  array{hash: string, schema_fingerprint: string, data_table_list: list<array{name: string, row_count: int, data_sha256: string}>}  $built
+     * @return array{name: string, reused: bool, restored: bool}
+     */
+    protected function ensureVersionDatabase(int $deployKey, array $built, string $work): array
+    {
+        $baseFingerprint = $this->databases->inspector->schemaFingerprint($this->databases->connection(), $this->databases->naming->baseDatabase());
+        $existing = DB::connection('system')->table('sys_deploy_master')->where('deploy_key', $deployKey)->where('hash', $built['hash'])->first();
+
+        $restored = false;
+        if ($existing !== null) {
+            if ($this->provisioner->isUsable($existing, $built['data_table_list'], $baseFingerprint)) {
+                return ['name' => (string) $existing->mst_database, 'reused' => true, 'restored' => false];
+            }
+            $restored = true;
+        }
+
+        // build の採用は「sys に行が無い孤児」だけ（行があれば collision）なので、採用してよい行 id は null
+        $created = $this->provisioner->provision(
+            $this->databases->naming->versionName($deployKey, $built['hash']),
+            $built['schema_fingerprint'],
+            $built['data_table_list'],
+            null,
+            fn (string $n) => $this->databases->rows->copyRows($this->databases->connection(), $work, $n),
+            $this->beginCreate(...),
+        );
+
+        return ['name' => $created['name'], 'reused' => $created['adopted'], 'restored' => $restored];
+    }
 }

@@ -108,6 +108,8 @@ class MasterDeployRunException extends RuntimeException
 
     public const SHEET_CHANGED_SINCE_BUILD = 'sheet_changed_since_build';
 
+    public const RECORDING_ROWS_INVALID = 'recording_rows_invalid';
+
     /**
      * @param  array<int, array<string, mixed>>  $errorList
      * @param  array<string, mixed>  $extra  error_total・error_count_by_code・compensated など、レスポンスへそのまま足す項目

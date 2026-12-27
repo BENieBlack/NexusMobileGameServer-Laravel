@@ -639,6 +639,8 @@ db.md 7.2 の `tool/config/master_deploy.php` を使う（キーは db.md のと
 | staging | `import` | 成果物のまま | なし | production の置き場（時間差で、同じ `start_at`） | `fixed_key_forbidden_envs` に含む |
 | 録画（ローカル） | `build` | `fixed_key = 7777777777` | 開発の別ディレクトリ（**仮置き**） | なし | 録画の版はこの build で作る（**決定**。R19。命名は他の版と同じ `…-master-7777777777-{HASH16}`） |
 
+録画の版は build で作る（撮影にはスプレッドシートを使わない。人の決定。2026-12-27。基底の master DB からの作成は db.md 11.2 のとおり）が、**ガチャの mst 8 表は録画用の内容（`RecordingGachaMasterSeeder::rows()`）を載せた新しい版として出し直す**（**決定**。人の決定 1。2026-12-27。db.md 11.2）。出し直しは tool の `php artisan master:rebuild-recording --rows-file=-`（`make recording-gacha-delivery`。role = build・固定キー 7777777777・本番/staging 拒否。**仮置き**）。版の DB は書き換えず、新しい版（版の DB・成果物・sys の登録）を作る。**録画用の版は、シート由来の build ではなく基底の master DB から作ってよい**（`--source=base`・`make recording-gacha-delivery SOURCE=base`。人の決定。2026-12-27。**仮置き**。基底が無い・`mst_` の表が無いときは何もせず理由を出して終了コード 4）。
+
 ### 15.2 成果物のストレージ（db.md 6.5.3）
 - Laravel の disk で抽象化する（決定）。`master_artifact`（自環境。書き込み可）・`master_artifact_upstream`（import の上流。**読み取りだけ**）・`asset_artifact`（アセット。設計は別の機能。R23）。
 - **ローカル**: `master_artifact` は `tool/public/masterdata`（`local`。tool-web の `/masterdata` で配る）、アセットは `tool/public/asset`（決定）。`master_artifact_upstream` はローカルでは別のディレクトリ（環境変数で指定。pull = ディレクトリのコピーで再現）。いずれも git に入れない（`.gitignore`。db.md 6.5.4）。

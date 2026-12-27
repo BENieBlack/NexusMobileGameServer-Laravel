@@ -4,6 +4,7 @@ namespace Database\Seeders\Recording;
 
 use Database\Seeders\Recording\Scenarios\RecordingAgreementSeeder;
 use Database\Seeders\Recording\Scenarios\RecordingDeploySeeder;
+use Database\Seeders\Recording\Scenarios\RecordingGachaMasterSeeder;
 use Database\Seeders\Recording\Scenarios\RecordingLoginBonusSeeder;
 
 /**
@@ -33,6 +34,8 @@ class RecordingSeeder extends RecordingScenarioSeeder
             RecordingDeploySeeder::class,
             RecordingAgreementSeeder::class,
             RecordingLoginBonusSeeder::class,
+            // 録画用の版の mst DB にガチャの 8 表を入れる（人の決定 1。db.md 11.2）。版の DB が無ければ何もしない
+            RecordingGachaMasterSeeder::class,
         ];
     }
 

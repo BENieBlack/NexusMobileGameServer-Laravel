@@ -109,9 +109,10 @@ abstract class MasterVersionedTestCase extends TestCase
      *
      * @param  list<array{0: string, 1: string, 2: string}>  $extraItems  mst_item に足す行（id・deploy_key・name）
      * @param  bool  $fixed  true なら $key を固定キー（予約キー）として build する
+     * @param  array<string, list<array<string, mixed>>>  $extraTables  シートに足す表（表名 => entry の一覧）
      * @return array<string, mixed> build の応答の deploy
      */
-    protected function buildVersion(int $key, string $variant = 'a', ?string $startAt = null, array $extraItems = [], bool $fixed = false): array
+    protected function buildVersion(int $key, string $variant = 'a', ?string $startAt = null, array $extraItems = [], bool $fixed = false, array $extraTables = []): array
     {
         Config::set('master_deploy.role', 'build');
         Config::set('master_deploy.fixed_key', $fixed ? $key : null);
@@ -128,6 +129,7 @@ abstract class MasterVersionedTestCase extends TestCase
             'mst_item__l10n' => [
                 $this->entry('mst_item__l10n', 'a', '2026010101', ['name' => 'エー'], 'ja'),
             ],
+            ...$extraTables,
         ]);
         $this->lastSheets = $sheets;
         $runner = new MasterBuildRunner(lock: $this->lock, sheetServiceFactory: $this->lastSheetFactory(), invalidator: $this->invalidator);

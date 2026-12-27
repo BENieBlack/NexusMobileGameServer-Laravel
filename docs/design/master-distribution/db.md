@@ -700,6 +700,10 @@ api 側は、**基底 DB を 1 つの版として登録すれば今まで通り�
 **キーは `7777777777`**（**決定**。Q2 は変わらない）。**変わるのはキーの値ではなく、「最新」が `start_at` 基準になること**（**決定**。ADR 0007）。旧設計の「予約キーが大きいので本物があっても録画用が最新になる」（F15 の意図）は、`deploy_key` の大小では実現されなくなり、次のように置き換わる。
 
 **録画用の mst の作り方（決定。人。2026-11-24。R19）**: **(a) 録画キー固定の build**。シートを使える環境で `MASTER_DEPLOY_FIXED_KEY=7777777777` の build を行い、録画用の版を作る。
+
+**例外: ガチャの mst 8 表も録画用の版に載せる**（**決定**。人の決定 1。2026-12-27。配信ファイルにも載せる）。対象は `mst_gacha`・`mst_gacha__l10n`・`mst_gacha_cost`・`mst_gacha_rarity_rate`・`mst_gacha_prize`・`mst_gacha_step`・`mst_gacha_step_bonus`・`mst_gacha_step_bonus_content`（接頭辞 `rec_gacha_`。内容の正本は `RecordingGachaMasterSeeder::rows()`）。他の表は build のまま。**方法（決定 (b)。実装の詳細は仮置き）**: 版の DB は作成後に書き換えず hash は内容から決まるので、**新しい版を作って登録する**。運営ツールの `master:rebuild-recording`（`make recording-gacha-delivery`）が、現在の録画用の版の DB を作業用 DB に写し、8 表の `rec_gacha_` の行だけを入れ替え、成果物（配信 SQLite・manifest.json）と新しい版の DB を作り、sys に `start_at` = 現在で登録する（`deploy_key = 7777777777`。古い録画用の版は残し、掃除は別）。内容が同じなら hash も同じで、既存の版に切り替え行を足すだけ。シーダーは版の DB に書かない。
+
+**録画用の版は、シート由来の build ではなく、基底の master DB から作ってよい**（**決定**。人の決定。2026-12-27。**仮置き**: 実装の詳細）。 **撮影（録画用の版）にはスプレッドシートを使わない**（人の決定。2026-12-27）。録画用の版の作り方は、基底の master DB からの作成だけを使う。基底の master DB（`make migrate`・`make seed` の内容）の全 `mst_` 表を作業用 DB に写し、ガチャの 8 表は録画用の内容（上の `rec_gacha_` の行）で入れ替え、成果物の作成・版の DB の確定・sys への登録（`start_at` = 現在・`deploy_key = 7777777777`）は build と同じ部品で行う。入口は `master:rebuild-recording --source=base`（`make recording-gacha-delivery SOURCE=base`）。role = build・固定キー・本番/staging 拒否は同じ。基底の master DB が無い・`mst_` の表が無いときは、何も作らず理由を出して止まる。下の「(b) は採らない」は、シーダーが成果物と hash の規則を二重に持つことへの判断で、この入口は build と同じ部品（`MasterArtifactBuilder`・`MasterArtifactPlacer`・`MasterSysRegistrar`）を使うので、それとは別。
 - 版の DB の名前は他の版と同じ `{APP_NAME}-{env}-master-7777777777-{HASH16}`（人が過去に決めた統一規則。4.2）。成果物のディレクトリは `7777777777_{hash16}`（6.5）。特別な命名・特別な置き場所は無い。
 - T が `7777777777` なので、**開発・LD の行は畳みに入らず、本物の行 + 録画用の行だけの版**になる（6.4。sequence.md 7 節）。
 - **(b)（シーダーが基底 DB の現在の行から版の DB を作る方式）は採らない**（**決定**）。旧 `RecordingMasterExporter` の「基底 DB から書き出して版を作る」方式は引き継がない。成果物と hash の規則を build と二重に持たないため。
