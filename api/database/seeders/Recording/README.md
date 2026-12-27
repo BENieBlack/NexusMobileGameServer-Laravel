@@ -109,8 +109,8 @@ home-player-info の動画（スタミナ最大値と回復間隔のマスター
 
 録画用の版の配信ファイルにガチャの 8 表を入れる（人の決定。2026-12-27。方法 (b)。db.md 11.2）。版の DB・配信ファイルは作成後に書き換えず hash は内容から決まるので、**新しい版を作って登録する**。
 
-1. 前提: 録画用の版が build 済み（sys に `deploy_key = 7777777777` の版がある）。`make seed` 済み・`make migrate` 済み（基底 DB に 8 表がある）。
-2. `make recording-gacha-delivery`（検査だけは `DRY_RUN=1`）。api の `php artisan recording:export-gacha-master`（`RecordingGachaMasterSeeder::rows()` の JSON）を、tool の `master:rebuild-recording --rows-file=-` に渡す。
+1. 前提（R60。既定の経路）: `make seed` 済み・`make migrate` 済み（基底 DB に 8 表がある）。録画用の版が無くてもよい（`SOURCE=base` で基底から作る）。
+2. `make recording-gacha-delivery`（既定は `SOURCE=base`。検査だけは `DRY_RUN=1`。既存の録画用の版から出し直すときだけ `SOURCE=recording`）。api の `php artisan recording:export-gacha-master`（`RecordingGachaMasterSeeder::rows()` の JSON）を、tool の `master:rebuild-recording --rows-file=-` に渡す。
 3. tool は、現在の録画用の版の DB（ガチャ以外の表は build のまま）を作業用 DB に写し、8 表の `rec_gacha_` の行だけを入れ替え、成果物（配信 SQLite・`manifest.json`）と新しい版の DB を作り、`sys_deploy_master`・`sys_deploy_master_table`・`sys_deploy_asset`・`sys_deploy` に `start_at` = 現在で登録する。古い録画用の版は残る（掃除は `master:cleanup`）。内容が同じなら hash も同じで、新しい版は作らず切り替え行だけが増える（冪等）。
 4. 最新の成果物の判定は `manifest.json` の `built_at`（`RecordingDeploySeeder` が選ぶ版と一致する）。出し直しの後に `make seed-recording` を流しても、登録済みの版が再利用される。
 5. 拒否される場合: role が build でない・`MASTER_DEPLOY_FIXED_KEY` が `7777777777` でない・本番/staging・元の録画用の版が無い（または DB が使えない・スキーマ版が基底と違う）・`start_at` が未来の切り替え行がある。失敗しても、作った DB だけを DROP し、sys には登録しない。
