@@ -20,7 +20,7 @@
 
 - `make up` でサーバーが動いていること
 - **`make seed`（基本のシード）が済んでいること**（`make migrate-fresh` の後は `make seed` を流す）
-- **録画用の版（`7777777777`）が build で作ってあること**（下の「録画用の版の作り方」）。無いと `RecordingDeploySeeder` は何も書かずに中止し、理由を表示する（他のシナリオは流れる。CI・`make seed` は録画用の版を作らない）
+- **録画用の版（`7777777777`）が作ってあること**（下の「録画用の版の作り方」）。**撮影にはスプレッドシートを使わない**（人の決定。2026-12-27）。録画用の版は、基底の master DB から `master:rebuild-recording --source=base` で作る。無いと `RecordingDeploySeeder` は何も書かずに中止し、理由を表示する（他のシナリオは流れる。CI・`make seed` は録画用の版を作らない）
 - `make seed` は `mst_item__l10n`（アイテムの表示名。`free_diamond`・`gold`・`stamina_50` など `ja`）も入れる。録画用のシナリオは名前を重ねて入れない（`RecordingLoginBonusSeeder` の 5 日目は `item` / `stamina_50` / 1）
 - `make migrate-fresh && make seed` で DB を作り直した後は、**もう一度 `make seed-recording` が必要**（動画用の行も消えるため。ケース 10 の注記）。録画用の版の DB・成果物は残るので、`RecordingDeploySeeder` が sys に登録し直す（build し直さなくてよい）
 - 実行環境が `local`（開発）または `testing`。それ以外の環境（production など）では、どのシナリオも例外で止まる
@@ -46,6 +46,7 @@ Docker を使わない直接の形は `php artisan db:seed --class='Database\See
 | `RecordingAgreementSeeder` | 規約 3 件: 公開済みの必須（`rec-required`）・公開済みの任意（`rec-optional`）・公開日が未来の必須（`rec-future`） | 3, 4, 12, 13, 15 | 入る |
 | `RecordingAgreementMultiSeeder` | 必須規約を 2 件足す（`rec-required-2`・`rec-required-3`。公開済み）。`rec-required` と合わせて必須が 3 件になる。`make seed-recording` の後に流す | 規約が複数件 | 入らない |
 | `RecordingLoginBonusSeeder` | 通常ログインボーナス `daily_login`（7 日サイクル）を、有効・期間なしで保証する。他の行は消さない | 1, 2, 3, 5, 13 | 入る |
+| `RecordingGachaMasterSeeder` | ガチャの mst 8 表（`mst_gacha`・`__l10n`・`_cost`・`_rarity_rate`・`_prize`・`_step`・`_step_bonus`・`_step_bonus_content`）の `rec_gacha_` 行 48 行の**内容の正本**（人の決定 1。2026-12-27。db.md 11.2）。通常（daily_limit 0）・日次上限 10・ステップ式（ステップ 1 は 1 回、2 は 10 回）・確定枠 `choice`（候補 3 件）・排出率。期間は 2026-01-01〜2099-12-31。**このシーダーは何も書かない**（版の DB は作成後に書き換えない）。録画用の最新の版にこの 48 行が揃っているかを報告するだけ。入れるには運営ツールで新しい版を作る（下の「ガチャの 8 表を含めた録画用の版の出し直し」） | ガチャ（7-3） | 入る |
 | `RecordingLoginBonusDisabledSeeder` | `daily_login` を無効にする（ログインボーナスなしの画面用） | ログインボーナスなし | 入らない |
 | `RecordingLoginBonusProgressSeeder` | **既存の 1 人のプレイヤー**のログインボーナスの受け取り状況（`trx_login_bonus`・`trx_vip_login_bonus`・`sys_player` の `last_login_at`・`vip_point`）を、番号で選んだシナリオ（1〜8・F2・G）の状態にする。`RECORDING_PLAYER_MY_ID` が無いと何もしない。下の「ログインボーナスのカレンダー」を参照 | ログインボーナスのカレンダー表示（login-bonus-calendar） | 入らない |
 | `RecordingMailboxSeeder` | メールボックス（mailbox）の確認用のメール 9 通。mst（`mst_message`・`mst_message__l10n`・`mst_mailbox`・`mst_mailbox_content`。id は接頭辞 `rec_mail_`）と、**`RECORDING_PLAYER_MY_ID` で指した既存の 1 人**の受信箱（`trx_mailbox`）。種類: 未読・既読・受け取り済み・ロック済み・期限が近い（5 分後）・期限切れ（`is_delete = 0`）・論理削除済み・無期限＋添付なし・`content_quantity` が 1 以外。詳細は下の「メールボックス」 | メールボックス（mailbox。設計 `docs/design/mailbox/db.md` 7 節） | 入らない |
@@ -103,6 +104,18 @@ home-player-info の動画（スタミナ最大値と回復間隔のマスター
 - キャッシュ: 登録・リセットの後に、API が読む `sys_deploy` の schedule キー（`SysDeployRepository::scheduleCacheKey()`。廃止した旧キーも併せて）・`deploy_key`・`id` のキャッシュを消す。
 - 再利用する master の `mst_dropped_at` が入っている、または `mst_database` が命名から導いた名前と違うときは、実在を確認した版の DB に行を揃える（tool の R1 と同じ）。
 - リセットは、残した master（別キーの `sys_deploy` が指すもの）の成果物ディレクトリと、シンボリックリンクの `7777777777_*` の中身は消さない。
+
+### ガチャの 8 表を含めた録画用の版の出し直し（`make recording-gacha-delivery`）
+
+録画用の版の配信ファイルにガチャの 8 表を入れる（人の決定。2026-12-27。方法 (b)。db.md 11.2）。版の DB・配信ファイルは作成後に書き換えず hash は内容から決まるので、**新しい版を作って登録する**。
+
+1. 前提（R60。既定の経路）: `make seed` 済み・`make migrate` 済み（基底 DB に 8 表がある）。録画用の版が無くてもよい（`SOURCE=base` で基底から作る）。
+2. `make recording-gacha-delivery`（既定は `SOURCE=base`。検査だけは `DRY_RUN=1`。既存の録画用の版から出し直すときだけ `SOURCE=recording`）。api の `php artisan recording:export-gacha-master`（`RecordingGachaMasterSeeder::rows()` の JSON）を、tool の `master:rebuild-recording --rows-file=-` に渡す。
+3. tool は、現在の録画用の版の DB（ガチャ以外の表は build のまま）を作業用 DB に写し、8 表の `rec_gacha_` の行だけを入れ替え、成果物（配信 SQLite・`manifest.json`）と新しい版の DB を作り、`sys_deploy_master`・`sys_deploy_master_table`・`sys_deploy_asset`・`sys_deploy` に `start_at` = 現在で登録する。古い録画用の版は残る（掃除は `master:cleanup`）。内容が同じなら hash も同じで、新しい版は作らず切り替え行だけが増える（冪等）。
+4. 最新の成果物の判定は `manifest.json` の `built_at`（`RecordingDeploySeeder` が選ぶ版と一致する）。出し直しの後に `make seed-recording` を流しても、登録済みの版が再利用される。
+5. 拒否される場合: role が build でない・`MASTER_DEPLOY_FIXED_KEY` が `7777777777` でない・本番/staging・元の録画用の版が無い（または DB が使えない・スキーマ版が基底と違う）・`start_at` が未来の切り替え行がある。失敗しても、作った DB だけを DROP し、sys には登録しない。
+6. **シートを使えない環境（基底の master DB から作る）**: `make recording-gacha-delivery SOURCE=base`（tool の `master:rebuild-recording --source=base`。人の決定。2026-12-27。**仮置き**）。録画用の版が build 済みでなくてもよい。現在の録画用の版の DB ではなく、**基底の master DB**（`{APP_NAME}-{env}-master`。`make migrate`・`make seed` の内容）の全 `mst_` 表を作業用 DB に写し、8 表の `rec_gacha_` の行（48 行）を入れ替えて、新しい版を作る。以降（成果物・版の DB の確定・sys への登録。`start_at` = 現在・`deploy_key = 7777777777`）は上と同じで、古い録画用の版は書き換えない。同じ内容なら版は増えない。基底の master DB が無い・`mst_` の表が無い・ガチャの 8 表が無い（`make migrate` 前）ときは、何も作らず `[中止]` と理由を出して終了コード 4 で止まる。拒否の条件（role・固定キー・本番/staging・予約済みの版）は 5 と同じ。基底の行の `deploy_key` は `make seed` の値のまま（録画用の版には本物と録画用の区別が無くなる）。
+7. 内容を変えたとき（`rows()` を直したとき）も同じコマンドで新しい版になる。元の状態に戻すには `make seed-recording-reset`（録画用の行と成果物を消す）。
 
 ## ログインボーナスのカレンダー（`RecordingLoginBonusProgressSeeder`）
 

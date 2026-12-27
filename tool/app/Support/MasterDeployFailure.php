@@ -51,6 +51,7 @@ final class MasterDeployFailure
             MasterDeployRunException::START_AT_PAST,
             MasterDeployRunException::SHEET_CHANGED_SINCE_BUILD,
             MasterDeployRunException::DEPLOY_KEY_MISMATCH,
+            MasterDeployRunException::RECORDING_ROWS_INVALID,
             MasterDeployRunException::ARTIFACT_NOT_FOUND => 2,
             MasterDeployRunException::ROLE_FORBIDDEN,
             'fixed_key_forbidden',
