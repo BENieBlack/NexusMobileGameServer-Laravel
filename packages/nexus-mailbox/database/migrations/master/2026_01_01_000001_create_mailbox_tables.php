@@ -76,7 +76,7 @@ return new class extends Migration
             $table->string('sender_id')->nullable()->comment('送信者ID（sender_typeで参照先が変わる。未使用）');
 
             // 有効期限（日数）
-            $table->unsignedInteger('expires_in_days')->default(30)
+            $table->unsignedBigInteger('expires_in_days')->default(30)
                 ->comment('有効期限（日数、0=無期限）');
 
             // アイコンURL
@@ -110,8 +110,8 @@ return new class extends Migration
             ])->comment('コンテンツタイプ');
             $table->string('content_mst_id')->comment('コンテンツID');
             $table->json('content_option')->nullable()->comment('コンテンツオプション (例: {"grade":1, "level":5})');
-            $table->unsignedInteger('content_quantity')->default(1)->comment('1配布あたりのコンテンツ数量');
-            $table->unsignedInteger('amount')->default(1)->comment('配布回数（content_quantity × amount = 実際の配布量）');
+            $table->unsignedBigInteger('content_quantity')->default(1)->comment('1配布あたりのコンテンツ数量');
+            $table->unsignedBigInteger('amount')->default(1)->comment('配布回数（content_quantity × amount = 実際の配布量）');
 
             // レアリティ
             $table->enum('rarity', ['C', 'UC', 'R', 'SR', 'SSR', 'UR'])
@@ -121,7 +121,7 @@ return new class extends Migration
             $table->boolean('is_highlight')->default(false)
                 ->comment('ハイライト表示フラグ');
 
-            $table->unsignedInteger('sort_desc')->default(0)->comment('表示順序（降順）');
+            $table->unsignedBigInteger('sort_desc')->default(0)->comment('表示順序（降順）');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 
