@@ -1,6 +1,6 @@
 # 整数列の BigInt 移行（設計）
 
-規約: `.claude/database.md` の「整数列は `boolean` 以外 BigInt」（[ADR 0006](../../../../Nexus/docs/adr/0006-integer-columns-are-bigint.md)。ADR は Nexus にある）。この文書は、規約の「既存列の移行は別作業」を進めるための設計。対象の決定は、人が次のとおり行った。
+規約: `.claude/database.md` の「整数列は `boolean` 以外 BigInt」（Nexus の ADR 0006 `0006-integer-columns-are-bigint.md`）。この文書は、規約の「既存列の移行は別作業」を進めるための設計。対象の決定は、人が次のとおり行った。
 
 - 対象: `boolean` 以外の整数列。`deploy_key` は対象外（既に BIGINT の規約どおり）。`is_` で始まる整数列は無い（確認済み）。
 - Laravel の標準テーブル（`jobs`・`cache` 系）を含める（人の決定。226 列のまま進める）。
