@@ -94,7 +94,6 @@ class IntegerColumnBigIntTest extends TestCase
         'packages/nexus-core/database/migrations/system/2026_01_01_000001_create_core_tables.php|unsignedInteger|node_count' => 1,
         'packages/nexus-core/database/migrations/system/2026_01_01_000001_create_core_tables.php|unsignedInteger|vip_point' => 1,
         'packages/nexus-core/database/migrations/system/2026_01_01_000001_create_core_tables.php|unsignedTinyInteger|node_no' => 1,
-        'packages/nexus-event/database/migrations/master/2026_01_01_000001_create_event_tables.php|unsignedInteger|sort_order' => 2,
         'packages/nexus-gacha/database/migrations/master/2026_01_01_000001_create_gacha_tables.php|unsignedInteger|amount' => 2,
         'packages/nexus-gacha/database/migrations/master/2026_01_01_000001_create_gacha_tables.php|unsignedInteger|bonus_count' => 1,
         'packages/nexus-gacha/database/migrations/master/2026_01_01_000001_create_gacha_tables.php|unsignedInteger|content_quantity' => 2,
