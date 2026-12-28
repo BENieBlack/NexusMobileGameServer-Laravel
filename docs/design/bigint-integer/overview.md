@@ -13,10 +13,10 @@
 | 項目 | 数 |
 | --- | --- |
 | 整数型の列の定義 | 202（181 種類） |
-| 内訳（対象の定義） | `unsignedInteger`・`integer`・`unsignedTinyInteger`（13 のうち Laravel 標準の 1 件を除く）・`unsignedSmallInteger`・`smallInteger` |
+| 内訳（対象の定義） | `unsignedInteger` 153・`integer` 33・`unsignedTinyInteger` 11・`unsignedSmallInteger` 3・`smallInteger` 2（合計 202） |
 | 除外 | `boolean` 75 列（規約どおり TinyInt のまま）・`deploy_key`（対象外）・Laravel 標準の 24 定義 |
 
-`unsignedTinyInteger` の値の列（`rarity`・`bonus_rarity`・`vip_level`・`before_vip_level`・`after_vip_level`・`node_no`）は、`boolean` ではないので BigInt にする（Q13 の線引き。ENUM は対象外）。
+`unsignedTinyInteger` の 11 列（`rarity`・`bonus_rarity`・`vip_level`・`before_vip_level`・`after_vip_level`・`node_no`・`attempts`（tool のみ））は、`boolean` ではないので BigInt にする（Q13 の線引き。ENUM は対象外）。
 
 ## 方針
 
