@@ -42,10 +42,19 @@ jobs:
           details=""
           while IFS=$'\t' read -r jid jname; do
             [ -z "$jid" ] && continue
-            excerpt=$(gh api "repos/$REPO/actions/jobs/$jid/logs" 2>/dev/null \
-              | sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9]{4}-[0-9T:.-]+Z //' \
+            raw=$(mktemp)
+            errf=$(mktemp)
+            if ! curl -sSL --fail --max-time 30 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/actions/jobs/$jid/logs" -o "$raw" 2> "$errf"; then
+              # 取得に失敗した理由を、実行ログ（stderr）と本文の両方に残す（gh api は端末の制御文字を含むログを拒否するため curl を使う）
+              echo "ジョブ $jid のログの取得に失敗: $(head -c 400 "$errf")" >&2
+              err=$(head -c 300 "$errf" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
+              details+="■ ${jname}"$'\n'"（ログを取得できなかった: ${err}）"$'\n\n'
+              continue
+            fi
+            excerpt=$(sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9]{4}-[0-9T:.-]+Z //' "$raw" \
               | grep -a -B 15 '##\[error\]' | head -n 40 \
               | sed -e 's/```/ /g' -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' || true)
+            [ -z "$excerpt" ] && excerpt="（エラー付近の行が見つからなかった。ログは $(wc -l < "$raw") 行）"
             details+="■ ${jname}"$'\n'"${excerpt}"$'\n\n'
           done <<< "$jobs"
           # 上限を超えたら切る（Slack の 1 通の長さを抑える）
