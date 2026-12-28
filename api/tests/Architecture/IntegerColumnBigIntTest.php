@@ -115,8 +115,6 @@ class IntegerColumnBigIntTest extends TestCase
         'packages/nexus-gacha/database/migrations/shard/2026_01_01_000001_create_gacha_tables.php|unsignedInteger|current_step' => 1,
         'packages/nexus-gacha/database/migrations/shard/2026_01_01_000001_create_gacha_tables.php|unsignedInteger|daily_draw_count' => 1,
         'packages/nexus-gacha/database/migrations/shard/2026_01_01_000001_create_gacha_tables.php|unsignedInteger|total_draw_count' => 1,
-        'packages/nexus-guild/database/migrations/system/2026_01_01_000001_create_guild_tables.php|unsignedInteger|level' => 1,
-        'packages/nexus-guild/database/migrations/system/2026_01_01_000001_create_guild_tables.php|unsignedInteger|max_members' => 1,
         'packages/nexus-level/database/migrations/master/2026_01_01_000001_create_level_tables.php|unsignedInteger|level' => 1,
         'packages/nexus-level/database/migrations/master/2026_01_01_000001_create_level_tables.php|unsignedInteger|max_stamina' => 1,
         'packages/nexus-login/database/migrations/master/2026_01_01_000001_create_login_tables.php|unsignedInteger|amount' => 1,
