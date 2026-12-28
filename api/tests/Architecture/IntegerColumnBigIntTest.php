@@ -150,7 +150,6 @@ class IntegerColumnBigIntTest extends TestCase
         'packages/nexus-stamina/database/migrations/shard/2026_01_01_000001_create_stamina_log_tables.php|unsignedInteger|after_stamina' => 1,
         'packages/nexus-stamina/database/migrations/shard/2026_01_01_000001_create_stamina_log_tables.php|unsignedInteger|before_stamina' => 1,
         'packages/nexus-stamina/database/migrations/shard/2026_01_01_000001_create_stamina_tables.php|unsignedInteger|current_stamina' => 1,
-        'packages/nexus-tag/database/migrations/master/2026_01_01_000001_create_tag_tables.php|unsignedInteger|sort_order' => 1,
         'packages/nexus-trade/database/migrations/master/2026_01_01_000001_create_trade_tables.php|unsignedInteger|content_quantity' => 1,
         'packages/nexus-trade/database/migrations/master/2026_01_01_000001_create_trade_tables.php|unsignedInteger|cost_amount' => 1,
         'packages/nexus-trade/database/migrations/master/2026_01_01_000001_create_trade_tables.php|unsignedInteger|sort_order' => 3,
