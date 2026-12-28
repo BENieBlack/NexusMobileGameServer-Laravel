@@ -41,8 +41,8 @@ jobs:
             [ -z "$jid" ] && continue
             raw=$(mktemp)
             errf=$(mktemp)
-            if ! gh api "repos/$REPO/actions/jobs/$jid/logs" > "$raw" 2> "$errf"; then
-              # 取得に失敗した理由を、実行ログ（stderr）と本文の両方に残す
+            if ! curl -sSL --fail --max-time 30 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$REPO/actions/jobs/$jid/logs" -o "$raw" 2> "$errf"; then
+              # 取得に失敗した理由を、実行ログ（stderr）と本文の両方に残す（gh api は端末の制御文字を含むログを拒否するため curl を使う）
               echo "ジョブ $jid のログの取得に失敗: $(head -c 400 "$errf")" >&2
               err=$(head -c 300 "$errf" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
               details+="■ ${jname}"$'\n'"（ログを取得できなかった: ${err}）"$'\n\n'
