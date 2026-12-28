@@ -60,7 +60,7 @@ return new class extends Migration
             $table->string('s3_path')->nullable()->comment('S3パス');
             $table->string('asset_version')->nullable()->comment('アセットバージョン');
             $table->bigInteger('total_size')->nullable()->comment('総アセットサイズ（バイト）');
-            $table->integer('file_count')->nullable()->comment('アセットファイル数');
+            $table->bigInteger('file_count')->nullable()->comment('アセットファイル数');
             $table->string('deployed_by')->nullable()->comment('デプロイ実行者');
             $table->dateTime('deployed_at')->nullable()->comment('実際のデプロイ実行日時');
             $table->text('description')->nullable()->comment('デプロイ内容の説明');
