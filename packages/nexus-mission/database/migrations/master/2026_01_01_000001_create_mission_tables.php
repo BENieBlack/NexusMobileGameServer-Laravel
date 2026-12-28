@@ -29,10 +29,10 @@ return new class extends Migration
             $table->string('id')->primary()->comment('ミッションID（例: mission_v_gundam_level_up_3）');
             $table->string('trigger_type')->comment('進捗を進める出来事 (unit_level_up / unit_max_limit_break など。ゲームごとに決める)');
             $table->string('mst_tag_id')->nullable()->comment('mst_tagテーブルのID。このタグを持つ対象の分だけ数える（NULLはタグを問わない）');
-            $table->unsignedInteger('target_value')->comment('達成に必要な進捗値');
+            $table->unsignedBigInteger('target_value')->comment('達成に必要な進捗値');
             $table->dateTime('start_at')->comment('表示・受け取りの開始日時（進捗は期間に関係なく通算で数える）');
             $table->dateTime('end_at')->nullable()->comment('表示・受け取りの終了日時（NULLは無期限）');
-            $table->unsignedInteger('sort_order')->default(0)->comment('表示順序');
+            $table->unsignedBigInteger('sort_order')->default(0)->comment('表示順序');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 
@@ -67,8 +67,8 @@ return new class extends Migration
             $table->string('mst_mission_id')->comment('mst_missionテーブルのID');
             $table->string('content_type')->comment('報酬の種別 (item / unit / equipment / stamina など。無償ダイヤは item + free_diamond)');
             $table->string('content_mst_id')->comment('報酬のマスターID（staminaはダミー値。無償ダイヤは free_diamond）');
-            $table->unsignedInteger('content_quantity')->default(1)->comment('配布する数量');
-            $table->unsignedInteger('sort_order')->default(0)->comment('表示順序');
+            $table->unsignedBigInteger('content_quantity')->default(1)->comment('配布する数量');
+            $table->unsignedBigInteger('sort_order')->default(0)->comment('表示順序');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 
