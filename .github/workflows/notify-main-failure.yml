@@ -1,7 +1,7 @@
 # main の CI が失敗したら、Slack（#nexus-api-build）へ 1 通送る。
 # 流れ: CI の実行が終わる → main の push で、結論が failure のときだけ → webhook へ POST。
 # 送るのは、短い commit ID と実行へのリンクだけ（作者・メール・commit の件名は入れない）。
-# webhook の URL は secret（SLACK_CI_WEBHOOK_URL）にだけ置く。未設定なら失敗させて、Actions の画面に残す。
+# webhook の URL は secret（SLACK_CI_API_WEBHOOK_URL）にだけ置く。未設定なら失敗させて、Actions の画面に残す。
 name: CI 失敗の通知
 
 on:
@@ -21,14 +21,14 @@ jobs:
     steps:
       - name: Slack に送る
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_CI_WEBHOOK_URL }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_CI_API_WEBHOOK_URL }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.event.workflow_run.head_sha }}
           RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: |
           set -euo pipefail
           if [ -z "${SLACK_WEBHOOK_URL:-}" ]; then
-            echo "SLACK_CI_WEBHOOK_URL が未設定のため通知できない" >&2
+            echo "SLACK_CI_API_WEBHOOK_URL が未設定のため通知できない" >&2
             exit 1
           fi
           text=$(printf 'main の CI が失敗した: %s @ %s\n%s' "$REPO" "${SHA:0:7}" "$RUN_URL")
