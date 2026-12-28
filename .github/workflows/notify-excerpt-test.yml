@@ -1,0 +1,59 @@
+# 通知の本文（エラー付近の行）の疎通テスト用。手動実行（run_id を指定）だけで動く。確かめたら消す。
+# 指定した失敗済みの実行のログを、本番の通知と同じ処理で読み、Slack（#nexus-api-build）へ 1 通送る。
+name: 通知の本文の手動テスト
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "失敗した CI の実行 ID"
+        required: true
+
+permissions: {}
+
+jobs:
+  notify:
+    name: 失敗ログの抜粋を Slack に送る（テスト）
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Slack に送る
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_CI_API_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SLACK_WEBHOOK_URL:-}" ]; then
+            echo "SLACK_CI_API_WEBHOOK_URL が未設定のため通知できない" >&2
+            exit 1
+          fi
+
+          # 失敗したジョブごとに、エラー付近の行を集める（ログは読めなければ空のまま）
+          jobs=$(gh run view "$RUN_ID" --repo "$REPO" --json jobs -q '.jobs[] | select(.conclusion=="failure") | "\(.databaseId)\t\(.name)"')
+          details=""
+          while IFS=$'\t' read -r jid jname; do
+            [ -z "$jid" ] && continue
+            excerpt=$(gh api "repos/$REPO/actions/jobs/$jid/logs" 2>/dev/null \
+              | sed -E 's/\x1b\[[0-9;]*m//g; s/^[0-9]{4}-[0-9T:.-]+Z //' \
+              | grep -a -B 15 '##\[error\]' | head -n 40 \
+              | sed -e 's/```/ /g' -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' || true)
+            details+="■ ${jname}"$'\n'"${excerpt}"$'\n\n'
+          done <<< "$jobs"
+          # 上限を超えたら切る（Slack の 1 通の長さを抑える）
+          details=$(printf '%s' "$details" | head -c 2000 | iconv -c -f UTF-8 -t UTF-8)
+
+          text=$(printf '【テスト】main の CI が失敗した（手動テスト）: %s @ %s\n%s' "$REPO" "${SHA:0:7}" "$RUN_URL")
+          if [ -n "$details" ]; then
+            text+=$'\n```\n'"$details"$'\n```'
+          fi
+          payload=$(jq -n --arg text "$text" '{text: $text}')
+          # URL は出力に出さない（-s で進捗を消し、--fail で HTTP エラーを失敗にする）
+          printf '%s' "$payload" | curl -s --fail --max-time 10 \
+            -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" > /dev/null
+          echo "Slack に通知した"
