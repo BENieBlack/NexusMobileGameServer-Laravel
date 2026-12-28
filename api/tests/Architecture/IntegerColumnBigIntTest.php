@@ -46,7 +46,6 @@ class IntegerColumnBigIntTest extends TestCase
         'api/database/migrations/shard/2026_01_01_000001_create_game_log_tables.php|unsignedInteger|draw_count' => 1,
         'api/database/migrations/shard/2026_01_01_000001_create_game_log_tables.php|unsignedInteger|status_code' => 1,
         'packages/nexus-chat/database/migrations/system/2026_01_01_000001_create_chat_tables.php|unsignedSmallInteger|member_count' => 1,
-        'packages/nexus-core-auth/database/migrations/system/2026_01_01_000001_create_auth_tables.php|unsignedInteger|failed_count' => 1,
         'packages/nexus-core-billing/database/migrations/master/2026_01_01_000001_create_billing_tables.php|unsignedInteger|amount' => 1,
         'packages/nexus-core-billing/database/migrations/master/2026_01_01_000001_create_billing_tables.php|unsignedInteger|content_quantity' => 1,
         'packages/nexus-core-billing/database/migrations/master/2026_01_01_000001_create_billing_tables.php|unsignedInteger|effect_duration_days' => 1,
