@@ -1,0 +1,32 @@
+# 通知の疎通テスト用（手動実行だけ）。main の CI には関わらない。
+# 送るのは「テスト」と分かる文面だけ。確かめたら、この PR は閉じるか消す。
+name: 通知の疎通テスト
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  notify:
+    name: 通知の送信を試す
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Slack に送る
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_CI_API_WEBHOOK_URL }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SLACK_WEBHOOK_URL:-}" ]; then
+            echo "secret が未設定のため通知できない" >&2
+            exit 1
+          fi
+          text=$(printf '【テスト】通知の疎通確認: %s @ %s\n%s' "$REPO" "${SHA:0:7}" "$RUN_URL")
+          payload=$(jq -n --arg text "$text" '{text: $text}')
+          printf '%s' "$payload" | curl -s --fail --max-time 10 \
+            -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" > /dev/null
+          echo "Slack に通知した"
