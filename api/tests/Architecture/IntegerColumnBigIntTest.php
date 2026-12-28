@@ -13,6 +13,8 @@ use PHPUnit\Framework\TestCase;
  * マイグレーションで整数系の列（integer・unsignedInteger・smallInteger・tinyInteger など）を新しく定義すると失敗する。
  * 列の型は boolean 以外 BigInt にする（値の範囲を後から広げる変更を避けるため）。
  *
+ * Laravel 標準のテーブル（jobs・cache など）は対象外（人の決定）。EXCLUDED_FILES で外す。
+ *
  * 既存の違反は ALLOWED_LEGACY に、「ファイル|定義の型|列名 => 件数」で積んである。
  * 移行の PR で列を BigInt にしたら、その行を消す。列を直したのに行が残っていても失敗する（消し忘れを防ぐ）。
  * 設計: docs/design/bigint-integer/overview.md
@@ -25,36 +27,24 @@ class IntegerColumnBigIntTest extends TestCase
     private const INTEGER_TYPES = 'integer|unsignedInteger|smallInteger|unsignedSmallInteger|tinyInteger|unsignedTinyInteger|mediumInteger|unsignedMediumInteger';
 
     /**
+     * 対象外のファイル（Laravel 標準のテーブル。人の決定）
+     *
+     * @var list<string>
+     */
+    private const EXCLUDED_FILES = [
+        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php',
+        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php',
+    ];
+
+    /**
      * 既存の違反（移行の PR で 1 行ずつ消す）
      *
      * @var array<string, int>
      */
     private const ALLOWED_LEGACY = [
-        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php|integer|cancelled_at' => 1,
-        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php|integer|created_at' => 1,
-        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php|integer|expiration' => 2,
-        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php|integer|failed_jobs' => 1,
-        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php|integer|finished_at' => 1,
-        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php|integer|pending_jobs' => 1,
-        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php|integer|total_jobs' => 1,
-        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php|unsignedInteger|available_at' => 1,
-        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php|unsignedInteger|created_at' => 1,
-        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php|unsignedInteger|reserved_at' => 1,
-        'api/database/migrations/master/0001_01_01_000001_create_laravel_tables.php|unsignedTinyInteger|attempts' => 1,
         'api/database/migrations/shard/2026_01_01_000001_create_game_log_tables.php|unsignedInteger|cost_amount' => 1,
         'api/database/migrations/shard/2026_01_01_000001_create_game_log_tables.php|unsignedInteger|draw_count' => 1,
         'api/database/migrations/shard/2026_01_01_000001_create_game_log_tables.php|unsignedInteger|status_code' => 1,
-        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php|integer|cancelled_at' => 1,
-        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php|integer|created_at' => 1,
-        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php|integer|expiration' => 2,
-        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php|integer|failed_jobs' => 1,
-        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php|integer|finished_at' => 1,
-        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php|integer|pending_jobs' => 1,
-        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php|integer|total_jobs' => 1,
-        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php|unsignedInteger|available_at' => 1,
-        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php|unsignedInteger|created_at' => 1,
-        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php|unsignedInteger|reserved_at' => 1,
-        'api/database/migrations/system/0001_01_01_000001_create_laravel_tables.php|unsignedTinyInteger|attempts' => 1,
         'packages/nexus-chat/database/migrations/system/2026_01_01_000001_create_chat_tables.php|unsignedSmallInteger|member_count' => 1,
         'packages/nexus-core-auth/database/migrations/system/2026_01_01_000001_create_auth_tables.php|unsignedInteger|failed_count' => 1,
         'packages/nexus-core-billing/database/migrations/master/2026_01_01_000001_create_billing_tables.php|unsignedInteger|amount' => 1,
@@ -289,6 +279,9 @@ class IntegerColumnBigIntTest extends TestCase
             foreach (glob($pattern) ?: [] as $file) {
                 $source = (string) file_get_contents($file);
                 $relative = substr($file, strlen($root) + 1);
+                if (in_array($relative, self::EXCLUDED_FILES, true)) {
+                    continue;
+                }
 
                 preg_match_all(
                     '/\$table->('.self::INTEGER_TYPES.")\(\s*'([^']+)'/",
