@@ -158,7 +158,6 @@ class IntegerColumnBigIntTest extends TestCase
         'packages/nexus-trade/database/migrations/shard/2026_01_01_000001_create_trade_log_tables.php|unsignedInteger|cost_amount' => 1,
         'packages/nexus-trade/database/migrations/shard/2026_01_01_000001_create_trade_log_tables.php|unsignedInteger|quantity' => 1,
         'packages/nexus-trade/database/migrations/shard/2026_01_01_000001_create_trade_tables.php|unsignedInteger|trade_count' => 1,
-        'packages/nexus-version/database/migrations/system/2026_01_01_000001_create_version_tables.php|integer|file_count' => 1,
         'packages/nexus-vip/database/migrations/master/2026_01_01_000001_create_vip_tables.php|smallInteger|level' => 1,
         'packages/nexus-vip/database/migrations/master/2026_01_01_000001_create_vip_tables.php|smallInteger|vip_level' => 1,
         'packages/nexus-vip/database/migrations/master/2026_01_01_000001_create_vip_tables.php|unsignedInteger|amount' => 2,
