@@ -26,7 +26,7 @@ return new class extends Migration
         Schema::create('trx_trade_product', function (Blueprint $table) {
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('mst_trade_product_id')->comment('mst_trade_productテーブルのID');
-            $table->unsignedInteger('trade_count')->default(0)->comment('last_traded_at の周期での交換回数');
+            $table->unsignedBigInteger('trade_count')->default(0)->comment('last_traded_at の周期での交換回数');
             $table->dateTime('last_traded_at')->comment('最後に交換した日時');
             $table->boolean('is_delete')->default(false)->comment('論理削除フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
