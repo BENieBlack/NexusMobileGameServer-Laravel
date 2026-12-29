@@ -74,8 +74,6 @@ class IntegerColumnBigIntTest extends TestCase
         'packages/nexus-event/database/migrations/master/2026_01_01_000001_create_event_tables.php|unsignedInteger|sort_order' => 2,
         'packages/nexus-guild/database/migrations/system/2026_01_01_000001_create_guild_tables.php|unsignedInteger|level' => 1,
         'packages/nexus-guild/database/migrations/system/2026_01_01_000001_create_guild_tables.php|unsignedInteger|max_members' => 1,
-        'packages/nexus-level/database/migrations/master/2026_01_01_000001_create_level_tables.php|unsignedInteger|level' => 1,
-        'packages/nexus-level/database/migrations/master/2026_01_01_000001_create_level_tables.php|unsignedInteger|max_stamina' => 1,
         'packages/nexus-mailbox/database/migrations/master/2026_01_01_000001_create_mailbox_tables.php|unsignedInteger|amount' => 1,
         'packages/nexus-mailbox/database/migrations/master/2026_01_01_000001_create_mailbox_tables.php|unsignedInteger|content_quantity' => 1,
         'packages/nexus-mailbox/database/migrations/master/2026_01_01_000001_create_mailbox_tables.php|unsignedInteger|expires_in_days' => 1,
