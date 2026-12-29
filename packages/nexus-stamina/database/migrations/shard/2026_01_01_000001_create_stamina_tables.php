@@ -24,7 +24,7 @@ return new class extends Migration
         Schema::create('trx_stamina', function (Blueprint $table) {
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('type', 50)->default('normal')->comment('スタミナタイプ（normal, raid, pvp, event等）');
-            $table->unsignedInteger('current_stamina')->default(0)->comment('現在のスタミナ');
+            $table->unsignedBigInteger('current_stamina')->default(0)->comment('現在のスタミナ');
             $table->decimal('recovery_rate_multiplier', 5, 2)->default(1.00)->comment('回復速度倍率（VIP特典等）');
             $table->dateTime('last_recovery_at')->comment('最後の回復計算時刻');
             $table->boolean('is_delete')->default(false)->comment('論理削除フラグ');
