@@ -34,7 +34,7 @@ return new class extends Migration
             $table->string('ip_address', 45)->nullable()->comment('IPアドレス');
             $table->text('user_agent')->nullable()->comment('ユーザーエージェント');
             $table->longText('payload')->comment('セッションデータ');
-            $table->integer('last_activity')->index()->comment('最終アクティビティ');
+            $table->bigInteger('last_activity')->index()->comment('最終アクティビティ');
         });
 
         Schema::connection('admin')->create('adm_role', function (Blueprint $table) {

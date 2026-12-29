@@ -31,7 +31,7 @@ return new class extends Migration
             $table->json('request_body')->nullable()->comment('リクエストボディ');
             $table->json('response_header')->nullable()->comment('レスポンスヘッダー');
             $table->json('response_body')->nullable()->comment('レスポンスボディ');
-            $table->unsignedInteger('status_code')->comment('ステータスコード');
+            $table->unsignedBigInteger('status_code')->comment('ステータスコード');
             $table->dateTime('system_at')->comment('システム日時');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
@@ -86,10 +86,10 @@ return new class extends Migration
             $table->string('unique_request_id')->unique()->comment('リクエスト一意ID (log_accessと結合)');
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('mst_gacha_id')->comment('ガチャマスターID');
-            $table->unsignedInteger('draw_count')->comment('実行回数');
+            $table->unsignedBigInteger('draw_count')->comment('実行回数');
             $table->string('cost_type')->comment('使用したコスト種別');
             $table->string('cost_mst_id')->nullable()->comment('使用したコストID');
-            $table->unsignedInteger('cost_amount')->comment('使用したコスト量');
+            $table->unsignedBigInteger('cost_amount')->comment('使用したコスト量');
             $table->json('result')->nullable()->comment('ガチャ結果');
             $table->dateTime('system_at')->comment('システム日時');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
