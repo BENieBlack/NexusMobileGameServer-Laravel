@@ -42,7 +42,6 @@ class IntegerColumnBigIntTest extends TestCase
      * @var array<string, int>
      */
     private const ALLOWED_LEGACY = [
-        'packages/nexus-chat/database/migrations/system/2026_01_01_000001_create_chat_tables.php|unsignedSmallInteger|member_count' => 1,
         'packages/nexus-core-auth/database/migrations/system/2026_01_01_000001_create_auth_tables.php|unsignedInteger|failed_count' => 1,
         'packages/nexus-core/database/migrations/master/2026_01_01_000001_create_resource_tables.php|unsignedInteger|attack' => 1,
         'packages/nexus-core/database/migrations/master/2026_01_01_000001_create_resource_tables.php|unsignedInteger|defense' => 1,
