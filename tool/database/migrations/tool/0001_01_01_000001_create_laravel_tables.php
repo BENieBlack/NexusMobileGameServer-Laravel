@@ -15,13 +15,13 @@ return new class extends Migration
         Schema::connection('tool')->create('cache', function (Blueprint $table) {
             $table->string('key')->primary();
             $table->mediumText('value');
-            $table->integer('expiration');
+            $table->bigInteger('expiration');
         });
 
         Schema::connection('tool')->create('cache_locks', function (Blueprint $table) {
             $table->string('key')->primary();
             $table->string('owner');
-            $table->integer('expiration');
+            $table->bigInteger('expiration');
         });
 
         // Job tables
@@ -29,23 +29,23 @@ return new class extends Migration
             $table->id();
             $table->string('queue')->index();
             $table->longText('payload');
-            $table->unsignedTinyInteger('attempts');
-            $table->unsignedInteger('reserved_at')->nullable();
-            $table->unsignedInteger('available_at');
-            $table->unsignedInteger('created_at');
+            $table->unsignedBigInteger('attempts');
+            $table->unsignedBigInteger('reserved_at')->nullable();
+            $table->unsignedBigInteger('available_at');
+            $table->unsignedBigInteger('created_at');
         });
 
         Schema::connection('tool')->create('job_batches', function (Blueprint $table) {
             $table->string('id')->primary();
             $table->string('name');
-            $table->integer('total_jobs');
-            $table->integer('pending_jobs');
-            $table->integer('failed_jobs');
+            $table->bigInteger('total_jobs');
+            $table->bigInteger('pending_jobs');
+            $table->bigInteger('failed_jobs');
             $table->longText('failed_job_ids');
             $table->mediumText('options')->nullable();
-            $table->integer('cancelled_at')->nullable();
-            $table->integer('created_at');
-            $table->integer('finished_at')->nullable();
+            $table->bigInteger('cancelled_at')->nullable();
+            $table->bigInteger('created_at');
+            $table->bigInteger('finished_at')->nullable();
         });
 
         Schema::connection('tool')->create('failed_jobs', function (Blueprint $table) {

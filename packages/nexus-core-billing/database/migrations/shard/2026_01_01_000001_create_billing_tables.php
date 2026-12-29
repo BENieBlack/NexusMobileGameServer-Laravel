@@ -26,8 +26,8 @@ return new class extends Migration
             $table->string('billing_platform')->comment('決済プラットフォーム (AppStore, GooglePlay, PayPal, Stripe等)');
             $table->string('mst_in_app_purchase_id')->comment('課金商品マスターID');
             $table->string('transaction_id', 255)->nullable()->comment('プラットフォーム固有のトランザクションID（Apple: transaction_id, Google: orderId）');
-            $table->unsignedInteger('total_purchase_count')->default(0)->comment('累計購入回数');
-            $table->unsignedInteger('purchase_count')->default(0)->comment('期間内購入回数（リセット可能）');
+            $table->unsignedBigInteger('total_purchase_count')->default(0)->comment('累計購入回数');
+            $table->unsignedBigInteger('purchase_count')->default(0)->comment('期間内購入回数（リセット可能）');
             $table->dateTime('purchase_count_reset_at')->nullable()->comment('購入回数リセット日時');
             $table->boolean('is_delete')->default(false)->comment('論理削除フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
@@ -62,7 +62,7 @@ return new class extends Migration
         Schema::create('trx_diamond', function (Blueprint $table) {
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('platform')->comment('プラットフォーム (Apple, Google)');
-            $table->unsignedInteger('paid_amount')->default(0)->comment('有償ダイヤモンド数');
+            $table->unsignedBigInteger('paid_amount')->default(0)->comment('有償ダイヤモンド数');
             $table->boolean('is_delete')->default(false)->comment('論理削除フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
@@ -79,8 +79,8 @@ return new class extends Migration
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('platform')->comment('プラットフォーム (Apple, Google)');
             $table->string('billing_platform')->comment('決済プラットフォーム (AppStore, GooglePlay, PayPal, Stripe等)');
-            $table->unsignedInteger('current_amount')->comment('現在の残高');
-            $table->unsignedInteger('purchase_amount')->comment('購入時の数量');
+            $table->unsignedBigInteger('current_amount')->comment('現在の残高');
+            $table->unsignedBigInteger('purchase_amount')->comment('購入時の数量');
             $table->decimal('unit_price', 10, 2)->unsigned()->comment('単価（返金計算用）');
             $table->boolean('is_delete')->default(false)->comment('論理削除フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
