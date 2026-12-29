@@ -94,7 +94,7 @@ return new class extends Migration
             $table->string('image_url')->comment('画像URL');
             $table->enum('link_type', ['external', 'internal', 'gacha', 'shop', 'event'])->comment('リンクタイプ');
             $table->string('link_url')->nullable()->comment('リンクURL');
-            $table->integer('display_order')->default(0)->comment('表示順序');
+            $table->bigInteger('display_order')->default(0)->comment('表示順序');
             $table->dateTime('start_at')->nullable()->comment('開始日時');
             $table->dateTime('end_at')->nullable()->comment('終了日時');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
@@ -147,7 +147,7 @@ return new class extends Migration
             $table->string('title')->comment('タイトル');
             $table->text('content')->comment('内容');
             $table->enum('notice_type', ['maintenance', 'update', 'event', 'bug', 'other'])->comment('お知らせタイプ');
-            $table->integer('priority')->default(0)->comment('優先度');
+            $table->bigInteger('priority')->default(0)->comment('優先度');
             $table->dateTime('start_at')->nullable()->comment('開始日時');
             $table->dateTime('end_at')->nullable()->comment('終了日時');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
@@ -163,7 +163,7 @@ return new class extends Migration
         Schema::connection('tool')->create('tol_dashboard_retention', function (Blueprint $table) {
             $table->id()->comment('自動採番ID');
             $table->date('cohort_date')->unique()->comment('コホート日（初回アクセス日）');
-            $table->unsignedInteger('new_users')->default(0)->comment('新規ユーザー数');
+            $table->unsignedBigInteger('new_users')->default(0)->comment('新規ユーザー数');
             $table->decimal('d1', 5, 2)->nullable();
             $table->decimal('d2', 5, 2)->nullable();
             $table->decimal('d3', 5, 2)->nullable();
@@ -185,9 +185,9 @@ return new class extends Migration
         Schema::connection('tool')->create('tol_dashboard_access_cache', function (Blueprint $table) {
             $table->id();
             $table->date('access_date')->unique()->comment('集計対象日');
-            $table->unsignedInteger('total_count')->default(0)->comment('総アクセス数（全シャード合計）');
-            $table->unsignedInteger('unique_users')->default(0)->comment('ユニークユーザー数');
-            $table->unsignedInteger('error_count')->default(0)->comment('エラー数（status_code >= 400）');
+            $table->unsignedBigInteger('total_count')->default(0)->comment('総アクセス数（全シャード合計）');
+            $table->unsignedBigInteger('unique_users')->default(0)->comment('ユニークユーザー数');
+            $table->unsignedBigInteger('error_count')->default(0)->comment('エラー数（status_code >= 400）');
             $table->dateTime('calculated_at')->comment('集計実行日時');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'));
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'));

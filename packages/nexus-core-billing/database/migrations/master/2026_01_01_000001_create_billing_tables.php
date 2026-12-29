@@ -46,14 +46,14 @@ return new class extends Migration
             $table->bigInteger('deploy_key')->default(2026010101)->comment('デプロイキー');
             $table->string('id')->primary()->comment('アプリ内課金商品ID（人が決める安定した値。例: iap_diamond_100）');
             $table->enum('type', ['diamond', 'pack', 'pass'])->comment('課金商品タイプ');
-            $table->unsignedInteger('paid_diamond_amount')->default(0)->comment('有償ダイヤ数');
-            $table->unsignedInteger('vip_point')->default(0)->comment('付与VIPポイント');
-            $table->unsignedInteger('effect_duration_days')->nullable()->comment('効果期間（日数）');
-            $table->unsignedInteger('purchase_limit_count')->nullable()->comment('購入可能回数');
+            $table->unsignedBigInteger('paid_diamond_amount')->default(0)->comment('有償ダイヤ数');
+            $table->unsignedBigInteger('vip_point')->default(0)->comment('付与VIPポイント');
+            $table->unsignedBigInteger('effect_duration_days')->nullable()->comment('効果期間（日数）');
+            $table->unsignedBigInteger('purchase_limit_count')->nullable()->comment('購入可能回数');
             $table->enum('purchase_limit_reset', ['none', 'daily', 'weekly', 'monthly'])->default('none')->comment('購入制限リセット');
             $table->string('app_store_product_id')->nullable()->comment('AppStore商品ID（mst_billing_platform_product.id）');
             $table->string('google_play_product_id')->nullable()->comment('GooglePlay商品ID（mst_billing_platform_product.id）');
-            $table->unsignedInteger('sort_desc')->default(0)->comment('表示順序（降順）');
+            $table->unsignedBigInteger('sort_desc')->default(0)->comment('表示順序（降順）');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
@@ -94,9 +94,9 @@ return new class extends Migration
             $table->enum('content_type', ['item', 'unit', 'equipment'])->comment('コンテンツタイプ');
             $table->string('content_mst_id')->comment('コンテンツID');
             $table->json('content_option')->nullable()->comment('コンテンツオプション (例: {"grade":1, "level":5})');
-            $table->unsignedInteger('content_quantity')->default(1)->comment('1配布あたりのコンテンツ数量');
-            $table->unsignedInteger('amount')->default(1)->comment('配布回数（content_quantity × amount = 実際の配布量）');
-            $table->unsignedInteger('sort_desc')->default(0)->comment('表示順序（降順）');
+            $table->unsignedBigInteger('content_quantity')->default(1)->comment('1配布あたりのコンテンツ数量');
+            $table->unsignedBigInteger('amount')->default(1)->comment('配布回数（content_quantity × amount = 実際の配布量）');
+            $table->unsignedBigInteger('sort_desc')->default(0)->comment('表示順序（降順）');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 
