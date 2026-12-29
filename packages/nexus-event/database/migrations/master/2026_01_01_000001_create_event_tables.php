@@ -29,7 +29,7 @@ return new class extends Migration
             $table->dateTime('start_at')->comment('開始日時');
             $table->dateTime('end_at')->comment('プレイ期間の終わり（ポイントの獲得・進捗の加算・ガチャなどの締め）');
             $table->dateTime('exchange_end_at')->comment('交換・受け取り期間の終わり（end_at以降。end_atと同じ値なら交換期間なし）');
-            $table->unsignedInteger('sort_order')->default(0)->comment('表示順序');
+            $table->unsignedBigInteger('sort_order')->default(0)->comment('表示順序');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 
@@ -61,7 +61,7 @@ return new class extends Migration
             $table->string('mst_event_id')->comment('mst_eventテーブルのID');
             $table->string('content_type')->comment('コンテンツの種別 (gacha / login_bonus / reward_track / trade / mission / ranking)');
             $table->string('content_mst_id')->comment('コンテンツのマスターID（mst_gacha.id, mst_trade.id など）');
-            $table->unsignedInteger('sort_order')->default(0)->comment('表示順序');
+            $table->unsignedBigInteger('sort_order')->default(0)->comment('表示順序');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 

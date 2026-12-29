@@ -70,7 +70,6 @@ class IntegerColumnBigIntTest extends TestCase
         'packages/nexus-core/database/migrations/system/2026_01_01_000001_create_core_tables.php|unsignedInteger|node_count' => 1,
         'packages/nexus-core/database/migrations/system/2026_01_01_000001_create_core_tables.php|unsignedInteger|vip_point' => 1,
         'packages/nexus-core/database/migrations/system/2026_01_01_000001_create_core_tables.php|unsignedTinyInteger|node_no' => 1,
-        'packages/nexus-event/database/migrations/master/2026_01_01_000001_create_event_tables.php|unsignedInteger|sort_order' => 2,
         'packages/nexus-guild/database/migrations/system/2026_01_01_000001_create_guild_tables.php|unsignedInteger|level' => 1,
         'packages/nexus-guild/database/migrations/system/2026_01_01_000001_create_guild_tables.php|unsignedInteger|max_members' => 1,
         'packages/nexus-mailbox/database/migrations/master/2026_01_01_000001_create_mailbox_tables.php|unsignedInteger|amount' => 1,
