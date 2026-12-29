@@ -25,8 +25,8 @@ return new class extends Migration
             $table->id()->comment('ユニット所持ID');
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('mst_unit_id')->comment('マスターユニットID');
-            $table->unsignedInteger('grade')->comment('グレード');
-            $table->unsignedInteger('level')->comment('レベル');
+            $table->unsignedBigInteger('grade')->comment('グレード');
+            $table->unsignedBigInteger('level')->comment('レベル');
             $table->unsignedBigInteger('level_exp')->default(0)->comment('現在のレベルの経験値');
             $table->boolean('is_delete')->default(false)->comment('論理削除フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
@@ -42,8 +42,8 @@ return new class extends Migration
             $table->id()->comment('装備所持ID');
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('mst_equipment_id')->comment('マスター装備ID');
-            $table->unsignedInteger('grade')->comment('グレード');
-            $table->unsignedInteger('level')->comment('レベル');
+            $table->unsignedBigInteger('grade')->comment('グレード');
+            $table->unsignedBigInteger('level')->comment('レベル');
             $table->unsignedBigInteger('level_exp')->default(0)->comment('レベル経験値');
             $table->boolean('is_delete')->default(false)->comment('論理削除フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
@@ -58,8 +58,8 @@ return new class extends Migration
         Schema::create('trx_item', function (Blueprint $table) {
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('mst_item_id')->comment('マスターアイテムID');
-            $table->unsignedInteger('free_amount')->default(0)->comment('無償アイテム数');
-            $table->unsignedInteger('paid_amount')->default(0)->comment('有償アイテム数');
+            $table->unsignedBigInteger('free_amount')->default(0)->comment('無償アイテム数');
+            $table->unsignedBigInteger('paid_amount')->default(0)->comment('有償アイテム数');
             $table->boolean('is_delete')->default(false)->comment('論理削除フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
