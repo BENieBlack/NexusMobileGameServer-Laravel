@@ -29,7 +29,7 @@ return new class extends Migration
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('trigger_type')->comment('数えている出来事 (unit_level_up / unit_max_limit_break など。mst_mission.trigger_type と同じ値)');
             $table->string('sub_target_id')->comment('数える対象。mst_tag.id か、タグを問わない通算の all');
-            $table->unsignedInteger('progress_value')->default(0)->comment('通算の回数');
+            $table->unsignedBigInteger('progress_value')->default(0)->comment('通算の回数');
             $table->boolean('is_delete')->default(false)->comment('論理削除フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
