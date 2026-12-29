@@ -48,7 +48,6 @@ class IntegerColumnBigIntTest extends TestCase
         'packages/nexus-mission/database/migrations/master/2026_01_01_000001_create_mission_tables.php|unsignedInteger|sort_order' => 2,
         'packages/nexus-mission/database/migrations/master/2026_01_01_000001_create_mission_tables.php|unsignedInteger|target_value' => 1,
         'packages/nexus-mission/database/migrations/shard/2026_01_01_000001_create_mission_tables.php|unsignedInteger|progress_value' => 1,
-        'packages/nexus-tag/database/migrations/master/2026_01_01_000001_create_tag_tables.php|unsignedInteger|sort_order' => 1,
         'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|integer|amount_diff' => 1,
         'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|integer|free_amount_diff' => 1,
         'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|integer|paid_amount_diff' => 1,
