@@ -19,10 +19,10 @@ return new class extends Migration
             $table->string('unique_request_id')->comment('リクエスト一意ID');
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('mst_trade_product_id')->comment('mst_trade_productテーブルのID');
-            $table->unsignedInteger('quantity')->comment('交換した個数');
+            $table->unsignedBigInteger('quantity')->comment('交換した個数');
             $table->string('cost_type')->comment('消費種別 (diamond / paid_diamond / item / wallet)');
             $table->string('cost_mst_id')->nullable()->comment('消費したアイテム・通貨のmst_item.id');
-            $table->unsignedInteger('cost_amount')->comment('消費した合計（消費個数 × 交換した個数）');
+            $table->unsignedBigInteger('cost_amount')->comment('消費した合計（消費個数 × 交換した個数）');
             $table->dateTime('system_at')->comment('システム日時');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
 

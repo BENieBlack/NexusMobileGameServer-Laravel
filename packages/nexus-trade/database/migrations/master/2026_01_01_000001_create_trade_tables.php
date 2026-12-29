@@ -29,7 +29,7 @@ return new class extends Migration
             $table->string('id')->primary()->comment('交換所ID（例: trade_general, trade_event_202605）');
             $table->dateTime('start_at')->comment('開始日時');
             $table->dateTime('end_at')->nullable()->comment('終了日時（NULLは無期限）');
-            $table->unsignedInteger('sort_order')->default(0)->comment('表示順序');
+            $table->unsignedBigInteger('sort_order')->default(0)->comment('表示順序');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 
@@ -58,12 +58,12 @@ return new class extends Migration
             $table->string('mst_trade_id')->comment('mst_tradeテーブルのID');
             $table->string('cost_type')->comment('消費種別 (diamond: 無償→有償の順 / paid_diamond: 有償のみ / item: アイテム / wallet: コイン・ゴールドなどの通貨)');
             $table->string('cost_mst_id')->nullable()->comment('消費するアイテム・通貨のmst_item.id（cost_type が item / wallet のとき）');
-            $table->unsignedInteger('cost_amount')->comment('1回の交換で消費する個数');
-            $table->unsignedInteger('trade_limit')->nullable()->comment('交換回数の上限（NULLは無制限）');
+            $table->unsignedBigInteger('cost_amount')->comment('1回の交換で消費する個数');
+            $table->unsignedBigInteger('trade_limit')->nullable()->comment('交換回数の上限（NULLは無制限）');
             $table->string('reset_type')->default('none')->comment('交換回数を数え直す周期 (none / daily / weekly / monthly。ゲーム内日付の境界で切り替える)');
             $table->dateTime('start_at')->comment('交換開始日時');
             $table->dateTime('end_at')->nullable()->comment('交換終了日時（NULLは無期限）');
-            $table->unsignedInteger('sort_order')->default(0)->comment('表示順序');
+            $table->unsignedBigInteger('sort_order')->default(0)->comment('表示順序');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 
@@ -94,8 +94,8 @@ return new class extends Migration
             $table->string('mst_trade_product_id')->comment('mst_trade_productテーブルのID');
             $table->string('content_type')->comment('手に入るものの種別 (item / unit / equipment / stamina など。無償ダイヤは item + free_diamond)');
             $table->string('content_mst_id')->comment('手に入るもののマスターID（staminaはダミー値。無償ダイヤは free_diamond）');
-            $table->unsignedInteger('content_quantity')->default(1)->comment('1回あたりの数量');
-            $table->unsignedInteger('sort_order')->default(0)->comment('表示順序');
+            $table->unsignedBigInteger('content_quantity')->default(1)->comment('1回あたりの数量');
+            $table->unsignedBigInteger('sort_order')->default(0)->comment('表示順序');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 

@@ -89,8 +89,8 @@ return new class extends Migration
             $table->json('after_data')->nullable()->comment('変更後データ');
             $table->json('changed_columns')->nullable()->comment('変更カラムリスト');
 
-            $table->integer('free_amount_diff')->nullable()->comment('無償アイテム増減量');
-            $table->integer('paid_amount_diff')->nullable()->comment('有償アイテム増減量');
+            $table->bigInteger('free_amount_diff')->nullable()->comment('無償アイテム増減量');
+            $table->bigInteger('paid_amount_diff')->nullable()->comment('有償アイテム増減量');
 
             $table->string('reason', 100)->nullable()->comment('変更理由 (quest_reward, shop_purchase, consume_craft, consume_upgrade, gacha, present, expire)');
             $table->json('metadata')->nullable()->comment('メタデータ');
