@@ -42,21 +42,6 @@ class IntegerColumnBigIntTest extends TestCase
      * @var array<string, int>
      */
     private const ALLOWED_LEGACY = [
-        'packages/nexus-guild/database/migrations/system/2026_01_01_000001_create_guild_tables.php|unsignedInteger|level' => 1,
-        'packages/nexus-guild/database/migrations/system/2026_01_01_000001_create_guild_tables.php|unsignedInteger|max_members' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|integer|amount_diff' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|integer|free_amount_diff' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|integer|paid_amount_diff' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|unsignedInteger|after_current_amount' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|unsignedInteger|after_free_amount' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|unsignedInteger|after_paid_amount' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|unsignedInteger|before_current_amount' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|unsignedInteger|before_free_amount' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_log_tables.php|unsignedInteger|before_paid_amount' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_tables.php|unsignedInteger|current_amount' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_tables.php|unsignedInteger|free_amount' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_tables.php|unsignedInteger|initial_amount' => 1,
-        'packages/nexus-wallet/database/migrations/shard/2026_01_01_000001_create_wallet_tables.php|unsignedInteger|paid_amount' => 1,
     ];
 
     #[Test]

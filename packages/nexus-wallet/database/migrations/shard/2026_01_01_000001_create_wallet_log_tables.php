@@ -27,12 +27,12 @@ return new class extends Migration
             $table->json('after_data')->nullable()->comment('変更後データ');
             $table->json('changed_columns')->nullable()->comment('変更カラムリスト');
 
-            $table->integer('free_amount_diff')->nullable()->comment('無償通貨増減量');
-            $table->integer('paid_amount_diff')->nullable()->comment('有償通貨増減量');
-            $table->unsignedInteger('before_free_amount')->nullable()->comment('変更前無償残高');
-            $table->unsignedInteger('after_free_amount')->nullable()->comment('変更後無償残高');
-            $table->unsignedInteger('before_paid_amount')->nullable()->comment('変更前有償残高');
-            $table->unsignedInteger('after_paid_amount')->nullable()->comment('変更後有償残高');
+            $table->bigInteger('free_amount_diff')->nullable()->comment('無償通貨増減量');
+            $table->bigInteger('paid_amount_diff')->nullable()->comment('有償通貨増減量');
+            $table->unsignedBigInteger('before_free_amount')->nullable()->comment('変更前無償残高');
+            $table->unsignedBigInteger('after_free_amount')->nullable()->comment('変更後無償残高');
+            $table->unsignedBigInteger('before_paid_amount')->nullable()->comment('変更前有償残高');
+            $table->unsignedBigInteger('after_paid_amount')->nullable()->comment('変更後有償残高');
 
             $table->string('reason', 100)->nullable()->comment('変更理由 (quest_reward, purchase, consume_shop, consume_gacha, daily_login, event_reward, admin_grant)');
             $table->json('metadata')->nullable()->comment('メタデータ');
@@ -64,9 +64,9 @@ return new class extends Migration
             $table->json('after_data')->nullable()->comment('変更後データ');
             $table->json('changed_columns')->nullable()->comment('変更カラムリスト');
 
-            $table->integer('amount_diff')->nullable()->comment('残高増減量');
-            $table->unsignedInteger('before_current_amount')->nullable()->comment('変更前残高');
-            $table->unsignedInteger('after_current_amount')->nullable()->comment('変更後残高');
+            $table->bigInteger('amount_diff')->nullable()->comment('残高増減量');
+            $table->unsignedBigInteger('before_current_amount')->nullable()->comment('変更前残高');
+            $table->unsignedBigInteger('after_current_amount')->nullable()->comment('変更後残高');
 
             $table->boolean('is_paid')->nullable()->comment('有償フラグ');
             $table->dateTime('expire_at')->nullable()->comment('有効期限');

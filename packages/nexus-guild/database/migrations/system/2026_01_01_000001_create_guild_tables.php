@@ -19,9 +19,9 @@ return new class extends Migration
             $table->id();
             $table->string('name', 100)->unique()->comment('ギルド名');
             $table->text('description')->nullable()->comment('ギルド説明');
-            $table->unsignedInteger('level')->default(1)->comment('ギルドレベル');
+            $table->unsignedBigInteger('level')->default(1)->comment('ギルドレベル');
             $table->unsignedBigInteger('exp')->default(0)->comment('ギルド経験値');
-            $table->unsignedInteger('max_members')->default(30)->comment('最大メンバー数');
+            $table->unsignedBigInteger('max_members')->default(30)->comment('最大メンバー数');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 
