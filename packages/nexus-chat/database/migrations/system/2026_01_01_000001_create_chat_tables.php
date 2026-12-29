@@ -36,7 +36,7 @@ return new class extends Migration
             $table->unsignedBigInteger('sys_guild_id')->nullable()->comment('ギルドID（guild タイプのみ）');
 
             // デノーマライズしたメンバー数（group チャットの満員チェックに使用）
-            $table->unsignedSmallInteger('member_count')->default(0)->comment('メンバー数');
+            $table->unsignedBigInteger('member_count')->default(0)->comment('メンバー数');
 
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
