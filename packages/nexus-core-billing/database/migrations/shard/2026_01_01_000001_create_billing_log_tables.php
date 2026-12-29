@@ -29,8 +29,8 @@ return new class extends Migration
             $table->json('changed_columns')->nullable()->comment('変更カラムリスト');
 
             $table->string('transaction_id', 255)->nullable()->comment('プラットフォームトランザクションID');
-            $table->integer('purchase_count_diff')->nullable()->comment('購入回数増減');
-            $table->unsignedInteger('total_purchase_count')->nullable()->comment('変更後累計購入回数');
+            $table->bigInteger('purchase_count_diff')->nullable()->comment('購入回数増減');
+            $table->unsignedBigInteger('total_purchase_count')->nullable()->comment('変更後累計購入回数');
 
             $table->string('reason', 100)->nullable()->comment('変更理由 (purchase, refund, reset_count, admin_adjustment)');
             $table->json('metadata')->nullable()->comment('メタデータ');
@@ -97,9 +97,9 @@ return new class extends Migration
             $table->json('after_data')->nullable()->comment('変更後データ');
             $table->json('changed_columns')->nullable()->comment('変更カラムリスト');
 
-            $table->integer('paid_amount_diff')->nullable()->comment('有償ダイヤ増減量');
-            $table->unsignedInteger('before_paid_amount')->nullable()->comment('変更前有償ダイヤ');
-            $table->unsignedInteger('after_paid_amount')->nullable()->comment('変更後有償ダイヤ');
+            $table->bigInteger('paid_amount_diff')->nullable()->comment('有償ダイヤ増減量');
+            $table->unsignedBigInteger('before_paid_amount')->nullable()->comment('変更前有償ダイヤ');
+            $table->unsignedBigInteger('after_paid_amount')->nullable()->comment('変更後有償ダイヤ');
 
             $table->string('reason', 100)->nullable()->comment('変更理由 (purchase, consume_gacha, consume_shop, refund, event_reward, admin_grant)');
             $table->json('metadata')->nullable()->comment('メタデータ');
@@ -131,9 +131,9 @@ return new class extends Migration
             $table->json('after_data')->nullable()->comment('変更後データ');
             $table->json('changed_columns')->nullable()->comment('変更カラムリスト');
 
-            $table->integer('amount_diff')->nullable()->comment('残高増減量');
-            $table->unsignedInteger('before_current_amount')->nullable()->comment('変更前残高');
-            $table->unsignedInteger('after_current_amount')->nullable()->comment('変更後残高');
+            $table->bigInteger('amount_diff')->nullable()->comment('残高増減量');
+            $table->unsignedBigInteger('before_current_amount')->nullable()->comment('変更前残高');
+            $table->unsignedBigInteger('after_current_amount')->nullable()->comment('変更後残高');
             $table->decimal('unit_price', 10, 2)->nullable()->comment('単価');
 
             $table->string('billing_platform')->nullable()->comment('決済プラットフォーム');
