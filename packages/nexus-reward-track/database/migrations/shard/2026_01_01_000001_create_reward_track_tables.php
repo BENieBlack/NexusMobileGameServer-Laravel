@@ -27,7 +27,7 @@ return new class extends Migration
             $table->id()->comment('自動採番ID');
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('mst_reward_track_id')->comment('mst_reward_trackテーブルのID');
-            $table->unsignedInteger('current_progress')->default(0)->comment('現在の進捗値（レベル・ポイント等）');
+            $table->unsignedBigInteger('current_progress')->default(0)->comment('現在の進捗値（レベル・ポイント等）');
             $table->boolean('is_delete')->default(false)->comment('論理削除フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
