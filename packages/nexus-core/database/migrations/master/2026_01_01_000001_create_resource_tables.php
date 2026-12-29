@@ -101,10 +101,10 @@ return new class extends Migration
             $table->enum('type', ['attack', 'defense', 'support'])->comment('装備タイプ');
             $table->enum('element', ['fire', 'water', 'wind', 'earth', 'light', 'dark'])->comment('属性');
             $table->enum('rarity', ['UR', 'SSR', 'SR', 'R', 'UC', 'C'])->comment('レアリティ');
-            $table->unsignedInteger('attack')->default(0)->comment('攻撃力');
-            $table->unsignedInteger('defense')->default(0)->comment('防御力');
-            $table->unsignedInteger('hp')->default(0)->comment('HP');
-            $table->unsignedInteger('sort_desc')->default(0)->comment('表示順序（降順）');
+            $table->unsignedBigInteger('attack')->default(0)->comment('攻撃力');
+            $table->unsignedBigInteger('defense')->default(0)->comment('防御力');
+            $table->unsignedBigInteger('hp')->default(0)->comment('HP');
+            $table->unsignedBigInteger('sort_desc')->default(0)->comment('表示順序（降順）');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
             $table->boolean('is_album_target')->default(true)->comment('アルバム（図鑑）に載せる対象か');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
@@ -143,8 +143,8 @@ return new class extends Migration
             $table->string('id')->primary()->comment('ID（{rarity}:{level}。例 UR:1）');
             $table->bigInteger('deploy_key')->default(2026010101)->comment('デプロイキー');
             $table->enum('rarity', ['UR', 'SSR', 'SR', 'R', 'UC', 'C'])->comment('レアリティ');
-            $table->unsignedInteger('level')->comment('レベル');
-            $table->unsignedInteger('required_exp')->default(0)->comment('このレベルに到達するために必要な累積経験値');
+            $table->unsignedBigInteger('level')->comment('レベル');
+            $table->unsignedBigInteger('required_exp')->default(0)->comment('このレベルに到達するために必要な累積経験値');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 
@@ -159,8 +159,8 @@ return new class extends Migration
             $table->string('id')->primary()->comment('ID（{rarity}:{level}。例 UR:1）');
             $table->bigInteger('deploy_key')->default(2026010101)->comment('デプロイキー');
             $table->enum('rarity', ['UR', 'SSR', 'SR', 'R', 'UC', 'C'])->comment('レアリティ');
-            $table->unsignedInteger('level')->comment('レベル');
-            $table->unsignedInteger('required_exp')->default(0)->comment('このレベルに到達するために必要な累積経験値');
+            $table->unsignedBigInteger('level')->comment('レベル');
+            $table->unsignedBigInteger('required_exp')->default(0)->comment('このレベルに到達するために必要な累積経験値');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 
