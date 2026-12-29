@@ -27,7 +27,7 @@ return new class extends Migration
             $table->dateTime('start_at')->comment('開始日時');
             $table->dateTime('end_at')->nullable()->comment('終了日時（NULLは無期限）');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
-            $table->unsignedInteger('sort_desc')->default(0)->comment('表示順序（降順）');
+            $table->unsignedBigInteger('sort_desc')->default(0)->comment('表示順序（降順）');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 
@@ -47,7 +47,7 @@ return new class extends Migration
             $table->string('mst_reward_track_id')->comment('mst_reward_trackテーブルのID');
             $table->boolean('is_free')->default(false)->comment('無料ラインフラグ（各トラックに必ず1つ）');
             $table->string('mst_in_app_purchase_id')->nullable()->comment('有料ラインの購入商品ID（is_free=trueの場合はNULL）');
-            $table->unsignedInteger('sort_order')->default(0)->comment('表示順序（無料ラインを先頭に）');
+            $table->unsignedBigInteger('sort_order')->default(0)->comment('表示順序（無料ラインを先頭に）');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
@@ -67,8 +67,8 @@ return new class extends Migration
             $table->bigInteger('deploy_key')->default(2026010101)->comment('デプロイキー');
             $table->string('id')->primary()->comment('マイルストーンID（例: track_s1_lv5）');
             $table->string('mst_reward_track_id')->comment('mst_reward_trackテーブルのID');
-            $table->unsignedInteger('required_progress')->comment('解放に必要な進捗値（レベル・ポイント等）');
-            $table->unsignedInteger('sort_order')->default(0)->comment('表示順序');
+            $table->unsignedBigInteger('required_progress')->comment('解放に必要な進捗値（レベル・ポイント等）');
+            $table->unsignedBigInteger('sort_order')->default(0)->comment('表示順序');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
@@ -93,9 +93,9 @@ return new class extends Migration
             $table->string('content_type')->comment('コンテンツタイプ (item / unit / equipment / wallet / stamina。無償ダイヤは item + free_diamond)');
             $table->string('content_mst_id')->comment('コンテンツマスターID（stamina/walletはダミー値。無償ダイヤは free_diamond）');
             $table->json('content_option')->nullable()->comment('オプション（例: {"grade":1,"level":5}）');
-            $table->unsignedInteger('content_quantity')->default(1)->comment('1配布あたりの数量');
-            $table->unsignedInteger('amount')->default(1)->comment('配布回数（実際の配布量 = content_quantity × amount）');
-            $table->unsignedInteger('sort_order')->default(0)->comment('表示順序');
+            $table->unsignedBigInteger('content_quantity')->default(1)->comment('1配布あたりの数量');
+            $table->unsignedBigInteger('amount')->default(1)->comment('配布回数（実際の配布量 = content_quantity × amount）');
+            $table->unsignedBigInteger('sort_order')->default(0)->comment('表示順序');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
