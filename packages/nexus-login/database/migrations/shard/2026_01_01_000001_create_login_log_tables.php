@@ -22,12 +22,12 @@ return new class extends Migration
             $table->unsignedBigInteger('sys_player_id')->comment('プレイヤーID');
             $table->enum('type', ['daily', 'comeback'])->comment('ログインボーナスタイプ');
             $table->string('mst_login_bonus_id')->comment('ログインボーナスID');
-            $table->unsignedInteger('day')->default(0)->comment('受け取った日数');
-            $table->unsignedInteger('absent_days')->nullable()->comment('休眠日数');
+            $table->unsignedBigInteger('day')->default(0)->comment('受け取った日数');
+            $table->unsignedBigInteger('absent_days')->nullable()->comment('休眠日数');
             $table->dateTime('received_at')->comment('受け取り日時');
             $table->string('reward_type')->comment('実際に増えたリソース種別');
             $table->string('reward_mst_id')->comment('実際に増えたリソースID');
-            $table->unsignedInteger('reward_amount')->comment('実際に増えた数量');
+            $table->unsignedBigInteger('reward_amount')->comment('実際に増えた数量');
             $table->boolean('is_paid')->default(false)->comment('有償フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('ログ作成日時');
 
