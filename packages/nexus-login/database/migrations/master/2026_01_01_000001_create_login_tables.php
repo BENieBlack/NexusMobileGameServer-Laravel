@@ -21,14 +21,14 @@ return new class extends Migration
             $table->enum('type', ['daily', 'comeback'])
                 ->default('daily')
                 ->comment('ログインボーナスタイプ');
-            $table->unsignedInteger('loop_days')->default(7)->comment('ループ日数（7日、30日など）');
-            $table->unsignedInteger('required_absent_days')
+            $table->unsignedBigInteger('loop_days')->default(7)->comment('ループ日数（7日、30日など）');
+            $table->unsignedBigInteger('required_absent_days')
                 ->nullable()
                 ->comment('必要休眠日数（カムバック用、nullの場合は通常）');
-            $table->unsignedInteger('valid_days')
+            $table->unsignedBigInteger('valid_days')
                 ->nullable()
                 ->comment('ボーナス有効期間（カムバック用）');
-            $table->unsignedInteger('priority')
+            $table->unsignedBigInteger('priority')
                 ->default(0)
                 ->comment('優先度（カムバック用、複数条件該当時の優先順位）');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
@@ -56,14 +56,14 @@ return new class extends Migration
             $table->string('id')->primary()->comment('ID（{mst_login_bonus_id}:{day}:{content_type}:{content_mst_id}）');
             $table->bigInteger('deploy_key')->default(2026010101)->comment('デプロイキー');
             $table->string('mst_login_bonus_id')->comment('ログインボーナスID');
-            $table->unsignedInteger('day')->default(0)->comment('ログイン日数（1〜N。カムバック報酬は0）');
+            $table->unsignedBigInteger('day')->default(0)->comment('ログイン日数（1〜N。カムバック報酬は0）');
             $table->enum('content_type', ['item', 'unit', 'equipment', 'wallet', 'stamina'])->comment('コンテンツタイプ');
             $table->string('content_mst_id')->comment('コンテンツID (mst_item_id, mst_unit_id等)');
             $table->json('content_option')->nullable()->comment('コンテンツオプション (例: {"grade":1, "level":5})');
-            $table->unsignedInteger('content_quantity')->default(1)->comment('1配布あたりのコンテンツ数量');
-            $table->unsignedInteger('amount')->default(1)->comment('配布回数（content_quantity × amount = 実際の配布量）');
+            $table->unsignedBigInteger('content_quantity')->default(1)->comment('1配布あたりのコンテンツ数量');
+            $table->unsignedBigInteger('amount')->default(1)->comment('配布回数（content_quantity × amount = 実際の配布量）');
             $table->boolean('is_paid')->default(false)->comment('有償フラグ（walletの場合）');
-            $table->unsignedInteger('sort_desc')->default(0)->comment('同じ日の中の並び順（降順。大きい値が先。同値は content_type・content_mst_id 昇順。配る順・クライアントの表示順）');
+            $table->unsignedBigInteger('sort_desc')->default(0)->comment('同じ日の中の並び順（降順。大きい値が先。同値は content_type・content_mst_id 昇順。配る順・クライアントの表示順）');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
 

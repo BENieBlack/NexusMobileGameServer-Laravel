@@ -27,9 +27,9 @@ return new class extends Migration
             $table->json('after_data')->nullable()->comment('変更後データ');
             $table->json('changed_columns')->nullable()->comment('変更カラムリスト');
 
-            $table->integer('stamina_diff')->nullable()->comment('スタミナ増減量');
-            $table->unsignedInteger('before_stamina')->nullable()->comment('変更前スタミナ');
-            $table->unsignedInteger('after_stamina')->nullable()->comment('変更後スタミナ');
+            $table->bigInteger('stamina_diff')->nullable()->comment('スタミナ増減量');
+            $table->unsignedBigInteger('before_stamina')->nullable()->comment('変更前スタミナ');
+            $table->unsignedBigInteger('after_stamina')->nullable()->comment('変更後スタミナ');
 
             $table->string('reason', 100)->nullable()->comment('変更理由 (consume_quest, natural_recovery, item_recovery, vip_bonus, level_up_recovery, admin_grant)');
             $table->json('metadata')->nullable()->comment('メタデータ');
