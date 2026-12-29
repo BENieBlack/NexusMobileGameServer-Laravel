@@ -32,7 +32,7 @@ return new class extends Migration
             $table->unsignedBigInteger('sys_player_id')->unique()->comment('sys_playerテーブルのID');
             $table->string('transfer_code', 32)->unique()->comment('引き継ぎコード');
             $table->string('password_hash', 255)->comment('引き継ぎパスワードのハッシュ（password_hash）');
-            $table->unsignedInteger('failed_count')->default(0)->comment('パスワードを続けて間違えた回数');
+            $table->unsignedBigInteger('failed_count')->default(0)->comment('パスワードを続けて間違えた回数');
             $table->dateTime('locked_until')->nullable()->comment('この日時まで引き継ぎを受け付けない');
             $table->dateTime('expires_at')->comment('有効期限');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
