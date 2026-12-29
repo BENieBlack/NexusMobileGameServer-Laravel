@@ -29,9 +29,9 @@ return new class extends Migration
             $table->json('after_data')->nullable()->comment('変更後データ');
             $table->json('changed_columns')->nullable()->comment('変更カラムリスト');
 
-            $table->unsignedInteger('current_step')->nullable()->comment('現在のステップ');
-            $table->unsignedInteger('daily_draw_count')->nullable()->comment('本日の実行回数');
-            $table->unsignedInteger('total_draw_count')->nullable()->comment('累計実行回数');
+            $table->unsignedBigInteger('current_step')->nullable()->comment('現在のステップ');
+            $table->unsignedBigInteger('daily_draw_count')->nullable()->comment('本日の実行回数');
+            $table->unsignedBigInteger('total_draw_count')->nullable()->comment('累計実行回数');
 
             $table->string('reason', 100)->nullable()->comment('変更理由 (draw, step_advance, daily_reset, period_reset, admin_reset)');
             $table->json('metadata')->nullable()->comment('メタデータ');
