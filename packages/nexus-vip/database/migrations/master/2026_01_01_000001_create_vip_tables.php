@@ -18,14 +18,14 @@ return new class extends Migration
         Schema::create('mst_vip_level', function (Blueprint $table) {
             $table->bigInteger('deploy_key')->default(2026010101)->comment('デプロイキー');
             $table->string('id')->primary()->comment('VIPレベルID（vip_0, vip_1, ...）');
-            $table->smallInteger('level')->unique()->comment('VIPレベル (0-15)');
-            $table->unsignedInteger('required_point')->comment('このレベルに到達するために必要な累積VIPポイント');
-            $table->unsignedSmallInteger('max_stamina_bonus')->default(0)->comment('スタミナ上限ボーナス');
-            $table->unsignedSmallInteger('daily_diamond_bonus')->default(0)->comment('デイリーダイヤモンドボーナス');
+            $table->bigInteger('level')->unique()->comment('VIPレベル (0-15)');
+            $table->unsignedBigInteger('required_point')->comment('このレベルに到達するために必要な累積VIPポイント');
+            $table->unsignedBigInteger('max_stamina_bonus')->default(0)->comment('スタミナ上限ボーナス');
+            $table->unsignedBigInteger('daily_diamond_bonus')->default(0)->comment('デイリーダイヤモンドボーナス');
             $table->decimal('shop_discount_rate', 5, 2)->default(0.00)->comment('ショップ割引率 (0.00-1.00)');
             $table->decimal('gacha_discount_rate', 5, 2)->default(0.00)->comment('ガチャ割引率 (0.00-1.00)');
             $table->string('display_badge_url')->nullable()->comment('VIPバッジ画像URL');
-            $table->unsignedInteger('sort_desc')->default(0)->comment('表示順序（降順）');
+            $table->unsignedBigInteger('sort_desc')->default(0)->comment('表示順序（降順）');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
@@ -63,14 +63,14 @@ return new class extends Migration
         Schema::create('mst_vip_level_reward', function (Blueprint $table) {
             $table->string('id')->primary()->comment('ID（{vip_level}:{content_type}:{content_mst_id}）');
             $table->bigInteger('deploy_key')->default(2026010101)->comment('デプロイキー');
-            $table->smallInteger('vip_level')->comment('VIPレベル');
+            $table->bigInteger('vip_level')->comment('VIPレベル');
             $table->enum('content_type', ['item', 'unit', 'equipment', 'wallet', 'stamina'])->comment('コンテンツタイプ');
             $table->string('content_mst_id')->comment('コンテンツID (mst_item_id等、stamina/walletはダミー値。無償ダイヤは free_diamond)');
             $table->json('content_option')->nullable()->comment('コンテンツオプション (例: {"grade":1, "level":5})');
-            $table->unsignedInteger('content_quantity')->default(1)->comment('1配布あたりのコンテンツ数量');
-            $table->unsignedInteger('amount')->default(1)->comment('配布回数（content_quantity × amount = 実際の配布量）');
+            $table->unsignedBigInteger('content_quantity')->default(1)->comment('1配布あたりのコンテンツ数量');
+            $table->unsignedBigInteger('amount')->default(1)->comment('配布回数（content_quantity × amount = 実際の配布量）');
             $table->boolean('is_paid')->default(false)->comment('有償フラグ（walletの場合）');
-            $table->unsignedInteger('sort_order')->default(0)->comment('表示順序');
+            $table->unsignedBigInteger('sort_order')->default(0)->comment('表示順序');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
             $table->dateTime('updated_at')->default(DB::raw('CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'))->comment('更新日時');
@@ -130,8 +130,8 @@ return new class extends Migration
 
         Schema::create('mst_vip_login_bonus', function (Blueprint $table) {
             $table->string('id', 64)->primary()->comment('VIPログインボーナスID（例: vip_login_lv5）');
-            $table->unsignedTinyInteger('vip_level')->comment('対象VIPレベル');
-            $table->unsignedInteger('loop_days')->comment('ループ日数（この日数で1日目に戻る）');
+            $table->unsignedBigInteger('vip_level')->comment('対象VIPレベル');
+            $table->unsignedBigInteger('loop_days')->comment('ループ日数（この日数で1日目に戻る）');
             $table->boolean('is_active')->default(true)->comment('有効フラグ');
             $table->timestamp('start_at')->nullable()->comment('開始日時（UTC）');
             $table->timestamp('end_at')->nullable()->comment('終了日時（UTC）');
@@ -143,13 +143,13 @@ return new class extends Migration
         Schema::create('mst_vip_login_bonus_content', function (Blueprint $table) {
             $table->string('id')->primary()->comment('ID（{mst_vip_login_bonus_id}:{day}:{content_type}:{content_mst_id}）');
             $table->string('mst_vip_login_bonus_id', 64)->comment('VIPログインボーナスID');
-            $table->unsignedInteger('day')->comment('ログイン日数（1日目、2日目...）');
+            $table->unsignedBigInteger('day')->comment('ログイン日数（1日目、2日目...）');
             $table->string('content_type', 32)->comment('報酬タイプ（item, unit, wallet等。無償ダイヤは item + free_diamond）');
             $table->string('content_mst_id', 64)->comment('報酬ID');
             $table->json('content_option')->nullable()->comment('報酬オプション（JSON）');
-            $table->unsignedInteger('content_quantity')->default(1)->comment('報酬の基本個数');
-            $table->unsignedInteger('amount')->default(1)->comment('報酬の倍率（実際の配布量 = content_quantity × amount）');
-            $table->unsignedInteger('sort_desc')->default(0)->comment('同じ日の中の並び順（降順。大きい値が先。同値は id 昇順だが、同値は取り込みで拒否する。配る順・クライアントの表示順）');
+            $table->unsignedBigInteger('content_quantity')->default(1)->comment('報酬の基本個数');
+            $table->unsignedBigInteger('amount')->default(1)->comment('報酬の倍率（実際の配布量 = content_quantity × amount）');
+            $table->unsignedBigInteger('sort_desc')->default(0)->comment('同じ日の中の並び順（降順。大きい値が先。同値は id 昇順だが、同値は取り込みで拒否する。配る順・クライアントの表示順）');
             $table->timestamps();
             $table->unique(['mst_vip_login_bonus_id', 'day', 'content_type', 'content_mst_id'], 'uk_vip_login_bonus_content');
         });
