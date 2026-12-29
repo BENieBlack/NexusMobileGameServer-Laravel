@@ -28,10 +28,10 @@ return new class extends Migration
         Schema::create('trx_gacha', function (Blueprint $table) {
             $table->unsignedBigInteger('sys_player_id')->comment('sys_playerテーブルのID');
             $table->string('mst_gacha_id')->comment('ガチャID');
-            $table->unsignedInteger('current_step')->default(1)->comment('現在のステップ番号（ステップアップガチャ用）');
-            $table->unsignedInteger('daily_draw_count')->default(0)->comment('本日の実行回数');
+            $table->unsignedBigInteger('current_step')->default(1)->comment('現在のステップ番号（ステップアップガチャ用）');
+            $table->unsignedBigInteger('daily_draw_count')->default(0)->comment('本日の実行回数');
             $table->dateTime('daily_reset_at')->nullable()->comment('日次カウントを最後にリセットした日時');
-            $table->unsignedInteger('total_draw_count')->default(0)->comment('累計実行回数（ステップアップガチャ用）');
+            $table->unsignedBigInteger('total_draw_count')->default(0)->comment('累計実行回数（ステップアップガチャ用）');
             $table->dateTime('total_reset_at')->nullable()->comment('累計カウントを最後にリセットした日時（ガチャ期間終了時など）');
             $table->boolean('is_delete')->default(false)->comment('論理削除フラグ');
             $table->dateTime('created_at')->default(DB::raw('CURRENT_TIMESTAMP'))->comment('作成日時');
