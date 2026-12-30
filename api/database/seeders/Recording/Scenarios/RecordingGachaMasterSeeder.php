@@ -123,9 +123,38 @@ class RecordingGachaMasterSeeder extends RecordingScenarioSeeder
     /**
      * 運営ツールの `master:rebuild-recording` に渡す JSON（表名 => 行の配列）
      */
-    public static function exportJson(): string
+    public static function exportJson(string $variant = 'default'): string
     {
-        return json_encode(self::rows(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        return json_encode(self::variantRows($variant), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * 撮影の版の種類ごとの行（ケース L・N 用）。
+     * - default: rows() のまま（通常の内容）
+     * - expired: 期間を過去にする（ケース L。期間外は一覧から消え、押すと 19003）
+     * - none: 有効なガチャを 0 件にする（ケース N。一覧は空）
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    public static function variantRows(string $variant): array
+    {
+        if (! in_array($variant, ['default', 'expired', 'none'], true)) {
+            throw new \InvalidArgumentException("未知の版の種類: {$variant}（default・expired・none のどれか）");
+        }
+
+        $rows = self::rows();
+
+        foreach ($rows['mst_gacha'] as $index => $row) {
+            if ($variant === 'expired') {
+                $rows['mst_gacha'][$index]['start_at'] = '2026-11-01 00:00:00';
+                $rows['mst_gacha'][$index]['end_at'] = '2026-12-01 00:00:00';
+            }
+            if ($variant === 'none') {
+                $rows['mst_gacha'][$index]['is_active'] = false;
+            }
+        }
+
+        return $rows;
     }
 
     /**

@@ -274,6 +274,18 @@ VALUES ('メンテナンスのお知らせ', 'maintenance', 'https://cdn.example
 3. `make seed-recording-one SEEDER=RecordingMaintenanceOffSeeder`
 4. 再試行してホームまで進むところを撮る
 
+### ガチャの撮影の版（ケース L・N）
+
+録画用の版の種類を切り替えて撮る。版は `make recording-gacha-delivery` で新しく作り、開始日時の順で最新になるので、切り替えは「作る」だけで行える。
+
+| 版 | 指定 | 撮るケース |
+| --- | --- | --- |
+| 通常 | `make recording-gacha-delivery`（`VARIANT` なし） | A〜K・M など |
+| 期間切れ | `make recording-gacha-delivery VARIANT=expired` | L（期間外。一覧から消え、押すと 19003） |
+| 空 | `make recording-gacha-delivery VARIANT=none` | N（開催中のガチャが無い） |
+
+撮ったら、**必ず通常の版をもう一度作る**（`make recording-gacha-delivery`）。戻し忘れると、以降の撮影がガチャ無しになる。
+
 ## シナリオの足し方
 
 1. `Scenarios/` にクラスを作る。`RecordingScenarioSeeder` を継承し、`apply()` だけを書く（`run()` は環境ガード付きで固定）。クラスの冒頭に、目的・使うケース・冪等性・副作用を日本語で書く
