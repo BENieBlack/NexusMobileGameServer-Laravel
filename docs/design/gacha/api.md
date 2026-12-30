@@ -113,7 +113,7 @@
 - **`GachaDrawException` を `GameException` に変換する箇所が無い**ので、現行では抽選の失敗（候補の未指定など）が 299 の業務エラーにならず、別の経路（未処理の例外）で返ると読める（**実挙動は未確認**）。S3 で `GachaDrawException` を `GameException`（19007・19008 ほか）に変換する（8 節 C6）。変換するまで、クライアントは 19007・19008 を前提にしない。
 
 ガチャのコード以外に出うるもの（既存のコード。クライアントは `error_code` で分ける）:
-- 足りない: ダイヤは `DIAMOND_NOT_ENOUGH`、アイテムは `ITEM_NOT_ENOUGH`（`BusinessLogicException`。`GachaCostService`。読んだ。数値は `GameErrorCode` で確かめる。この文書では未確認）。G-F9 のクライアントの文言は、これらも含めて S4 で決める。
+- 足りない: ダイヤは `DIAMOND_NOT_ENOUGH`（**1902**）、アイテムは `ITEM_NOT_ENOUGH`（**1901**）（`BusinessLogicException`。`GachaCostService`。読んだ）。数値は、`GameErrorCode::DIAMOND_NOT_ENOUGH` が `ResourceErrorCode::INSUFFICIENT_DIAMOND`（1902）を、`ITEM_NOT_ENOUGH` が `ResourceErrorCode::INSUFFICIENT_ITEM`（1901）を参照していることで確かめた（`packages/nexus-core/src/Resource/Exceptions/ResourceErrorCode.php`）。どちらも業務エラー（HTTP 299）で返る。G-F9 のクライアントの文言は、これらも含めて S4 で決める。
 - 409(40900)（二重処理中）・503(50300)・401・503（メンテ）・入力検証のエラー: title-to-home の api.md 1 節のとおり。
 
 ### 2.5 更新リソース（updated_resources）
