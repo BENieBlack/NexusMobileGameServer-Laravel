@@ -131,7 +131,7 @@ class RecordingGachaMasterSeeder extends RecordingScenarioSeeder
     /**
      * 撮影の版の種類ごとの行（ケース L・N 用）。
      * - default: rows() のまま（通常の内容）
-     * - expired: 期間を過去にする（ケース L。期間外は一覧から消え、押すと 19003）
+     * - expired: 通常ガチャ（rec_gacha_normal）の期間を過去にする（ケース L。期間外は一覧から消える）
      * - none: 有効なガチャを 0 件にする（ケース N。一覧は空）
      *
      * @return array<string, list<array<string, mixed>>>
@@ -145,7 +145,8 @@ class RecordingGachaMasterSeeder extends RecordingScenarioSeeder
         $rows = self::rows();
 
         foreach ($rows['mst_gacha'] as $index => $row) {
-            if ($variant === 'expired') {
+            // expired は通常ガチャ（rec_gacha_normal）だけを期間外にする（日替わり・ステップは期間内のまま残す）
+            if ($variant === 'expired' && $row['id'] === self::GACHA_NORMAL) {
                 $rows['mst_gacha'][$index]['start_at'] = '2026-11-01 00:00:00';
                 $rows['mst_gacha'][$index]['end_at'] = '2026-12-01 00:00:00';
             }

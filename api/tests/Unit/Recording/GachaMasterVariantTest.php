@@ -21,13 +21,17 @@ class GachaMasterVariantTest extends TestCase
     }
 
     #[Test]
-    public function expired版は期間を過去にする(): void
+    public function expired版は通常ガチャだけ期間を過去にし_他は期間内のまま(): void
     {
         $rows = RecordingGachaMasterSeeder::variantRows('expired')['mst_gacha'];
         $this->assertNotEmpty($rows);
         foreach ($rows as $row) {
-            $this->assertSame('2026-12-01 00:00:00', $row['end_at']);
             $this->assertTrue($row['is_active']);
+            if ($row['id'] === RecordingGachaMasterSeeder::GACHA_NORMAL) {
+                $this->assertSame('2026-12-01 00:00:00', $row['end_at']);
+            } else {
+                $this->assertSame(RecordingGachaMasterSeeder::END_AT, $row['end_at']);
+            }
         }
     }
 
