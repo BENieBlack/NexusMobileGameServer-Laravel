@@ -43,14 +43,14 @@ class RecordingDiamondSeeder extends RecordingScenarioSeeder
                 $playerId = (int) $row->sys_player_id;
                 $platform = (string) $row->platform;
                 $others = $this->othersTotal($connection, $playerId, $platform);
-                if ($others > self::PAID_AMOUNT) {
+                if ($others > static::PAID_AMOUNT) {
                     $over++;
                 }
                 $targets[] = [$connection, $playerId, $platform, $others];
             }
         }
         if ($over > 0) {
-            throw new \RuntimeException('他の残高の合計が '.self::PAID_AMOUNT." を超える行が {$over} 件あるため、何も書かずに止めました。");
+            throw new \RuntimeException('他の残高の合計が '.static::PAID_AMOUNT." を超える行が {$over} 件あるため、何も書かずに止めました。");
         }
 
         // 検査の後にだけ書き込む
@@ -58,7 +58,7 @@ class RecordingDiamondSeeder extends RecordingScenarioSeeder
             $this->applyRow($connection, $playerId, $platform, $others);
         }
 
-        $this->command?->info('[REC] 有償ダイヤ（trx_diamond.paid_amount）を '.count($targets).' 行、'.self::PAID_AMOUNT.' にそろえました。');
+        $this->command?->info('[REC] 有償ダイヤ（trx_diamond.paid_amount）を '.count($targets).' 行、'.static::PAID_AMOUNT.' にそろえました。');
     }
 
     /** 録画用以外の残高（未削除）の合計 */
@@ -76,7 +76,7 @@ class RecordingDiamondSeeder extends RecordingScenarioSeeder
         $db = DB::connection($connection);
         $now = ClockUtility::nowToString();
 
-        $mine = self::PAID_AMOUNT - $others;
+        $mine = static::PAID_AMOUNT - $others;
 
         $key = ['sys_player_id' => $playerId, 'platform' => $platform, 'billing_platform' => self::BILLING_PLATFORM];
         $existing = $db->table('trx_diamond_balance')->where($key)->exists();
