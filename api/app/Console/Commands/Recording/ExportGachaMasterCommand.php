@@ -14,7 +14,7 @@ use Illuminate\Console\Command;
  */
 class ExportGachaMasterCommand extends Command
 {
-    protected $signature = 'recording:export-gacha-master';
+    protected $signature = 'recording:export-gacha-master {--variant=default : 版の種類（default・expired（ケース L）・none（ケース N））}';
 
     protected $description = '録画用のガチャの mst 8 表の行を JSON で出力する（運営ツールの master:rebuild-recording の入力）';
 
@@ -26,7 +26,13 @@ class ExportGachaMasterCommand extends Command
             return self::FAILURE;
         }
 
-        $this->output->write(RecordingGachaMasterSeeder::exportJson());
+        try {
+            $this->output->write(RecordingGachaMasterSeeder::exportJson((string) $this->option('variant')));
+        } catch (\InvalidArgumentException $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         return self::SUCCESS;
     }
